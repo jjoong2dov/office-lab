@@ -43,6 +43,8 @@ tr.now td { background:var(--warn-soft); font-weight:700; }
 /* 양식의 입력 칸과 양식 관리 */
 dl.fields { grid-template-columns:minmax(90px, 200px) 1fr; } dl.fields dt { word-break:keep-all; } dl.fields dt, dl.fields dd { overflow-wrap:anywhere; }
 label.check { flex-direction:row; align-items:center; gap:8px; }
+.picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:0 16px; max-height:300px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; padding:12px 14px 0; margin-bottom:14px; }
+.count { font-size:14px; opacity:.8; }
 textarea.code { font-family:ui-monospace,Consolas,monospace; font-size:15px; min-height:320px; }
 summary { cursor:pointer; color:var(--accent); font-weight:500; } details[open] summary { margin-bottom:14px; }
 

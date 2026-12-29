@@ -8,11 +8,13 @@
 // 양식의 칸은 버전마다 다르다. 올릴 때는 지금 버전으로만 받고, 상세는 문서가 가리키는 버전으로 그린다 (칸 규칙은 approval-form.js).
 // 다시 올리기(?from=, previous_doc_id)는 새 문서다. 원래 문서는 바꾸지 않고, 순서는 404 → 403 → 409 이다.
 // 같은 올리기가 또 왔는지는 먼저 찾아보지 않는다. 넣어 보고 DB 의 UNIQUE (requester_id, submit_key) 가 판단한다.
+// 참조자(cc_ids)는 결재선이 정해진 뒤 비교하고 문서와 같이 저장한다. 문서함의 조건은 approval-boxes.js 에 있다.
 // 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견은 넣지 않는다.
 import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
-import { canReadApproval, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval, canResubmitApproval } from '../policy.js';
+import { canReadApproval, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval, canResubmitApproval } from '../policy.js';
+import { isBox, listBox, countBoxes } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
@@ -24,11 +26,13 @@ const TITLE_MAX = 200;
 const BODY_MAX = 20000;
 const NOTE_MAX = 1000;
 const STEPS_MAX = 5;
+const CC_MAX = 10;
 const DEFAULT_FORM = 'GEN';   // 양식을 고르지 않은 쓰기 화면
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // 다시 올릴 수 있는 상태와, 화면에서 그 상태를 부르는 말
 const RESUBMITTABLE = { rejected: '반려된', withdrawn: '회수한' };
 const BAD_APPROVER = '없는 사람이나 퇴사한 사람은 결재자로 넣을 수 없습니다. 다시 골라 주세요.';
+const BAD_CC = '없는 사람이나 퇴사한 사람은 참조자로 넣을 수 없습니다. 다시 골라 주세요.';
 
 // 번호는 숫자만 받는다. 아니면 null.
 const parseId = (v) => (/^\d{1,15}$/.test(String(v)) ? Number(v) : null);
@@ -63,7 +67,7 @@ function mustChange({ rowCount }) {
   if (rowCount === 0) throw new Conflict();
 }
 
-// 결재선을 정할 수 없다. 던지면 트랜잭션이 되돌려지고, 경로가 400 으로 이유를 보여 준다.
+// 결재선이나 참조자를 정할 수 없다. 던지면 트랜잭션이 되돌려지고, 경로가 400 으로 이유를 보여 준다.
 class BadLine extends Error {}
 
 // 쓰는 사이에 양식의 새 버전이 생겼다. 던지면 트랜잭션이 되돌려지고, 경로가 409 로 쓴 내용을 되돌려 준다.
@@ -76,12 +80,12 @@ class BadPrevious extends Error {
 
 const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_step);
 
-// 문서와 결재선을 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
+// 문서와 결재선·참조자를 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
 const DOC_SQL = `
   SELECT d.id, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
          d.status, d.current_step, d.created_at, d.closed_at,
          f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
-         u.display_name AS requester_name, u.status AS requester_status, s.steps,
+         u.display_name AS requester_name, u.status AS requester_status, s.steps, c.cc,
          g.delegate_id AS current_delegate_id, g.delegate_name AS current_delegate_name
     FROM approval_docs d
     JOIN approval_forms f ON f.id = d.form_id
@@ -102,10 +106,17 @@ const DOC_SQL = `
         JOIN users a ON a.id = p.approver_id
         JOIN users t ON t.id = p.assignee_id
         LEFT JOIN users b ON b.id = p.acted_by
-       WHERE p.doc_id = d.id) s`;
+       WHERE p.doc_id = d.id) s
+    CROSS JOIN LATERAL (
+      SELECT coalesce(json_agg(json_build_object(
+               'user_id', k.user_id, 'name', w.display_name, 'status', w.status,
+               'department_name', k.department_name, 'title', k.title)
+             ORDER BY w.display_name, k.user_id), '[]') AS cc
+        FROM approval_cc k JOIN users w ON w.id = k.user_id
+       WHERE k.doc_id = d.id) c`;
 
-// approver_ids 를 순서 있는 글자 목록으로. 같은 이름이 여러 번 온 배열과 쉼표로 이은 글자를 둘 다 받고, 빈 칸은 버린다.
-function parseLine(raw) {
+// approver_ids, cc_ids 를 순서 있는 글자 목록으로. 같은 이름이 여러 번 온 배열과 쉼표로 이은 글자를 둘 다 받고, 빈 칸은 버린다.
+function parseList(raw) {
   return [raw ?? ''].flat().flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter((v) => v !== '');
 }
 
@@ -137,8 +148,8 @@ export function approvalRoutes(pool) {
     return (await db.query(`${DOC_SQL} WHERE d.id = $1`, [id])).rows[0] || null;
   }
 
-  // 결재자로 고를 수 있는 사람: 재직 중인 다른 직원
-  async function approverChoices(userId) {
+  // 결재자나 참조자로 고를 수 있는 사람: 재직 중인 다른 직원
+  async function peopleChoices(userId) {
     const { rows } = await pool.query(
       `SELECT u.id, u.display_name, u.title, d.name AS department_name
          FROM users u JOIN departments d ON d.id = u.department_id
@@ -179,45 +190,46 @@ export function approvalRoutes(pool) {
   }
 
   // 쓰기 화면. manual 이면 고를 수 있는 사람을, rule 이면 지금 규칙으로 푼 결재선을 보여 준다.
+  // 다시 올리기를 처음 열었으면(first) 원래 결재자와 참조자를 골라 두고, 이제 고를 수 없는 사람은 빼고 알려 준다.
   async function renderNew(req, forms, form, values = {}) {
+    const people = await peopleChoices(req.user.id);
+    const can = new Set(people.map((p) => String(p.id)));
+    const first = Boolean(values.previous && !values.chosen);
+    const page = { ...values, people, ccPeople: people };
+    let taken;   // 결재선에 든 사람
     if (form.line_mode === 'manual') {
-      const approvers = await approverChoices(req.user.id);
-      if (values.previous && !values.chosen) {
-        // 다시 올리기를 처음 열었다. 원래 결재자를 순서대로 골라 두고, 이제 고를 수 없는 사람은 빼고 알려 준다.
-        const can = new Set(approvers.map((a) => String(a.id)));
+      if (first) {
         const line = values.previous.steps;
-        const chosen = line.map((s) => String(s.approver_id)).filter((id) => can.has(id));
-        const dropped = line.filter((s) => !can.has(String(s.approver_id))).map((s) => s.approver_name);
-        return newPage(req, forms, form, { ...values, approvers, chosen, dropped });
+        page.chosen = line.map((s) => String(s.approver_id)).filter((id) => can.has(id));
+        page.dropped = line.filter((s) => !can.has(String(s.approver_id))).map((s) => s.approver_name);
       }
-      return newPage(req, forms, form, { ...values, approvers });
+      taken = new Set(page.chosen);
+    } else {
+      const line = await resolveApprovalLine(pool, { formId: form.id, requesterId: req.user.id });
+      if (line.ok) {
+        const { rows } = await pool.query(
+          'SELECT id, display_name FROM users WHERE id = ANY($1::bigint[])', [line.steps.map((s) => s.approverId)]);
+        const names = new Map(rows.map((u) => [Number(u.id), u.display_name]));
+        line.steps = line.steps.map((s) => ({ ...s, name: names.get(s.approverId) }));
+      }
+      page.line = line;
+      taken = new Set(line.ok ? line.steps.map((s) => String(s.approverId)) : []);
+      page.ccPeople = people.filter((p) => !taken.has(String(p.id)));   // 결재선이 이미 정해져 있으므로 거기 든 사람은 빼고 보여 준다
     }
-    const line = await resolveApprovalLine(pool, { formId: form.id, requesterId: req.user.id });
-    if (line.ok) {
-      const { rows } = await pool.query(
-        'SELECT id, display_name FROM users WHERE id = ANY($1::bigint[])', [line.steps.map((s) => s.approverId)]);
-      const names = new Map(rows.map((u) => [Number(u.id), u.display_name]));
-      line.steps = line.steps.map((s) => ({ ...s, name: names.get(s.approverId) }));
+    if (first) {
+      const ok = (c) => can.has(String(c.user_id)) && !taken.has(String(c.user_id));
+      page.cc = values.previous.cc.filter(ok).map((c) => String(c.user_id));
+      page.ccDropped = values.previous.cc.filter((c) => !ok(c)).map((c) => c.name);
     }
-    return newPage(req, forms, form, { ...values, line });
+    return newPage(req, forms, form, page);
   }
 
-  // 문서함. todo: 지금 내 차례인 문서, mine: 내가 올린 문서
+  // 문서함 네 개. box 가 없으면 todo.
   r.get('/approvals', requireLogin, async (req, res) => {
     const box = req.query.box ?? 'todo';
-    if (box === 'mine') {
-      const { rows } = await pool.query(
-        `${DOC_SQL} WHERE d.requester_id = $1 ORDER BY d.created_at DESC, d.id DESC`, [req.user.id]);
-      return res.send(listPage(req, box, rows));
-    }
-    if (box !== 'todo') return notFound(req, res);
-    // DB 에서는 지금 단계를 내가 담당하거나 오늘 맡고 있는 문서만 추리고, 내 차례인지는 canDecideStep 이 판단한다.
-    const { rows } = await pool.query(
-      `${DOC_SQL}
-        WHERE d.status = 'in_progress'
-          AND (cur.assignee_id = $1 OR g.delegate_id = $1)
-        ORDER BY d.created_at, d.id`, [req.user.id]);
-    res.send(listPage(req, box, rows.filter((d) => canDecideStep(req.user, d))));
+    if (!isBox(box)) return notFound(req, res);
+    const [docs, counts] = await Promise.all([listBox(pool, req.user, box), countBoxes(pool, req.user)]);
+    res.send(listPage(req, box, docs, counts));
   });
 
   // 올리기 화면. ?form=<양식 번호> 가 없으면 일반 결재.
@@ -256,8 +268,11 @@ export function approvalRoutes(pool) {
     const title = String(req.body?.title ?? '').trim();
     const body = cleanText(req.body?.body);
     // rule 양식에서는 요청에 온 결재자를 읽지도 않는다.
-    const chosen = byRule ? [] : parseLine(req.body?.approver_ids);
+    const chosen = byRule ? [] : parseList(req.body?.approver_ids);
     const chosenIds = chosen.map(parseId);
+    // 참조자는 순서가 없는 집합이다. 같은 번호는 한 번으로 치고, 번호순으로 맞춰 둔다.
+    const cc = parseList(req.body?.cc_ids);
+    const ccIds = [...new Set(cc.map(parseId))].sort((a, b) => a - b);
     const raw = rawValues(req.body);
 
     // 원래 문서를 먼저 본다. 아래의 400 화면이 그 문서의 반려 이유를 보여 주므로, 읽을 수 있는 사람인지부터 가린다.
@@ -278,15 +293,21 @@ export function approvalRoutes(pool) {
     const submitKey = typeof sentKey === 'string' && UUID_RE.test(sentKey) ? sentKey : null;
     // 저장하지 않았으므로 되돌려 주는 화면은 같은 키를 그대로 쓴다 (키가 틀렸으면 새로 만든다).
     const fail = async (error) => res.status(400).send(
-      await renderNew(req, forms, form, { error, title, body, chosen, raw, previous, submitKey }));
+      await renderNew(req, forms, form, { error, title, body, chosen, cc, raw, previous, submitKey }));
     if (submitKey === null) return fail('올리기 키가 없거나 모양이 틀립니다. 아래 내용을 확인하고 다시 올려 주세요.');
 
     const sent = await findVersion(form.id, req.body?.form_version_id);
     if (!sent) return fail('양식의 버전을 알 수 없습니다. 아래 내용을 확인하고 다시 올려 주세요.');
     const stale = async () => {
       const now = (await loadForms(pool)).find((f) => f.id === form.id);
-      res.status(409).send(stalePage(req, now, sent, { title, body, raw, previous }));
+      const ccNames = (await peopleChoices(req.user.id)).filter((p) => ccIds.includes(Number(p.id))).map((p) => p.display_name);
+      res.status(409).send(stalePage(req, now, sent, { title, body, raw, previous, ccNames }));
     };
+    // 올리기가 아니라 "참조자 고르기" 단추다. 저장하지 않고, 쓰던 내용 그대로 고르는 목록을 펼친 쓰기 화면을 준다.
+    if (req.body?.pick_cc !== undefined) {
+      if (sent.id !== form.version_id) return stale();
+      return res.send(await renderNew(req, forms, form, { title, body, chosen, cc, raw, previous, submitKey, pickCc: true }));
+    }
     // 옛 버전으로 왔어도 이미 올린 것을 다시 보낸 요청일 수 있다. 그래서 여기서 바로 409 로 답하지 않고, 저장하는 트랜잭션에서 키를 본 뒤에 버전을 본다.
     // 입력이 틀렸을 때는 옛 버전이면 409, 지금 버전이면 400 이다. 옛 버전으로 쓴 입력을 지금 버전의 규칙으로 따지지 않는다.
     const invalid = (error) => (sent.id !== form.version_id ? stale() : fail(error));
@@ -301,6 +322,9 @@ export function approvalRoutes(pool) {
       if (chosenIds.includes(null)) return invalid(BAD_APPROVER);
       if (new Set(chosenIds).size !== chosenIds.length) return invalid('같은 사람을 결재선에 두 번 넣을 수 없습니다.');
     }
+    if (ccIds.length > CC_MAX) return invalid(`참조자는 ${CC_MAX}명까지 고를 수 있습니다.`);
+    if (ccIds.includes(null)) return invalid(BAD_CC);
+    if (ccIds.includes(req.user.id)) return invalid('올린 사람 자신은 참조자로 넣을 수 없습니다.');
 
     let saved;   // { id, sameContent }. 새로 올렸으면 sameContent 는 true
     try {
@@ -327,12 +351,13 @@ export function approvalRoutes(pool) {
         if (rows.length === 0) {
           return findSubmitted(client, {
             requesterId: req.user.id, submitKey, formId: form.id, versionId: sent.id, title, body,
-            values: checked.values, previousId: previous?.id ?? null, approverIds: byRule ? null : chosenIds,
+            values: checked.values, previousId: previous?.id ?? null, approverIds: byRule ? null : chosenIds, ccIds,
           });
         }
         // 확인한 뒤 저장 전에 새 버전이 생겼을 수 있으므로, 양식을 잠그고 다시 본다.
         if (await lockCurrentVersionId(client, form.id) !== sent.id) throw new StaleForm();
         const approverIds = byRule ? await lockRuleLine(client, form.id, req.user.id) : await lockChosenLine(client, chosenIds);
+        await lockCc(client, ccIds, approverIds);
         await client.query(
           `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
                                       assignee_id)
@@ -340,9 +365,17 @@ export function approvalRoutes(pool) {
              FROM unnest($2::bigint[]) WITH ORDINALITY AS l(user_id, step_no)
              JOIN users u ON u.id = l.user_id
              JOIN departments d ON d.id = u.department_id`, [rows[0].id, approverIds]);
+        await client.query(
+          `INSERT INTO approval_cc(doc_id, user_id, department_id, department_name, title)
+           SELECT $1, u.id, d.id, d.name, u.title
+             FROM users u JOIN departments d ON d.id = u.department_id
+            WHERE u.id = ANY($2::bigint[])`, [rows[0].id, ccIds]);
         await record(client, req, {
           action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok',
-          detail: previous ? { previous_doc_id: Number(previous.id) } : {},
+          detail: {
+            ...(previous ? { previous_doc_id: Number(previous.id) } : {}),
+            ...(ccIds.length > 0 ? { cc: ccIds.length } : {}),
+          },
         });
         return { id: rows[0].id, sameContent: true };
       });
@@ -432,15 +465,16 @@ export function approvalRoutes(pool) {
 
 // 그 키로 이미 올린 문서와, 이번에 온 내용이 그 문서와 같은지. 비교는 저장된 모양 그대로 DB 가 한다.
 // rule 양식의 결재선은 올린 사람이 보낸 내용이 아니므로 보지 않는다 (approverIds 가 null). 문서의 상태도 보지 않는다.
-async function findSubmitted(client, { requesterId, submitKey, formId, versionId, title, body, values, previousId, approverIds }) {
+async function findSubmitted(client, { requesterId, submitKey, formId, versionId, title, body, values, previousId, approverIds, ccIds }) {
   const { rows } = await client.query(
     `SELECT d.id, (d.form_id = $3 AND d.form_version_id = $4 AND d.title = $5 AND d.body = $6
                    AND d.field_values = $7::jsonb AND d.previous_doc_id IS NOT DISTINCT FROM $8::bigint
                    AND ($9::bigint[] IS NULL
                         OR ARRAY(SELECT s.approver_id FROM approval_steps s WHERE s.doc_id = d.id ORDER BY s.step_no) = $9::bigint[])
+                   AND ARRAY(SELECT c.user_id FROM approval_cc c WHERE c.doc_id = d.id ORDER BY c.user_id) = $10::bigint[]
                   ) AS same_content
        FROM approval_docs d WHERE d.requester_id = $1 AND d.submit_key = $2`,
-    [requesterId, submitKey, formId, versionId, title, body, JSON.stringify(values), previousId, approverIds]);
+    [requesterId, submitKey, formId, versionId, title, body, JSON.stringify(values), previousId, approverIds, ccIds]);
   return { id: rows[0].id, sameContent: rows[0].same_content };
 }
 
@@ -456,6 +490,12 @@ async function lockActiveUsers(client, userIds) {
 async function lockChosenLine(client, approverIds) {
   if (await lockActiveUsers(client, approverIds) !== approverIds.length) throw new BadLine(BAD_APPROVER);
   return approverIds;
+}
+
+// 참조자를 잠그고, 정해진 결재선과 겹치지 않는지 본다.
+async function lockCc(client, ccIds, approverIds) {
+  if (await lockActiveUsers(client, ccIds) !== ccIds.length) throw new BadLine(BAD_CC);
+  if (ccIds.some((id) => approverIds.includes(id))) throw new BadLine('결재선에 있는 사람은 참조자로 넣을 수 없습니다. 이미 문서를 읽을 수 있습니다.');
 }
 
 // rule: 규칙으로 풀어 누구를 잠글지 알아낸 뒤, 올린 사람과 결재자를 잠그고 다시 푼다.
@@ -505,28 +545,34 @@ async function skipRest(client, doc) {
   await client.query(`UPDATE approval_steps SET status = 'skipped' WHERE doc_id = $1 AND status = 'waiting'`, [doc.id]);
 }
 
-function listPage(req, box, docs) {
-  const mine = box === 'mine';
-  const tab = (key, label) => `<a class="btn${key === box ? '' : ' ghost'}" href="/approvals?box=${key}">${label}</a>`;
+const BOX_TABS = [
+  { key: 'todo', label: '결재할 문서', empty: '지금 결재할 문서가 없습니다.' },
+  { key: 'line', label: '결재선에 있는 문서', empty: '결재선에 든 문서가 없습니다.' },
+  { key: 'mine', label: '내가 올린 문서', empty: '올린 문서가 없습니다.' },
+  { key: 'cc', label: '참고할 문서', empty: '참조자로 지정된 문서가 없습니다.' },
+];
+
+function listPage(req, box, docs, counts) {
+  const tab = (t) => `<a class="btn${t.key === box ? '' : ' ghost'}" href="/approvals?box=${t.key}"${t.key === box ? ' aria-current="page"' : ''}>${t.label} <span class="count" data-box="${t.key}">${counts[t.key]}</span></a>`;
   const row = (d) => {
-    const now = currentStep(d);
-    const behalf = !mine && actsOnBehalfOf(req.user, d) !== null ? ` <span class="tag amber">${esc(now.assignee_name)} 대신</span>` : '';
-    const turn = now ? `${esc(now.assignee_name)}${leftTag(now.assignee_user_status)}` : '<span class="meta">-</span>';
-    const who = mine ? `<td>${turn}</td>`
-      : `<td>${esc(d.requester_name)}${leftTag(d.requester_status)}</td><td>${esc(d.requester_department_name)}</td>`;
-    const progress = now ? ` <span class="meta">${now.step_no}/${d.steps.length}단계</span>` : '';
-    const again = mine && d.next_doc_id !== null ? ' <span class="tag gray">다시 올림</span>' : '';
-    return `<tr data-doc-id="${d.id}"><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}${again}</td><td>${esc(d.form_name)}</td>${who}
-<td>${DOC_LABELS[d.status]}${progress}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
+    // 결재할 문서인데 담당이 내가 아니면 맡아서 처리하는 것이다.
+    const behalf = box === 'todo' && Number(d.assignee_id) !== Number(req.user.id) ? ` <span class="tag amber">${esc(d.assignee_name)} 대신</span>` : '';
+    // 이어서 올린 문서가 있다는 것은 올린 사람에게만 보인다. 다른 사람은 그 문서를 못 읽을 수 있다.
+    const again = box === 'mine' && d.continued ? ' <span class="tag gray">다시 올림</span>' : '';
+    const turn = d.status === 'in_progress'
+      ? `<br><span class="meta">${d.current_step}/${d.step_count}단계 · ${esc(d.assignee_name)}</span>${leftTag(d.assignee_status)}` : '';
+    return `<tr data-doc-id="${d.id}"><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}${again}</td>
+<td>${esc(d.requester_name)}${leftTag(d.requester_status)} <span class="meta">(${esc(d.requester_department_name)})</span></td>
+<td>${DOC_LABELS[d.status]}${turn}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
   return layout(req, {
     title: '결재', active: 'approvals',
     body: `<div class="bar"><h1>결재</h1><div class="row"><a class="btn ghost" href="/approvals/delegations">맡기기</a><a class="btn" href="/approvals/new">결재 올리기</a></div></div>
-<p class="lead">문서는 올린 사람과 결재선에 있는 사람, 그리고 결재를 맡은 사람만 볼 수 있습니다.</p>
-<div class="row tabs">${tab('todo', '결재할 문서')}${tab('mine', '내가 올린 문서')}</div>
-${docs.length ? `<table><thead><tr><th>제목</th><th>양식</th>${mine ? '<th>지금 차례</th>' : '<th>올린 사람</th><th>소속</th>'}<th>상태</th><th>올린 날</th></tr></thead><tbody>
+<p class="lead">문서는 올린 사람, 결재선에 있는 사람, 결재를 맡은 사람, 참조자만 볼 수 있습니다.</p>
+<div class="row tabs">${BOX_TABS.map(tab).join('')}</div>
+${docs.length ? `<table><thead><tr><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
-</tbody></table>` : `<div class="card"><p class="meta">${mine ? '올린 문서가 없습니다.' : '지금 결재할 문서가 없습니다.'}</p></div>`}`,
+</tbody></table>` : `<div class="card"><p class="meta">${BOX_TABS.find((t) => t.key === box).empty}</p></div>`}`,
   });
 }
 
@@ -552,7 +598,7 @@ function showValue(f, values) {
 }
 
 // 쓰는 동안 양식이 바뀌었을 때(409). 무엇이 바뀌었는지와 방금 쓴 내용을 보여 준다. now 는 지금 양식, sent 는 쓰던 버전이다.
-function stalePage(req, now, sent, { title, body, raw, previous }) {
+function stalePage(req, now, sent, { title, body, raw, previous, ccNames }) {
   const again = previous ? `/approvals/new?from=${previous.id}` : `/approvals/new?form=${now.id}`;
   const { added, removed, changed } = diffFields(sent.fields, now.fields);
   const name = (f) => `<b>${esc(f.label)}</b>`;
@@ -573,7 +619,7 @@ ${changes ? `<dl class="fields">${changes}</dl>` : '<p class="meta">더해지거
 <p><a class="btn" href="${again}" target="_blank" rel="noopener">새 양식으로 쓰기</a>
 <span class="meta">새 창으로 열립니다. 아래 내용을 보면서 옮겨 적으세요.</span></p>
 <div class="card"><h2>방금 쓴 내용</h2>
-<dl class="fields">${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}</dl></div>`,
+<dl class="fields">${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}${ccNames.length ? written('참조', ccNames.join(', ')) : ''}</dl></div>`,
   });
 }
 
@@ -596,18 +642,18 @@ function linksCard({ previous, next }) {
   return parts.length ? `<div class="card">${parts.join('\n')}</div>` : '';
 }
 
-// approvers 는 manual 양식에서 고를 수 있는 사람, line 은 rule 양식에서 푼 결재선이다.
-// previous 는 다시 올리기일 때의 원래 문서, dropped 는 원래 결재자 중 이제 고를 수 없는 사람이다.
+// people 은 manual 양식에서 결재자로 고를 수 있는 사람, ccPeople 은 참조자로 고를 수 있는 사람, line 은 rule 양식에서 푼 결재선이다.
+// previous 는 다시 올리기일 때의 원래 문서, dropped·ccDropped 는 원래 결재자·참조자 중 이제 고를 수 없는 사람이다.
 // submitKey 를 주지 않으면 새로 만든다. 화면 하나가 올리기 한 번이다.
 function newPage(req, forms, form, {
-  error = '', title = '', body = '', chosen = [], approvers = [], line = null, raw = new Map(),
-  previous = null, dropped = [], submitKey = null,
+  error = '', title = '', body = '', chosen = [], people = [], line = null, raw = new Map(),
+  previous = null, dropped = [], submitKey = null, cc = [], ccPeople = [], ccDropped = [], pickCc = false,
 } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
   const option = (a, i) => `<option value="${a.id}"${String(a.id) === chosen[i] ? ' selected' : ''}>${esc(a.display_name)} ${esc(a.title)} (${esc(a.department_name)})</option>`;
   const pick = (_, i) => `<label>${i + 1}단계${i === 0 ? '' : ' <small>(없으면 비워 두세요)</small>'} <select name="approver_ids"${i === 0 ? ' required' : ''}>
 <option value="">고르세요</option>
-${approvers.map((a) => option(a, i)).join('\n')}
+${people.map((a) => option(a, i)).join('\n')}
 </select></label>`;
   const manualLine = () => `<p class="meta">1단계부터 차례대로 결재합니다. 같은 사람을 두 번 넣을 수 없습니다.</p>
 ${dropped.length ? `<p class="notice">원래 결재자 ${dropped.map((n) => `<b>${esc(n)}</b>`).join(', ')}님은 지금 고를 수 없어 뺐습니다. 결재선을 확인해 주세요.</p>` : ''}
@@ -617,6 +663,11 @@ ${Array.from({ length: STEPS_MAX }, pick).join('\n')}`;
 ${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.departmentName)}</td><td>${esc(s.title)}</td></tr>`).join('\n')}
 </tbody></table><br>` : `<p class="error">${esc(line.error)}</p>
 <p class="meta">결재선이 정해져야 올릴 수 있습니다.</p>`);
+  // 결재선이 자동인 양식에서는 단추를 눌러야 참조자 목록을 펼친다. 전 직원 이름이 결재선 미리 보기와 섞여 보이지 않게 한다.
+  const ccOption = (p) => `<label class="check"><input type="checkbox" name="cc_ids" value="${p.id}"${cc.includes(String(p.id)) ? ' checked' : ''}>${esc(p.display_name)} ${esc(p.title)} (${esc(p.department_name)})</label>`;
+  const ccList = !line || pickCc || cc.length > 0
+    ? `<div class="picks" role="group" aria-labelledby="cc">${ccPeople.map(ccOption).join('\n')}</div>`
+    : '<p><button class="btn ghost" name="pick_cc" value="1" formaction="/approvals#cc" formnovalidate>참조자 고르기</button></p>';
   const canSubmit = !line || line.ok;
   // 결재선을 풀지 못한 이유는 결재선 자리에 한 번만 보여 준다.
   const topError = error && error !== line?.error ? `<p class="error">${esc(error)}</p>` : '';
@@ -627,7 +678,7 @@ ${previous ? `<div class="card"><h2>${RESUBMITTABLE[previous.status]} 문서</h2
 <p><a href="/approvals/${previous.id}">${esc(previous.title)}</a> ${DOC_LABELS[previous.status]}</p>
 ${closedReason(previous)}
 <p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
-<p class="meta">올린 뒤에는 제목·입력한 칸·본문·결재선을 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
+<p class="meta">올린 뒤에는 제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
@@ -640,6 +691,10 @@ ${form.fields.map((f) => fieldInput(f, raw)).join('\n')}
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
 ${line ? ruleLine() : manualLine()}
+<h2 id="cc">참조 <small>(선택)</small></h2>
+<p class="meta">참조자는 올린 순간부터 문서를 읽기만 합니다. ${CC_MAX}명까지 고를 수 있고, 결재선에 있는 사람은 넣을 수 없습니다.</p>
+${ccDropped.length ? `<p class="notice">원래 참조자 ${ccDropped.map((n) => `<b>${esc(n)}</b>`).join(', ')}님은 퇴사했거나 결재선에 있어 뺐습니다.</p>` : ''}
+${ccList}
 <div class="row">${canSubmit ? '<button class="primary">올리기</button>' : ''}<a class="btn ghost" href="${previous ? `/approvals/${previous.id}` : '/approvals?box=mine'}">취소</a></div>
 </form>`,
   });
@@ -677,6 +732,8 @@ ${csrfField(req)}
 <p class="meta">진행 중인 문서는 회수할 수 있습니다. 내용이나 결재선을 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
 <div class="row"><button class="danger">회수</button></div>
 </form>` : '';
+  // 참조자가 지금 차례를 맡았거나 넘겨받았으면 처리할 수 있으므로 이 안내를 하지 않는다.
+  const readOnly = isCcOf(req.user, doc) && !canDecideStep(req.user, doc) ? '<p class="notice">참조자는 읽기만 할 수 있습니다</p>' : '';
   const canResubmit = Object.hasOwn(RESUBMITTABLE, doc.status) && doc.next_doc_id === null && canResubmitApproval(req.user, doc);
   const resubmit = canResubmit ? `<a class="btn" href="/approvals/new?from=${doc.id}">고쳐서 다시 올리기</a>` : '';
   return layout(req, {
@@ -699,6 +756,9 @@ ${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${sh
 <table><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>
 ${doc.steps.map(stepRow).join('\n')}
 </tbody></table>
+${doc.cc.length ? `<div class="card"><h2>참조</h2>
+<ul>${doc.cc.map((c) => `<li>${esc(c.name)}${leftTag(c.status)} <span class="meta">${esc(c.department_name)} ${esc(c.title)}</span></li>`).join('')}</ul></div>` : ''}
+${readOnly}
 ${decideForm}
 ${withdrawForm}
 <div class="row">${resubmit}<a class="btn ghost" href="/approvals">목록으로</a></div>`,

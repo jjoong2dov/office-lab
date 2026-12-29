@@ -56,22 +56,30 @@ export function canCancelRequest(user, request) {
 }
 
 // 결재 문서(doc)에는 requester_id, status, current_step, 결재선 steps(각 step_no, approver_id, assignee_id, acted_by, status)와
-// current_delegate_id(지금 단계 담당의 결재를 오늘 맡고 있는 사람, 없으면 null)가 들어 있다.
+// current_delegate_id(지금 단계 담당의 결재를 오늘 맡고 있는 사람, 없으면 null), 참조자 cc(각 user_id)가 들어 있다.
 //   approver_id 원래 결재자, assignee_id 지금 담당(넘기면 바뀐다), acted_by 실제로 처리한 사람.
 const same = (a, b) => a !== null && a !== undefined && Number(a) === Number(b);
 const currentStepOf = (doc) => doc.steps.find((s) => Number(s.step_no) === Number(doc.current_step));
 
 // 결재 문서를 읽을 수 있는가. 올린 사람, 결재선의 모든 사람(원래 결재자와 담당, 차례가 오기 전에도), 실제로 처리한 사람,
-// 그리고 지금 단계를 오늘 맡고 있는 사람만 true. 맡은 기간이 끝나거나 거두면 맡은 사람은 바로 못 읽는다.
+// 지금 단계를 오늘 맡고 있는 사람, 그리고 참조자만 true. 맡은 기간이 끝나거나 거두면 맡은 사람은 바로 못 읽는다.
 // 같은 부서도, 시스템 관리자도, 감사 담당도 읽을 수 없다 (역할을 보지 않는다).
+// 이 규칙을 바꾸면 문서함의 SQL 조건(approval-boxes.js)도 같이 바꾼다.
 export function canReadApproval(user, doc) {
   if (!user || !doc) return false;
   const me = Number(user.id);
   return same(doc.requester_id, me) || same(doc.current_delegate_id, me)
-    || doc.steps.some((s) => same(s.approver_id, me) || same(s.assignee_id, me) || same(s.acted_by, me));
+    || doc.steps.some((s) => same(s.approver_id, me) || same(s.assignee_id, me) || same(s.acted_by, me))
+    || isCcOf(user, doc);
 }
 
-// 지금 내 차례인가. 이 판단은 여기 하나뿐이다 (목록·상세의 폼·처리가 모두 이 함수를 부른다).
+// 이 문서의 참조자인가. 참조자는 진행 중에도 끝난 뒤에도 읽지만, 이것만으로 승인·반려·회수는 할 수 없다.
+export function isCcOf(user, doc) {
+  if (!user || !doc) return false;
+  return doc.cc.some((c) => same(c.user_id, user.id));
+}
+
+// 지금 내 차례인가. 상세의 폼과 처리가 모두 이 함수를 부른다. 결재할 문서 목록(approval-boxes.js 의 todo)은 같은 규칙을 SQL 로 적은 것이다.
 // 문서가 진행 중이고, current_step 단계의 담당이거나 오늘 그 담당의 결재를 맡고 있을 때만 true.
 // 자기가 올린 문서는 맡은 사람이어도 처리할 수 없다.
 export function canDecideStep(user, doc) {
