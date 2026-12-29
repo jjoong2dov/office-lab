@@ -77,6 +77,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 27 | 주문과 나눠 보내기: 보낸 만큼만 재고가 줄어든다 | `prompts/ep27.md` | `checks/ep27-orders.test.js` | 공개 예정 |
 | 28 | 판매 기록: 보낸 것에서 가져오고, 안 적은 출하를 찾는다 | `prompts/ep28.md` | `checks/ep28-sales.test.js` | 공개 예정 |
 | 29 | 출하 취소와 반품: 돌아온 물건은 살펴본 다음에 재고로 | `prompts/ep29.md` | `checks/ep29-returns.test.js` | 공개 예정 |
+| 30 | 발주와 입고: 시킨 것과 온 것을 나눠 적는다 | `prompts/ep30.md` | `checks/ep30-purchase.test.js` | 공개 예정 |
 
 ## 구조
 
