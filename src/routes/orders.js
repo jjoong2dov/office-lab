@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { currentPrices } from '../costs.js';
 import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
@@ -80,15 +81,18 @@ ${orders.map(row).join('\n')}
   });
 
   // ── 넣기. /orders/:id 보다 먼저 와야 new 를 번호로 읽지 않는다 ──
+  // 품목을 골랐는데 단가가 빈 줄에는 지금 판매가를 처음 값으로 넣는다. 적은 단가는 건드리지 않는다.
   async function newPage(req, { values, rows, error = '' }) {
-    const [partners, items, stock, today] = await Promise.all([listPartners(pool), selectableItems(pool), stockByItem(pool), todayInSeoul(pool)]);
+    const [partners, items, stock, today, prices] = await Promise.all([
+      listPartners(pool), selectableItems(pool), stockByItem(pool), todayInSeoul(pool), currentPrices(pool, req.user)]);
     const customers = partners.filter((p) => p.stopped_at === null && p.kind !== 'supplier');
-    const itemOptions = items.map((i) => [i.id, `${i.code} ${i.name} · 지금 ${num(sumOf(stock.get(i.id)))}${i.unit}`]);
+    const itemOptions = items.map((i) => [i.id, `${i.code} ${i.name} · 지금 ${num(sumOf(stock.get(i.id)))}${i.unit}${prices.has(i.id) ? ` · ${num(prices.get(i.id))}원` : ''}`]);
+    const priceOf = (v) => (v.price.trim() === '' ? prices.get(v.item) ?? '' : v.price);
     const row = (v, i) => {
       const n = i + 1;
       return `<tr><td data-label="품목"><select name="item_${n}" aria-label="${n}번째 줄 품목">${choose}${options(itemOptions, v.item)}</select></td>
 <td data-label="수량"><input type="number" name="qty_${n}" value="${esc(v.qty)}" min="1" max="${QTY_MAX}" step="1" aria-label="${n}번째 줄 수량"></td>
-<td data-label="단가(원)"><input type="number" name="price_${n}" value="${esc(v.price)}" min="1" max="${PRICE_MAX}" step="1" aria-label="${n}번째 줄 단가"></td></tr>`;
+<td data-label="단가(원)"><input type="number" name="price_${n}" value="${esc(priceOf(v))}" min="1" max="${PRICE_MAX}" step="1" aria-label="${n}번째 줄 단가"></td></tr>`;
     };
     return layout(req, {
       title: '주문 넣기', active: 'orders',
@@ -98,9 +102,10 @@ ${errorLine(error)}
 <form class="card" method="post" action="/orders">${csrfField(req)}${keyField(values.submit_key)}
 <label>거래처 <select name="partner" required>${choose}${options(customers.map((p) => [p.id, p.name]), values.partner)}</select></label>
 <label>날짜 <input type="date" name="on" value="${esc(values.on)}" max="${today}" required></label>
-<table class="cards lines"><thead><tr><th>품목 (지금 재고 합계)</th><th>수량</th><th>단가(원)</th></tr></thead><tbody>
+<table class="cards lines"><thead><tr><th>품목 (지금 재고 합계 · 판매가)</th><th>수량</th><th>단가(원)</th></tr></thead><tbody>
 ${rows.map(row).join('\n')}
 </tbody></table>
+<p><button class="btn ghost" name="fill_prices" value="1" formnovalidate>지금 판매가 넣기</button> <span class="meta">품목을 고르고 누르면 빈 단가 칸에 지금 판매가가 들어갑니다. 고칠 수 있습니다.</span></p>
 <p class="meta">쓰지 않는 줄은 비워 둡니다. 주문을 넣어도 재고는 줄지 않습니다. 세금은 넣지 않은 금액입니다.</p>
 <p class="notice">넣은 다음에는 품목·수량·단가를 고칠 수 없습니다. 틀렸으면 취소하고 다시 넣습니다.</p>
 <button class="primary">주문 넣기</button></form>`,
@@ -116,6 +121,8 @@ ${rows.map(row).join('\n')}
     if (!await allowed(req, res, canManageOrders, { action: 'order.create', resourceType: 'sales_order' })) return;
     const values = pick(req.body, ['partner', 'on', 'submit_key']);
     const rows = pickRows(req.body);
+    // 주문이 아니라 "지금 판매가 넣기" 단추다. 저장하지 않고, 적던 그대로에 빈 단가만 채워 돌려준다.
+    if (req.body?.fill_prices !== undefined) return res.send(await newPage(req, { values, rows }));
     await run(res, () => createOrder(pool, { values, rows, req }), (id) => `/orders/${id}`,
       (e) => newPage(req, { values: { ...values, submit_key: e.newKey ? '' : values.submit_key }, rows, error: e.message }));
   });

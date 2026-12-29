@@ -1,5 +1,5 @@
 // 발주와 입고 화면. 보는 것은 로그인한 직원 모두, 받고 취소하고 마무리하는 것은 재고 담당(canReceive). 발주를 올리는 것은 결재 화면이다.
-// 단가와 금액은 canSeePrice 일 때만 그린다. 응답 순서: 404(없는 번호) → 403 → 400 → 409. 거부(403)는 기록한다.
+// 단가와 금액은 원가라서 canSeeCost 일 때만 읽고 그린다. 응답 순서: 404(없는 번호) → 403 → 400 → 409. 거부(403)는 기록한다.
 import crypto from 'node:crypto';
 import express from 'express';
 import { docsByIds } from '../approval-boxes.js';
@@ -7,7 +7,7 @@ import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { listWarehouses } from '../items.js';
 import { isKey } from '../orders.js';
-import { canReadApproval, canReceive, canSeePrice } from '../policy.js';
+import { canReadApproval, canReceive, canSeeCost } from '../policy.js';
 import {
   PO_STATUS, PurchaseError, cancelReceipt, closePurchase, confirmReceipt, findPurchase, findReceipt, listPurchases, purchaseFormId,
 } from '../purchase.js';
@@ -72,7 +72,8 @@ ${purchases.map(row).join('\n')}
   // ── 한 발주 ─────────────────────────────────
   // failed 는 막힌 일의 { form: 'receive'|'cancel'|'close', values, reason, receiptId }. 적던 것을 그대로 보여 준다.
   async function purchasePage(req, id, { error = '', failed = {} } = {}) {
-    const [p, warehouses, today] = await Promise.all([findPurchase(pool, id), listWarehouses(pool), todayInSeoul(pool)]);
+    const seesCost = canSeeCost(req.user);
+    const [p, warehouses, today] = await Promise.all([findPurchase(pool, id, { withCost: seesCost }), listWarehouses(pool), todayInSeoul(pool)]);
     const [doc] = p.doc_id === null ? [] : await docsByIds(pool, [p.doc_id]);
     const base = `/purchases/${p.id}`;
     const can = canReceive(req.user);
@@ -128,7 +129,7 @@ ${errorLine(error)}
 <tr ${numbers(p)}><td data-label="품목"><a href="/stock/${p.item_id}">${esc(p.item_name)}</a> <span class="meta">${esc(p.item_code)}</span></td><td class="num" data-label="주문 수량">${amount(p.qty)}</td><td class="num" data-label="받은 수량">${amount(p.received)}</td><td class="num" data-label="남은 수량"><b>${amount(p.remaining)}</b></td></tr>
 </tbody></table>
 <section class="card"><dl class="fields"><dt>거래처</dt><dd>${esc(p.partner_name)}</dd><dt>발주 날짜</dt><dd>${p.ordered_on}</dd><dt>결재 문서</dt><dd>${docLine}</dd>${p.requester ? `<dt>올린 사람</dt><dd>${esc(p.requester)}</dd>` : ''}
-${canSeePrice(req.user) ? `<dt>단가</dt><dd>${num(p.unit_price)}원</dd><dt>금액</dt><dd>${num(p.unit_price * p.qty)}원 <span class="meta">세금은 넣지 않은 금액입니다.</span></dd>` : ''}
+${seesCost ? `<dt>단가</dt><dd>${num(p.unit_price)}원</dd><dt>금액</dt><dd>${num(p.unit_price * p.qty)}원 <span class="meta">세금은 넣지 않은 금액입니다.</span></dd>` : '<dt>단가와 금액</dt><dd><span class="meta">볼 권한이 없습니다</span></dd>'}
 ${open ? '' : `<dt>끝난 때</dt><dd>${fmtDate(p.closed_at)}</dd>`}${p.close_reason ? `<dt>마무리한 이유</dt><dd>${esc(p.close_reason)} <span class="meta">${esc(p.closer)}</span></dd>` : ''}</dl></section>
 <section class="card"><h2>입고 기록</h2>
 ${p.receipts.length ? `<ul class="ships">${p.receipts.map(receipt).join('\n')}</ul>` : '<p class="meta">아직 받은 것이 없습니다.</p>'}</section>

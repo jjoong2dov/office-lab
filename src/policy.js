@@ -215,9 +215,27 @@ export function canApproveCount(user, count) {
   return ![count.started_by, ...count.counter_ids].some((id) => same(id, user.id));
 }
 
-// 단가와 금액을 볼 수 있는가. 영업팀과 경영지원팀만 true.
+// 판매 가격과 판매 금액을 볼 수 있는가. 영업팀과 경영지원팀만 true. 원가와 매입 단가는 아래 canSeeCost 다.
 export function canSeePrice(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
+}
+
+// 판매 가격을 넣을 수 있는가. 영업팀만 true.
+export function canSetPrice(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 원가와 그것을 거꾸로 계산할 수 있는 값(이익, 이익률, 재고 금액, 매입 단가와 매입 금액)을 볼 수 있는가. roles 에 cost_viewer 가 있을 때만 true.
+// 시스템 관리자도, 부서장도, 재고 담당도 아니다. 원가를 넣는 것도 이 사람이다.
+export function canSeeCost(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('cost_viewer'));
+}
+
+// 이 결재 문서에 적힌 매입 단가를 볼 수 있는가. 자기가 적었거나 승인할 숫자이므로 올린 사람과 결재선의 사람은 역할이 없어도 본다.
+// 참조자는 문서를 읽어도 단가는 못 본다. 문서를 읽을 수 있는지는 canReadApproval 이 따로 본다.
+export function canSeeDocCost(user, doc) {
+  if (!user || !doc) return false;
+  return canSeeCost(user) || isRequester(user, doc) || isInLine(user, doc);
 }
 
 // 출하를 판매로 적을 수 있는가. 경영지원팀만 true.

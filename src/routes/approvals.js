@@ -20,7 +20,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import {
   canReadApproval, canDoApproval, displayTitle, SECURITY_LEVELS, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep,
-  canWithdrawApproval, canResubmitApproval, canAttachToApproval, isApproverOf,
+  canWithdrawApproval, canResubmitApproval, canAttachToApproval, isApproverOf, canSeeDocCost,
 } from '../policy.js';
 import { isBox, listBox, countBoxes, searchDocs } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
@@ -28,7 +28,7 @@ import { resolveApprovalLine, resolveLineBands } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
 import {
   runEffect, effectDetail, effectPrefill, effectInputs, effectFixedValues, effectSameInputs,
-  effectWriteNotices, usesLineAmount, lineAmountOf, EffectRefused,
+  effectWriteNotices, effectCostKeys, usesLineAmount, lineAmountOf, EffectRefused,
 } from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
@@ -244,7 +244,7 @@ export function approvalRoutes(pool, filesDir) {
     nextTodo: await nextTodoFor(user, doc),
     links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc),
     effect: await effectDetail(pool, doc.form_code, {
-      docId: doc.id, isRequester: Number(doc.requester_id) === Number(user.id), isApprover: isApproverOf(user, doc),
+      docId: doc.id, isRequester: Number(doc.requester_id) === Number(user.id), isApprover: isApproverOf(user, doc), seesCost: canSeeDocCost(user, doc),
     }),
   });
 
@@ -973,6 +973,8 @@ function detailPage(req, doc, { error = '', note = '', failed = '', links, attac
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
+  // 문서를 읽을 수는 있지만 값은 볼 수 없는 칸 (참조자에게 매입 단가)
+  const hiddenKeys = canSeeDocCost(req.user, doc) ? [] : effectCostKeys(doc.form_code);
   // 넘긴 단계의 직급은 받은 사람의 지금 직급이다 (당시 직급은 원래 결재자의 것만 남긴다).
   const moved = (s) => s.assignee_id !== s.approver_id;
   // 맡은 사람이 있어도 처리할 수 없으면(자기가 올린 문서) 안내하지 않는다.
@@ -1038,7 +1040,7 @@ ${turn}
 ${canDecide && error ? `<p class="error">처리하지 않았습니다. ${esc(error)}</p>` : ''}
 ${canDecide ? '<p><a class="btn ghost" href="#decide">결재하러 내려가기</a></p>' : ''}
 ${doc.form_fields.length ? `<div class="card"><dl class="fields">
-${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${showValue(f, doc.field_values)}</dd>`).join('\n')}
+${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${hiddenKeys.includes(f.key) ? '<span class="meta">볼 권한이 없습니다</span>' : showValue(f, doc.field_values)}</dd>`).join('\n')}
 </dl></div>` : ''}
 ${effectCard(effect)}
 <div class="card post-body">${esc(doc.body)}</div>

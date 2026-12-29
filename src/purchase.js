@@ -24,7 +24,8 @@ const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
 const num = (n) => n.toLocaleString('ko-KR');
 
 // ── 읽기 ─────────────────────────────────────
-const ORDERS = `SELECT p.id, p.po_no, p.doc_id, p.partner_name, p.item_id, i.code AS item_code, p.item_name, p.unit, p.qty, p.unit_price::float8 AS unit_price,
+// 단가는 원가라서 여기서 읽지 않는다. 볼 수 있는 사람의 화면만 findPurchase 의 withCost 로 따로 읽는다.
+const ORDERS =`SELECT p.id, p.po_no, p.doc_id, p.partner_name, p.item_id, i.code AS item_code, p.item_name, p.unit, p.qty,
             to_char(p.ordered_on, 'YYYY-MM-DD') AS ordered_on, p.status, p.close_reason, p.closed_at, cu.display_name AS closer,
             u.display_name AS requester, received_qty(p.id)::int AS received
        FROM purchase_orders p JOIN items i ON i.id = p.item_id
@@ -39,7 +40,8 @@ export async function listPurchases(db, status = null) {
 }
 
 // 발주 하나와 입고 기록. 취소한 입고에는 cancel_reason 이 있다. 없으면 null.
-export async function findPurchase(db, id) {
+// withCost(policy.js 의 canSeeCost) 일 때만 unit_price 가 있다.
+export async function findPurchase(db, id, { withCost = false } = {}) {
   if (toId(id) === null) return null;
   const { rows: [purchase] } = await db.query(`${ORDERS} WHERE p.id = $1`, [id]);
   if (!purchase) return null;
@@ -49,7 +51,8 @@ export async function findPurchase(db, id) {
        FROM receipts r JOIN warehouses w ON w.id = r.warehouse_id JOIN users u ON u.id = r.received_by
        LEFT JOIN receipt_cancels c ON c.receipt_id = r.id LEFT JOIN users cu ON cu.id = c.cancelled_by
       WHERE r.purchase_order_id = $1 ORDER BY r.id`, [id]);
-  return { ...withRemaining(purchase), receipts };
+  const price = withCost ? (await db.query('SELECT unit_price::float8 AS unit_price FROM purchase_orders WHERE id = $1', [id])).rows[0] : {};
+  return { ...withRemaining(purchase), ...price, receipts };
 }
 
 // 입고 하나. 없으면 null. 입고는 바뀌지 않으므로 잠그기 전에 읽은 것을 그대로 써도 된다.
@@ -109,6 +112,8 @@ export async function addPurchaseOrder(client, { docId, partnerId, itemId, qty, 
 
 // 양식 PO_REQ. 반려·회수되면 할 일이 없다 (발주가 아직 없다).
 export const purchaseEffects = {
+  costKeys: ['unit_price'],
+
   writeNotices: [
     '품목 코드와 거래처 이름은 품목·거래처 화면에 있는 그대로 적어 주세요. 발주 하나에 품목 하나입니다.',
     `수량은 1부터 ${num(PO_QTY_MAX)} 사이의 정수를 쉼표 없이 적습니다. 마지막 승인이 끝나면 발주가 생기고, 재고는 물건을 받을 때 늘어납니다.`,
@@ -130,15 +135,15 @@ export const purchaseEffects = {
   },
 
   // 문서에는 적은 글자만 있으므로, 그것이 지금 어떤 품목과 거래처인지와 모두 얼마인지를 보여 준다. 생긴 발주가 있으면 그 번호도.
-  async detail(db, { docId }) {
+  async detail(db, { docId, seesCost }) {
     const { rows: [r] } = await db.query(
-      `SELECT d.status AS doc_status, d.field_values AS v, i.name AS item, i.unit, i.stopped_at AS item_stopped, t.name AS partner, t.stopped_at AS partner_stopped,
+      `SELECT d.status AS doc_status, d.field_values->>'qty' AS qty${seesCost ? ", (d.field_values->>'unit_price')::float8 AS unit_price" : ''}, i.name AS item, i.unit, i.stopped_at AS item_stopped, t.name AS partner, t.stopped_at AS partner_stopped,
               p.po_no, p.status, p.item_name, p.unit AS po_unit, p.partner_name
          FROM purchase_requests q JOIN approval_docs d ON d.id = q.doc_id
          LEFT JOIN items i ON i.id = q.item_id LEFT JOIN partners t ON t.id = q.partner_id
          LEFT JOIN purchase_orders p ON p.doc_id = d.id WHERE q.doc_id = $1`, [docId]);
     if (!r) return null;
-    const qty = Number(r.v.qty);
+    const qty = Number(r.qty);
     const made = r.po_no !== null;
     const notices = [];
     if (r.doc_status === 'in_progress') {
@@ -149,7 +154,7 @@ export const purchaseEffects = {
       title: '발주',
       rows: [
         ['품목', (made ? r.item_name : r.item) ?? '-'], ['거래처', (made ? r.partner_name : r.partner) ?? '-'],
-        ['수량', `${num(qty)}${(made ? r.po_unit : r.unit) ?? ''}`], ['금액', `${num(qty * r.v.unit_price)}원 (세금은 넣지 않은 금액)`],
+        ['수량', `${num(qty)}${(made ? r.po_unit : r.unit) ?? ''}`], ['금액', seesCost ? `${num(qty * r.unit_price)}원 (세금은 넣지 않은 금액)` : '볼 권한이 없습니다'],
         ...(made ? [['발주 번호', r.po_no], ['발주 상태', PO_STATUS[r.status]]] : []),
       ],
       notices,

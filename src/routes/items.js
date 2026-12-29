@@ -7,7 +7,7 @@ import {
   CODE_PATTERN, ItemError, NAME_MAX, PARTNER_KINDS, UNIT_MAX, create, findItem, findPartner,
   listItems, listPartners, listWarehouses, remove, selectableItems, setStopped, update,
 } from '../items.js';
-import { canManageItems } from '../policy.js';
+import { canManageItems, canSeePrice } from '../policy.js';
 import { ENTRY_KINDS, QTY_MAX, StockError, itemEntries, itemHasHistory, todayInSeoul, writeOpening } from '../stock.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
@@ -105,7 +105,7 @@ ${hasHistory ? '<p class="meta">거래가 있어 지울 수 없습니다. 지우
       body: `<p class="meta"><a href="/items">품목</a></p>
 <h1>${esc(item.name)} ${state(item)}</h1>
 ${errorLine(error)}
-<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd><dt>부족 기준</dt><dd>${item.low_at === null ? '<span class="meta">없음</span>' : `${num(item.low_at)} ${esc(item.unit)}`}</dd>${warehouses.map(stock).join('')}</dl></section>
+<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd><dt>부족 기준</dt><dd>${item.low_at === null ? '<span class="meta">없음</span>' : `${num(item.low_at)} ${esc(item.unit)}`}</dd>${warehouses.map(stock).join('')}</dl>${canSeePrice(req.user) ? `<p><a href="${base}/prices">가격 보기</a></p>` : ''}</section>
 <h2>재고 기록</h2>
 ${entries.length ? `<table class="cards"><thead><tr><th>날짜</th><th>창고</th><th>종류</th><th class="num">수량</th><th>그때 이름</th></tr></thead><tbody>
 ${entries.map((e) => `<tr><td class="day" data-label="날짜">${e.on_day}</td><td data-label="창고">${esc(e.warehouse)}</td><td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ' 되돌림' : ''}</td><td class="num" data-label="수량">${num(e.qty)}</td><td data-label="그때 이름">${esc(e.item_name)}</td></tr>`).join('\n')}

@@ -7,7 +7,8 @@
 //     던지면 그 오류의 status(400 이나 409)와 이유로 막는다. { contentType } 을 돌려주면 저장하는 종류를 그것으로 쓴다.
 //   lineAmount(values)      결재선 규칙과 견줄 금액. 등록하지 않은 양식은 금액이 결재선을 바꾸지 않는다.
 //   writeNotices            쓰기 화면 위에 보일 안내 글의 목록
-//   detail(db, { docId, isRequester, isApprover })  문서 상세에 덧붙일 칸 또는 null. 뒤의 둘은 보는 사람이 누구인지다.
+//   costKeys                원가인 칸의 이름(key). 문서를 읽을 수 있어도 policy.js 의 canSeeDocCost 가 아니면 상세에 값을 넣지 않는다.
+//   detail(db, { docId, isRequester, isApprover, seesCost })  문서 상세에 덧붙일 칸 또는 null. 뒤의 셋은 보는 사람이 누구이고 원가를 볼 수 있는지다.
 //     { title, rows: [[이름, 값]], notice(하나) 또는 notices(여럿), attachClosed(첨부를 더 받지 않는 이유) }
 //   prefill(db, { userId, query })  쓰기 화면에 미리 채울 { title, values } 또는 null
 // 양식의 칸이 아닌 값을 같이 받아, 그 값이 칸을 정하는 양식은 아래를 등록한다.
@@ -50,6 +51,7 @@ export async function runEffect(name, client, formCode, ctx) {
 export const usesLineAmount = (formCode) => EFFECTS.get(formCode)?.lineAmount !== undefined;
 export const lineAmountOf = (formCode, values) => EFFECTS.get(formCode)?.lineAmount?.(values);
 export const effectWriteNotices = (formCode) => EFFECTS.get(formCode)?.writeNotices ?? [];
+export const effectCostKeys = (formCode) => EFFECTS.get(formCode)?.costKeys ?? [];
 export const effectDetail = async (db, formCode, ctx) => await EFFECTS.get(formCode)?.detail?.(db, ctx) ?? null;
 // 이 양식이 요청(주소의 query 나 본문)에서 더 받는 값. 원래 문서(previousId)에서 이어받을 것이 있으면 그것을 쓴다.
 export async function effectInputs(db, formCode, source, previousId = null) {

@@ -6,6 +6,7 @@ import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
+import { addCost, addPrice } from '../src/costs.js';
 import { OrderError, addOrder, addShipment } from '../src/orders.js';
 import { addPurchaseOrder } from '../src/purchase.js';
 import { StockError, addEntry, addOpeningEntry } from '../src/stock.js';
@@ -38,6 +39,7 @@ export const ROLES = [
   ['moon', 'card_admin'],   // 21편. 카드 파일을 가져온다. 다른 사람의 카드 내역을 보지는 못한다.
   ['moon', 'stock_admin'],   // 25편. 품목·거래처·재고 기록을 넣고 바꾼다.
   ['yoon', 'count_approver'],   // 31편. 재고 조사를 승인한다. 자기가 센 조사는 승인하지 못한다.
+  ['yoon', 'cost_viewer'],   // 32편. 원가와 그것을 짐작할 수 있는 값을 보고, 원가를 넣는다.
 ];
 
 // 입사일 (17편)
@@ -147,6 +149,9 @@ export const FIRST_SHIPMENT = ['가람문구', 3, '본사 창고', 'moon', [['PA
 
 // 처음 발주 (30편): 거래처, 품목 코드, 며칠 전, 수량, 단가. 결재가 끝난 것으로 보는 자료라 결재 문서가 없고, 아직 온 것도 없다.
 export const FIRST_PURCHASE = ['다온종이', 'PAPER-A4', 6, 100, 15000];
+
+// 원가와 판매가 (32편): 품목 코드, 원가, 판매가. 오늘(한국 날짜)에서 30일 전에 시작하고, 원가의 출처는 모두 거래처 견적이다. 모두 지어낸 값이다.
+export const ITEM_AMOUNTS = [['PAPER-A4', 15200, 21000], ['PEN-BK', 310, 700], ['FILE-CL', 420, 900], ['TONER-01', 43700, 61000]];
 
 export const ALL_BOARD ='전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -564,6 +569,18 @@ export async function seed(pool) {
          FROM partners p, items i
         WHERE p.name = $1 AND p.kind <> 'customer' AND p.stopped_at IS NULL AND i.code = $2 AND i.stopped_at IS NULL`, [partner, code, daysAgo]);
     if (head) await addPurchaseOrder(client, { ...head, docId: null, qty, unitPrice });
+  });
+  // 원가와 판매가. 각각 하나도 없을 때만 넣는다. 없는 품목은 건너뛴다.
+  await withTransaction(pool, async (client) => {
+    const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;
+    const [noCosts, noPrices] = [await isEmpty('item_costs'), await isEmpty('item_prices')];
+    for (const [code, cost, price] of ITEM_AMOUNTS) {
+      const { rows: [item] } = await client.query(
+        `SELECT id AS "itemId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - 30, 'YYYY-MM-DD') AS "onDay" FROM items WHERE code = $1`, [code]);
+      if (!item) continue;
+      if (noCosts) await addCost(client, { ...item, cost, source: 'quote', actorId: null });
+      if (noPrices) await addPrice(client, { ...item, price, actorId: null });
+    }
   });
 }
 

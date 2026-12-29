@@ -6,6 +6,7 @@ import { canReadBoard, canAttachToPost } from '../policy.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
+import { toCsv } from '../csv-write.js';
 import { contentDisposition, FILE_MAX_BYTES } from '../file-store.js';
 
 const TITLE_MAX = 200;
@@ -17,14 +18,6 @@ const parseId = (v) => (/^\d{1,15}$/.test(String(v)) ? Number(v) : null);
 const len = (s) => [...s].length;
 // 작성자 이름 옆에 붙이는 딱지. 퇴사한 사람의 글도 그대로 보여 주되 퇴사했음을 표시한다.
 const leftTag = (status) => (status === 'left' ? ' <span class="tag gray">퇴사</span>' : '');
-
-// CSV 한 칸. 엑셀에서 수식으로 읽히지 않게 =, +, -, @ 로 시작하는 값은 앞에 ' 를 붙이고,
-// 쉼표·따옴표·줄바꿈이 있으면 큰따옴표로 감싼다.
-function csvCell(v) {
-  let s = String(v ?? '');
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 export function boardRoutes(pool) {
   const r = express.Router();
@@ -85,7 +78,7 @@ ${rows.map((p) => `<tr><td><a href="/posts/${p.id}">${esc(p.title)}</a></td><td>
   });
 
   // 글 목록을 CSV 로 내보낸다. 목록 화면과 같은 권한(findBoard)을 거친다 — 볼 수 없는 게시판은 404.
-  // 날짜는 DB 에서 한국 시간 글자로 받는다. 맨 앞의 BOM 은 엑셀이 한글을 UTF-8 로 읽게 한다.
+  // 날짜는 DB 에서 한국 시간 글자로 받는다.
   r.get('/boards/:id/export.csv', requireLogin, async (req, res) => {
     const board = await findBoard(req, req.params.id, 'board.export');
     if (!board) return notFound(req, res);
@@ -104,7 +97,7 @@ ${rows.map((p) => `<tr><td><a href="/posts/${p.id}">${esc(p.title)}</a></td><td>
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     });
-    res.send(`\ufeff${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`);
+    res.send(toCsv(lines));
   });
 
   // 글쓰기 화면
