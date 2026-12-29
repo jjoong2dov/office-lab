@@ -70,6 +70,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 20 | 경비 청구: 영수증을 붙이고 금액에 따라 결재선이 달라진다 | `prompts/ep20.md` | `checks/ep20-expenses.test.js` | 공개 예정 |
 | 21 | 카드 내역 연결: 같은 결제를 두 번 청구하지 못하게 | `prompts/ep21.md` | `checks/ep21-cards.test.js` | 공개 예정 |
 | 22 | 회의실 예약: 동시에 눌러도 하나만 | `prompts/ep22.md` | `checks/ep22-rooms.test.js` | 공개 예정 |
+| 23 | 알림함: 내 차례와 결과를 그 사람에게만 | `prompts/ep23.md` | `checks/ep23-notifications.test.js` | 공개 예정 |
 
 ## 구조
 
