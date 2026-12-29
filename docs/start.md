@@ -30,6 +30,7 @@ git clone https://github.com/jjoong2dov/office-lab.git
 cd office-lab
 npm install
 echo "DATABASE_URL=postgres:///office_lab?host=/var/run/postgresql" > .env
+echo "PRACTICE_DB=office_lab" >> .env   # 지워도 되는 연습용 DB 의 이름
 ```
 
 ## 4. 가상 자료를 넣고 켜기
@@ -64,7 +65,7 @@ claude                       # 반드시 office-lab 폴더 안에서 연다
 ```
 
 Claude Code 에 이렇게 쓴다: `@prompts/ep01.md 를 읽고 그대로 만들어 줘. 끝나면 npm run check 로 확인해 줘.`
-`npm run check` 도 `.env` 에 적힌 DB 의 내용을 지우고 다시 만든다. 연습용 DB 만 연결한다.
+`npm run check` 도 `.env` 에 적힌 DB 의 내용을 지우고 다시 만든다. 연습용 DB 만 연결한다. (최신 코드는 DB 이름이 `.env` 의 `PRACTICE_DB` 와 다르면 멈춘다. 앞 편의 태그에는 이 장치가 없다.)
 
 파일을 고치거나 명령을 실행하기 전에 허락을 묻는다. 무엇을 하려는지 읽고, 이 폴더 안의 파일과 `npm run ...` 인지 확인한 뒤 허락한다.
 

@@ -16,7 +16,7 @@
     "restore": "node scripts/restore.js",
     "verify-restore": "node scripts/verify-restore.js",
     "start": "node src/server.js",
-    "check": "node --test --test-concurrency=1 \"checks/*.test.js\""
+    "check": "node scripts/practice-db.js && node --test --test-concurrency=1 \"checks/*.test.js\""
   },
   "dependencies": {
     "express": "^5.1.0",

@@ -32,6 +32,7 @@ jobs:
           git clone -q "https://github.com/$REPO.git" office-lab && cd office-lab && git checkout -q "$SHA"
           npm install --no-audit --no-fund
           echo "DATABASE_URL=postgres:///office_lab?host=/var/run/postgresql" > .env
+          echo "PRACTICE_DB=office_lab" >> .env
           step "4. 켜기"
           npm run db:reset
           npm start & sleep 3

@@ -1,9 +1,10 @@
 // 가상 회사 '예제상사'의 가상 데이터. 실제 회사·인물과 관계없다.
 import { fileURLToPath } from 'node:url';
-import { loadEnv, createPool, withTransaction } from '../src/db.js';
+import { withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
+import { assertPracticeDb, runOnPracticeDb } from './practice-db.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -103,6 +104,7 @@ export const APPROVALS = [
 ];
 
 export async function seed(pool) {
+  await assertPracticeDb(pool);   // 넣기 전에 먼저 본다
   const hash = await hashPassword(PASSWORD);
   for (const name of DEPARTMENTS) {
     await pool.query('INSERT INTO departments(name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name]);
@@ -251,9 +253,8 @@ export async function seed(pool) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  loadEnv();
-  const pool = createPool();
-  await seed(pool);
-  console.log(`가상 데이터를 넣었습니다. 계정: ${USERS.map((u) => u[0]).join(', ')} / 비밀번호: ${PASSWORD}`);
-  await pool.end();
+  await runOnPracticeDb(async (pool) => {
+    await seed(pool);
+    console.log(`가상 데이터를 넣었습니다. 계정: ${USERS.map((u) => u[0]).join(', ')} / 비밀번호: ${PASSWORD}`);
+  });
 }

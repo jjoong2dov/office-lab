@@ -6,13 +6,20 @@ import pg from 'pg';
 import { loadEnv, createPool } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { reset } from '../scripts/reset.js';
+import { assertPracticeDb } from '../scripts/practice-db.js';
 import { PASSWORD } from '../scripts/seed.js';
 
 // opts.databaseUrl: 다른 DB 로 띄울 때. opts.filesDir: 파일 폴더(없으면 임시 폴더). opts.keep: DB 를 처음 상태로 돌리지 않는다.
 export async function startLab(opts = {}) {
   loadEnv();
   const pool = opts.databaseUrl ? new pg.Pool({ connectionString: opts.databaseUrl, max: 5 }) : createPool();
-  if (!opts.keep) await reset(pool);
+  try {
+    await assertPracticeDb(pool);   // 확인 스크립트는 자료를 지우고 넣으므로 연습용 DB 에서만 돈다
+    if (!opts.keep) await reset(pool);
+  } catch (e) {
+    await pool.end();
+    throw e;
+  }
   const filesDir = opts.filesDir || fs.mkdtempSync(path.join(os.tmpdir(), 'office-lab-files-'));
   const server = await new Promise((ok) => {
     const s = createApp(pool, { filesDir }).listen(0, '127.0.0.1', () => ok(s));

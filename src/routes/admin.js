@@ -1,7 +1,7 @@
 // 관리 화면: 직원 목록, 부서 이동, 퇴사 처리, 퇴사한 담당에게 멈춘 결재 넘기기.
 // 모든 경로가 서버에서 canManageUsers() 를 거친다. 아니면 없는 주소와 같은 404 로 답한다.
 // 여기서 주는 것은 계정·조직 관리뿐이다. 게시판 열람은 여전히 canReadBoard 가 정한다.
-// 부서 이동·퇴사 처리의 ok 기록은 org.js 가 변경과 같은 트랜잭션에서 남긴다. 관리자가 아닌 사람의 시도는 여기서 denied 로 남긴다.
+// 부서 이동·퇴사 처리의 ok 기록은 org.js 가 변경과 같은 트랜잭션에서 남긴다. 관리자가 아닌 사람의 시도와, 관리자가 자기 자신을 옮기려는 시도는 여기서 denied 로 남긴다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canManageUsers } from '../policy.js';
@@ -95,7 +95,8 @@ ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}</td><td>${esc(a.starts_on)}</td>
 <td>${a.ends_on === null ? '<span class="tag">현재</span>' : esc(a.ends_on)}</td></tr>`).join('\n')}
 </tbody></table>
-${active ? `<form class="card" method="post" action="/admin/users/${user.id}/transfer">
+${active ? `${isMe ? '<div class="card"><h2>부서 이동</h2><p class="notice">자기 자신은 옮길 수 없습니다. 다른 시스템 관리자에게 맡기세요.</p></div>'
+    : `<form class="card" method="post" action="/admin/users/${user.id}/transfer">
 ${csrfField(req)}
 <h2>부서 이동</h2>
 <p class="meta">오늘 날짜로 옮긴다. 지난 글에 남은 소속은 바뀌지 않는다.</p>
@@ -104,7 +105,7 @@ ${depts.map((d) => `<option value="${d.id}"${String(d.id) === deptId ? ' selecte
 </select></label>
 <label>직급 <input name="title" value="${esc(title)}" maxlength="${TITLE_MAX}"></label>
 <button class="primary">옮기기</button>
-</form>
+</form>`}
 <div class="card"><h2>퇴사 처리</h2>
 ${isMe ? '<p class="notice">자기 자신은 퇴사 처리할 수 없습니다. 다른 시스템 관리자에게 맡기세요.</p>'
     : `<p class="meta">로그인을 막고 열려 있는 로그인도 끊는다. 계정과 쓴 글은 남는다. 되돌리는 화면은 없다.</p>
@@ -148,9 +149,14 @@ ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}
   });
 
   // 부서 이동. 직급 칸을 비우면 직급은 그대로 둔다.
+  // 자기 자신은 옮길 수 없다 — 부서를 옮기면 그 부서의 글이 열리므로, 관리자가 스스로 열람 권한을 얻는 길이 된다.
   r.post('/admin/users/:id/transfer', async (req, res) => {
     const user = await findUser(req.params.id);
     if (!user) return notFound(req, res);
+    if (Number(user.id) === req.user.id) {
+      await record(pool, req, { action: 'user.transfer', resourceType: 'user', resourceId: user.id, result: 'denied' });
+      return res.status(403).send(await userPage(req, user, { error: '자기 자신은 옮길 수 없습니다.' }));
+    }
     const form = { department_id: String(req.body?.department_id ?? '').trim(), title: String(req.body?.title ?? '').trim() };
     try {
       const departmentId = parseId(form.department_id);

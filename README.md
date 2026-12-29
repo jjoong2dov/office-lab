@@ -23,7 +23,7 @@
 
 ```sh
 createdb office_lab
-cp .env.example .env        # DATABASE_URL 을 내 환경에 맞게 고친다
+cp .env.example .env        # DATABASE_URL 과 PRACTICE_DB(지워도 되는 연습용 DB 이름)를 내 환경에 맞게 고친다
 npm install
 npm run db:reset            # 주의: 연결된 DB 의 내용을 모두 지우고 가상 데이터로 다시 만든다
 npm start                   # http://127.0.0.1:3000
