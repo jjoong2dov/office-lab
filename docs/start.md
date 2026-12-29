@@ -46,6 +46,15 @@ npm start
 
 ## 5. Claude Code 로 한 편 만들어 보기
 
+Claude Code 를 설치한다. 무료 요금제에는 들어 있지 않아서 유료 요금제나 API 계정이 필요하다(2026년 12월 확인).
+설치와 로그인이 달라졌을 수 있으니 [공식 안내](https://code.claude.com/docs)를 먼저 본다.
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+예제의 시작 상태로 바꾸고 폴더 안에서 연다.
+
 ```sh
 git checkout ep01-start      # 만들고 싶은 편의 시작 상태
 npm install && npm run db:reset
@@ -54,7 +63,6 @@ claude                       # 반드시 office-lab 폴더 안에서 연다
 
 Claude Code 에 이렇게 쓴다: `@prompts/ep01.md 를 읽고 그대로 만들어 줘. 끝나면 npm run check 로 확인해 줘.`
 파일을 고치거나 명령을 실행하기 전에 허락을 묻는다. 무엇을 하려는지 읽고, 이 폴더 안의 파일과 `npm run ...` 인지 확인한 뒤 허락한다.
-Claude Code 설치와 로그인은 공식 안내를 따른다: https://code.claude.com/docs
 
 ## 막힐 때
 
