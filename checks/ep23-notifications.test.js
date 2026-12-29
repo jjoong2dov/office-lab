@@ -83,19 +83,16 @@ test('핵심: 지금 읽을 수 없는 문서의 제목은 알림함에도 나�
 });
 
 test('정상: 결재를 맡은 사람에게도 차례를 알리고, 멈춘 단계를 넘겨받으면 새 담당에게 알린다', async () => {
-  const [lee, moon] = [await lab.as('lee'), await lab.as('moon')];
+  const lee = await lab.as('lee');
   const [{ d }] = await lab.sql(`SELECT to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS d`);
   await lab.sql('INSERT INTO approval_delegations(delegator_id, delegate_id, starts_on, last_on) VALUES ($1, $2, $3::date, $3::date)', [id.seo, id.han, d]);
   const r = await send(lee, ['seo']);
   assert.deepEqual((await keys(r.location)).sort(), ['han:turn:1', 'seo:turn:1']);
-  const s = await send(lee, ['choi'], { title: '퇴사로 멈춘 문서' });
-  await lab.sql(`UPDATE users SET status = 'left' WHERE id = $1`, [id.choi]);
-  const admin = (await lab.sql(`SELECT u.username FROM users u JOIN user_roles r ON r.user_id = u.id WHERE r.role = 'system_admin' AND u.status = 'active' LIMIT 1`))[0].username;
-  const boss = admin === 'moon' ? moon : await lab.as(admin);
+  const s = await send(lee, ['park'], { title: '퇴사로 멈춘 문서' });
+  await lab.sql(`UPDATE users SET status = 'left' WHERE id = $1`, [id.park]);
   const { reassignStep } = await import('../src/approval-reassign.js');
-  await reassignStep(lab.pool, { docId: docId(s.location), toUserId: id.park, req: { user: { id: id[admin] } } });
-  assert.ok((await keys(s.location)).includes('park:handed:1'));
-  void boss;
+  await reassignStep(lab.pool, { docId: docId(s.location), toUserId: id.jung, req: { user: { id: id.choi } } });
+  assert.ok((await keys(s.location)).includes('jung:handed:1'));
 });
 
 test('경계: 모두 읽음은 화면에 보인 것까지만이고, 나의 것만 바뀐다', async () => {
