@@ -55,6 +55,8 @@ curl -fsSL https://claude.ai/install.sh | bash
 
 예제의 시작 상태로 바꾸고 폴더 안에서 연다.
 
+켜 둔 예제가 있으면 먼저 Ctrl+C 로 끈다.
+
 ```sh
 git checkout ep01-start      # 만들고 싶은 편의 시작 상태
 npm install && npm run db:reset
@@ -62,6 +64,8 @@ claude                       # 반드시 office-lab 폴더 안에서 연다
 ```
 
 Claude Code 에 이렇게 쓴다: `@prompts/ep01.md 를 읽고 그대로 만들어 줘. 끝나면 npm run check 로 확인해 줘.`
+`npm run check` 도 `.env` 에 적힌 DB 의 내용을 지우고 다시 만든다. 연습용 DB 만 연결한다.
+
 파일을 고치거나 명령을 실행하기 전에 허락을 묻는다. 무엇을 하려는지 읽고, 이 폴더 안의 파일과 `npm run ...` 인지 확인한 뒤 허락한다.
 
 ## 막힐 때
@@ -71,4 +75,5 @@ Claude Code 에 이렇게 쓴다: `@prompts/ep01.md 를 읽고 그대로 만들�
 | `connection refused`, `ENOENT ... .s.PGSQL` | DB 가 꺼져 있다. `sudo service postgresql start` |
 | `role "..." does not exist` | 2번의 `createuser` 를 했는지 본다 |
 | `EADDRINUSE` | 3000번을 다른 프로그램이 쓴다. `.env` 에 `PORT=3001` 을 더한다 |
+| 편을 바꿀 때 `Your local changes ... would be overwritten` | 앞 편에서 AI 가 고친 파일이 남아 있다. 남길 것이 없으면 `git stash -u` 로 치워 두고 다시 `git checkout` 한다 |
 | `node: command not found` | 새 창을 열거나 `. "$HOME/.nvm/nvm.sh"` |
