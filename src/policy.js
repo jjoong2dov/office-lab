@@ -177,6 +177,25 @@ export function canManageItems(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('stock_admin'));
 }
 
+// 주문. 부서는 지금 소속의 이름으로 본다. 보는 것은 로그인한 직원 모두 할 수 있어 따로 묻지 않는다.
+const SALES = '영업팀';
+const SUPPORT = '경영지원팀';
+
+// 주문을 넣고, 나머지를 마무리하고, 취소할 수 있는가. 영업팀이면 만든 사람이 아니어도 된다.
+export function canManageOrders(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 출하를 확정할 수 있는가. 재고 담당만 true.
+export function canShip(user) {
+  return canManageItems(user);
+}
+
+// 단가와 금액을 볼 수 있는가. 영업팀과 경영지원팀만 true.
+export function canSeePrice(user) {
+  return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

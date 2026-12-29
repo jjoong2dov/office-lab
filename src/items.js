@@ -19,9 +19,9 @@ const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
 
 // ── 거래가 있는가 ─────────────────────────────
 // 품목은 stock.js 의 itemHasHistory 로, 거래처는 이 함수로만 묻는다.
-// 거래처의 거래는 27편부터 생긴다. 지금은 거래를 담는 표가 없어 언제나 false 다.
-export async function partnerHasHistory(db, partnerId) {   // eslint-disable-line no-unused-vars
-  return false;
+// 거래처의 거래는 주문이다. 취소한 주문도 거래로 본다.
+export async function partnerHasHistory(db, partnerId) {
+  return (await db.query('SELECT EXISTS (SELECT 1 FROM sales_orders WHERE partner_id = $1) AS yes', [partnerId])).rows[0].yes;
 }
 
 // ── 읽기 ─────────────────────────────────────

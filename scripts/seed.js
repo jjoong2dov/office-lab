@@ -1,10 +1,12 @@
 // 가상 회사 '예제상사'의 가상 데이터. 실제 회사·인물과 관계없다.
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadEnv, createPool, withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
+import { addOrder } from '../src/orders.js';
 import { addEntry, addOpeningEntry } from '../src/stock.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
@@ -132,6 +134,12 @@ export const LOW_AT = [['TONER-01', 6], ['PAPER-A4', 20]];
 // 거래처 (25편): 이름, 종류. 모두 지어낸 이름이다.
 export const PARTNERS = [['가람문구', 'customer'], ['나래디자인', 'customer'], ['다온종이', 'supplier']];
 
+// 주문 (27편): 거래처, 며칠 전, 만든 사람, [품목 코드, 수량, 단가]. 아직 보낸 것은 없다.
+export const ORDERS = [['가람문구', 5, 'lee', [['PAPER-A4', 100, 21000], ['PEN-BK', 50, 700]]]];
+
+// 주문이 나갈 수 있게 더 들어온 것 (27편). 모양은 STOCK_MOVES 와 같다. 앞 편의 DB 에도 들어가게 주문과 같이 넣는다.
+export const ORDER_STOCK = [['PAPER-A4', '본사 창고', 4, 'in', 40, '다온종이에서 들어옴']];
+
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
   // 게시판, 작성자 username, 제목, 본문
@@ -231,6 +239,15 @@ async function stockPlace(client, code, warehouse, daysAgo) {
   return (await client.query(
     `SELECT i.id AS "itemId", w.id AS "warehouseId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, 'YYYY-MM-DD') AS "onDay"
        FROM items i, warehouses w WHERE i.code = $1 AND w.name = $2 AND i.stopped_at IS NULL`, [code, warehouse, daysAgo])).rows[0];
+}
+
+// 들어옴·나감 여러 줄. 적은 사람은 moon. 품목이 없거나 사용 중지됐으면 그 줄은 건너뛴다.
+async function addMoves(client, moves) {
+  const { rows: [moon] } = await client.query(`SELECT id FROM users WHERE username = 'moon'`);
+  for (const [code, warehouse, daysAgo, kind, qty, note] of moves) {
+    const place = await stockPlace(client, code, warehouse, daysAgo);
+    if (place) await addEntry(client, { ...place, kind, qty, note, actorId: moon.id });
+  }
 }
 
 export async function seed(pool) {
@@ -475,16 +492,28 @@ export async function seed(pool) {
     }
     // 들어옴·나감과 부족 기준은 들어옴·나감이 하나도 없을 때만. 앞 편의 DB 를 이어 쓰면 품목이 이미 있어서 따로 본다.
     if ((await client.query(`SELECT 1 FROM stock_entries WHERE kind <> 'opening' LIMIT 1`)).rowCount === 0) {
-      const { rows: [moon] } = await client.query(`SELECT id FROM users WHERE username = 'moon'`);
-      for (const [code, warehouse, daysAgo, kind, qty, note] of STOCK_MOVES) {
-        const place = await stockPlace(client, code, warehouse, daysAgo);
-        if (place) await addEntry(client, { ...place, kind, qty, note, actorId: moon.id });
-      }
+      await addMoves(client, STOCK_MOVES);
       for (const row of LOW_AT) await client.query('UPDATE items SET low_at = $2 WHERE code = $1 AND low_at IS NULL', row);
     }
     if ((await client.query('SELECT 1 FROM partners LIMIT 1')).rowCount === 0) {
       for (const row of PARTNERS) await client.query('INSERT INTO partners(name, kind) VALUES ($1, $2)', row);
     }
+  });
+  // 주문과 그때 더 들어온 재고. 주문이 하나도 없을 때만. 거래처나 품목이 없거나 사용 중지됐으면 둘 다 넣지 않는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM sales_orders LIMIT 1')).rowCount > 0) return;
+    for (const [partner, daysAgo, username, lines] of ORDERS) {
+      const { rows: [head] } = await client.query(
+        `SELECT p.id AS "partnerId", u.id AS "actorId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, 'YYYY-MM-DD') AS "onDay"
+           FROM partners p, users u WHERE p.name = $1 AND p.kind <> 'supplier' AND p.stopped_at IS NULL AND u.username = $2`, [partner, username, daysAgo]);
+      const { rows: items } = await client.query('SELECT id, code FROM items WHERE code = ANY($1) AND stopped_at IS NULL', [lines.map(([code]) => code)]);
+      if (!head || items.length !== lines.length) return;
+      const idOf = new Map(items.map((i) => [i.code, i.id]));
+      await addOrder(client, {
+        ...head, submitKey: crypto.randomUUID(), lines: lines.map(([code, qty, unitPrice]) => ({ itemId: idOf.get(code), qty, unitPrice })),
+      });
+    }
+    await addMoves(client, ORDER_STOCK);
   });
 }
 

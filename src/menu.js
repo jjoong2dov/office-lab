@@ -12,6 +12,7 @@ export const MENU = [
   { key: 'expenses', label: '경비', href: '/expenses' },
   { key: 'cards', label: '카드 내역', href: '/cards' },
   { key: 'rooms', label: '회의실', href: '/rooms' },
+  { key: 'orders', label: '주문', href: '/orders' },
   { key: 'items', label: '품목', href: '/items' },
   { key: 'stock', label: '재고', href: '/stock' },
   { key: 'partners', label: '거래처', href: '/partners' },

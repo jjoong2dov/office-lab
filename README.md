@@ -90,9 +90,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               attendance.js(출퇴근 기록·정정), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js(CSV 읽기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
-              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), audit.js(기록), views.js(화면 틀),
+              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -328,7 +328,8 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 처음 재고(`/items/opening`)는 품목·창고마다 한 번이다. 부분 UNIQUE 가 막으므로 동시에 와도 하나만 들어간다. 넣은 뒤에는 고칠 수 없다.
 - 기록: `item.*`, `partner.*` 의 `create` `update` `stop` `resume` `delete` 와 `stock.opening`. 번호와 바뀐 칸 이름만 남긴다. 403 은 `denied` 로 남는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 역할과 처음 자료를 넣는다.
-- 한계: 거래처의 거래는 아직 없어 모든 거래처를 지울 수 있다. 재고가 남은 품목도 알림 없이 사용 중지된다. 이름을 전혀 다른 물건으로 바꾸는 것은 막지 않는다. 창고를 더하는 화면과 쪽 나누기가 없다.
+- 거래처의 거래는 주문이다. 주문이 있는 거래처는 취소한 것뿐이어도 지울 수 없다(409). 품목은 재고 기록이나 주문이 있으면 거래가 있는 것이다.
+- 한계: 재고가 남은 품목도 알림 없이 사용 중지된다. 이름을 전혀 다른 물건으로 바꾸는 것은 막지 않는다. 창고를 더하는 화면과 쪽 나누기가 없다.
 
 ## 재고 기록
 
@@ -343,6 +344,20 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `stock.in`, `stock.out`, `stock.reverse`. 이유는 남기지 않는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 들어옴·나감의 처음 자료를 넣는다.
 - 한계: 같은 내용을 두 번 보내면 두 줄이 된다. 창고 사이를 옮기려면 나감과 들어옴을 따로 적어야 한다. 부족은 목록에만 보이고 알림은 가지 않는다. 기록이 쌓이면 목록과 적기가 느려진다(쪽 나누기도 없다). DB 에 직접 넣으면 0 아래가 될 수 있다.
+
+## 주문과 출하
+
+거래처 주문을 받고(`/orders`), 있는 만큼 먼저 보내고, 남은 수량을 이어서 보낸다. **재고는 출하를 확정하는 순간에만 줄어든다.** 주문을 받았다고 미리 잡아 두지 않으므로, 먼저 보내는 주문이 재고를 가져간다.
+
+- 보는 것은 직원 모두, 주문 넣기·나머지 마무리·취소는 영업팀, 출하 확정은 재고 담당(`stock_admin`)이다(아니면 403). 단가와 금액은 영업팀과 경영지원팀에게만 보인다.
+- 남은 수량은 저장하지 않는다. 주문 수량에서 `shipment_lines` 의 합을 뺀 값이다. 남은 것보다, 고른 창고에 있는 것보다 많이 보낼 수 없다(409). 한 품목이라도 모자라면 그 출하 전체가 나가지 않는다.
+- 다 보내면 `완료` 가 된다. 일부만 보내고 끝내면 `나머지 마무리`, 하나도 안 보냈으면 `취소` 이고 둘 다 이유가 있어야 한다. 끝난 주문은 다시 열지 않는다.
+- 주문 줄과 확정한 출하는 바뀌지 않는다(DB 트리거). 주문보다 많이 나가지 않는지, 출하 줄과 재고 줄의 짝이 맞는지도 DB 가 한 번 더 본다.
+- 잠그는 순서는 주문 줄 → 품목 줄(번호순)이다. 같은 화면에서 두 번 누르면 `submit_key` 로 하나만 저장한다. 같은 키로 다른 내용이 오면 409 로 알린다.
+- 주문 번호는 `SO-연도-0001`, 연도는 주문 날짜의 것이다. 연도마다 카운터 줄(`sales_order_counters`)로 세어 빈 번호가 없다.
+- 기록: `order.create`, `order.close`, `order.cancel`, `shipment.confirm`. 거래처 이름·단가·이유는 남기지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 처음 주문을 넣는다.
+- 한계: 확정한 출하를 되돌리는 기능이 아직 없다. 출하 한 건은 창고 하나에서만 나간다. 주문 하나에 품목은 다섯 줄까지다. 영업팀·경영지원팀은 부서 이름으로 가리므로 부서 이름을 바꾸면 `src/policy.js` 도 바꿔야 한다. 목록에 쪽 나누기와 찾기가 없다.
 
 ## 알림함
 
@@ -373,7 +388,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

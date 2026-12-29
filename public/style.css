@@ -91,6 +91,10 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 /* 재고. 서로 가리키는 줄의 링크를 누르면 그 줄을 칠한다. */
 tr:target td { background:var(--warn-soft); }
 
+/* 주문. 표 안의 입력 칸이 칸 너비를 따른다. */
+.lines { margin-bottom:14px; } .lines input, .lines select { width:100%; min-width:90px; } .lines td { vertical-align:top; }
+.ships { margin:0; padding-left:20px; } .ships li { margin-bottom:8px; overflow-wrap:anywhere; }
+
 /* 결재하기. 승인과 반려를 잘못 누르지 않게 떨어뜨려 놓는다. */
 .what { font-size:20px; font-weight:700; margin:0 0 12px; overflow-wrap:anywhere; }
 details.reject { margin-top:56px; } details.reject summary { color:var(--danger); }

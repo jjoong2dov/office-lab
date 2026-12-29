@@ -118,7 +118,7 @@ ${errorLine(error)}
     const manage = canManageItems(req.user);
     const jump = (id, label) => `<br><a href="#entry-${id}">${label} (${id}번)</a>`;
     const undoCell = (e) => {
-      if (e.kind === 'opening' || e.reverses_id || e.reversed_by) return '<td data-label="되돌리기"></td>';
+      if (!Object.hasOwn(MOVE_KINDS, e.kind) || e.reverses_id || e.reversed_by) return '<td data-label="되돌리기"></td>';
       const mine = undo?.id === e.id;
       return `<td data-label="되돌리기"><details${mine ? ' open' : ''}><summary>되돌리기</summary>
 <form method="post" action="/stock/entries/${e.id}/reverse">${csrfField(req)}
@@ -127,7 +127,7 @@ ${errorLine(error)}
     };
     const row = (e) => `<tr data-entry="${e.id}" data-balance="${e.balance}" id="entry-${e.id}"><td class="day" data-label="날짜">${e.on_day}${e.written_on === e.on_day ? '' : `<br><span class="meta">${e.written_on} 적음</span>`}</td>
 <td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ` 되돌림${jump(e.reverses_id, '원래 줄')}` : ''}${e.reversed_by ? jump(e.reversed_by, '되돌린 줄') : ''}</td>
-<td class="num" data-label="수량">${signed(e.qty)}</td><td class="reason" data-label="이유">${esc(e.note)}</td><td data-label="적은 사람">${esc(e.actor)}</td><td class="num" data-label="남은 수량"><b>${num(e.balance)}</b></td>${manage ? undoCell(e) : ''}</tr>`;
+<td class="num" data-label="수량">${signed(e.qty)}</td><td class="reason" data-label="이유">${e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>` : esc(e.note)}</td><td data-label="적은 사람">${esc(e.actor)}</td><td class="num" data-label="남은 수량"><b>${num(e.balance)}</b></td>${manage ? undoCell(e) : ''}</tr>`;
     const writeLink = (kind) => `<a class="btn${kind === 'in' ? ' ghost' : ''}" href="/stock/new?item=${item.id}&amp;warehouse=${warehouse.id}&amp;kind=${kind}">${MOVE_KINDS[kind]} 적기</a>`;
     const tab = (w) => {
       const here = w.id === warehouse.id;

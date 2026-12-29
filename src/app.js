@@ -22,6 +22,7 @@ import { cardRoutes } from './routes/cards.js';
 import { roomRoutes } from './routes/rooms.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
+import { orderRoutes } from './routes/orders.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,6 +75,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(roomRoutes(pool));
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
+  app.use(orderRoutes(pool));
   app.use(notificationRoutes(pool));
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다
