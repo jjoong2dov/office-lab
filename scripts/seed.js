@@ -7,6 +7,7 @@ import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
 import { OrderError, addOrder, addShipment } from '../src/orders.js';
+import { addPurchaseOrder } from '../src/purchase.js';
 import { StockError, addEntry, addOpeningEntry } from '../src/stock.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
@@ -143,7 +144,10 @@ export const ORDER_STOCK = [['PAPER-A4', '본사 창고', 4, 'in', 40, '다온�
 // 처음 주문에서 보낸 것 (28편): 거래처, 며칠 전, 창고, 보낸 사람, [품목 코드, 수량]. 판매 기록은 일부러 넣지 않는다.
 export const FIRST_SHIPMENT = ['가람문구', 3, '본사 창고', 'moon', [['PAPER-A4', 60], ['PEN-BK', 50]]];
 
-export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
+// 처음 발주 (30편): 거래처, 품목 코드, 며칠 전, 수량, 단가. 결재가 끝난 것으로 보는 자료라 결재 문서가 없고, 아직 온 것도 없다.
+export const FIRST_PURCHASE = ['다온종이', 'PAPER-A4', 6, 100, 15000];
+
+export const ALL_BOARD ='전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
   // 게시판, 작성자 username, 제목, 본문
   [ALL_BOARD, 'choi', '사내 시스템을 새로 엽니다', '이번 달부터 공지와 부서 소식은 이 게시판에 올립니다.\n쓰다가 불편한 점은 경영지원팀으로 알려 주세요.'],
@@ -178,6 +182,7 @@ export const FORMS = [
   ['LEAVE_CANCEL', '휴가 취소', 'rule'],   // 18편
   ['ATT_FIX', '출퇴근 정정', 'rule'],   // 19편
   ['EXPENSE', '경비 청구', 'rule'],   // 20편
+  ['PO_REQ', '발주 요청', 'rule'],   // 30편
 ];
 
 // 양식마다 1버전의 칸. 앞 편의 확인이 칸 없이 올리므로 PUR, TRIP 의 칸은 모두 선택이다.
@@ -212,6 +217,13 @@ export const FORM_FIELDS = {
     { key: 'category', label: '항목', type: 'text', required: true, max_length: 20 },
     { key: 'reason', label: '무엇에 썼나', type: 'text', required: true },
   ],
+  PO_REQ: [
+    { key: 'item_code', label: '품목 코드', type: 'text', required: true, max_length: 20 },
+    { key: 'partner', label: '거래처 이름', type: 'text', required: true, max_length: 60 },
+    { key: 'qty', label: '수량', type: 'text', required: true, max_length: 10 },
+    { key: 'unit_price', label: '단가', type: 'amount', required: true },
+    { key: 'reason', label: '이유', type: 'text', required: true },
+  ],
 };
 
 // 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서, 이 금액부터 붙는다(적지 않으면 0 = 늘).
@@ -227,6 +239,8 @@ export const LINE_RULES = [
   ['ATT_FIX', null, 1, 'requester_head', null],
   ['EXPENSE', null, 1, 'requester_head', null, 0],
   ['EXPENSE', null, 2, 'dept_head', '경영지원팀', 100000],
+  ['PO_REQ', null, 1, 'requester_head', null],
+  ['PO_REQ', null, 2, 'dept_head', '경영지원팀'],
 ];
 
 // 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태, 양식 코드, 입력값(그 양식 1버전의 칸). in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
@@ -540,6 +554,16 @@ export async function seed(pool) {
   } catch (e) {
     if (!(e instanceof OrderError || e instanceof StockError)) throw e;
   }
+  // 처음 발주. 발주가 하나도 없을 때만. 거래처나 품목이 없거나 사용 중지됐으면 넣지 않는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM purchase_orders LIMIT 1')).rowCount > 0) return;
+    const [partner, code, daysAgo, qty, unitPrice] = FIRST_PURCHASE;
+    const { rows: [head] } = await client.query(
+      `SELECT p.id AS "partnerId", i.id AS "itemId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, 'YYYY-MM-DD') AS "onDay"
+         FROM partners p, items i
+        WHERE p.name = $1 AND p.kind <> 'customer' AND p.stopped_at IS NULL AND i.code = $2 AND i.stopped_at IS NULL`, [partner, code, daysAgo]);
+    if (head) await addPurchaseOrder(client, { ...head, docId: null, qty, unitPrice });
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -473,7 +473,7 @@ export function approvalRoutes(pool, filesDir) {
             WHERE u.id = ANY($2::bigint[])`, [rows[0].id, ccIds]);
         // 다시 보낸 요청은 위에서 돌아갔으므로 문서 하나에 한 번만 부른다.
         await runEffect('submitted', client, form.code, {
-          docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id, inputs: given.inputs,
+          docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id, req, inputs: given.inputs,
         });
         await notifyTurn(client, { docId: rows[0].id, actorId: req.user.id });
         await record(client, req, {
@@ -555,7 +555,7 @@ export function approvalRoutes(pool, filesDir) {
       // 변경과 ok 기록을 한 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
       try {
         await withTransaction(pool, async (client) => {
-          const ctx = { docId: doc.id, requesterId: doc.requester_id, values: doc.field_values, actorId: req.user.id };
+          const ctx = { docId: doc.id, requesterId: doc.requester_id, values: doc.field_values, actorId: req.user.id, req };
           if (name === 'approve') await runEffect('beforeApprove', client, doc.form_code, ctx);
           if (name === 'withdraw') await withdraw(client, doc);
           else await decideStep(client, req.user, doc, name, note || null);

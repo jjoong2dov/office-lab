@@ -1,7 +1,7 @@
 // 결재가 바뀔 때 같이 일어나야 하는 일을 양식 코드마다 등록한다. 결재 코드는 이 파일만 부르고, 무슨 일인지는 모른다.
 //   submitted(client, ctx)  올릴 때      approved(client, ctx)  마지막 단계가 승인될 때      released(client, ctx)  반려·회수될 때
 //     client 는 결재를 바꾸는 그 트랜잭션의 것이다. 던지면 결재까지 모두 되돌려진다.
-//     ctx 는 { docId, requesterId, values(입력값), actorId(이번에 처리한 사람) }. submitted 에는 inputs(아래)도 있다.
+//     ctx 는 { docId, requesterId, values(입력값), actorId(이번에 처리한 사람), req(감사 기록에 넘길 요청) }. submitted 에는 inputs(아래)도 있다.
 //   beforeApprove(client, ctx)  어느 단계든 승인하기 전에. 던지면 409 와 그 이유로 막는다.
 //   beforeAttach(client, { docId, head })  진행 중인 문서를 잠근 뒤, 파일을 붙이기 전에. head 는 파일 앞부분이다.
 //     던지면 그 오류의 status(400 이나 409)와 이유로 막는다. { contentType } 을 돌려주면 저장하는 종류를 그것으로 쓴다.
@@ -22,12 +22,14 @@ import { CardError } from './cards.js';
 import { ExpenseError,expenseEffects } from './expenses.js';
 import { LeaveError } from './leave.js';
 import { leaveEffects, cancelEffects } from './leave-requests.js';
+import { PurchaseError, purchaseEffects } from './purchase.js';
 
 const EFFECTS = new Map([
   ['LEAVE', leaveEffects],
   ['LEAVE_CANCEL', cancelEffects],
   ['ATT_FIX', correctionEffects],
   ['EXPENSE', expenseEffects],
+  ['PO_REQ', purchaseEffects],
 ]);
 
 // 업무 규칙에 맞지 않아 거절됐다. message 는 화면에 보여 줄 이유, status 는 업무 쪽이 정한 응답 코드(없으면 400), back 은 돌아갈 주소(없을 수 있다)다. 다른 오류는 그대로 지나가 500 이 된다.
@@ -39,7 +41,7 @@ export async function runEffect(name, client, formCode, ctx) {
   try {
     return await EFFECTS.get(formCode)?.[name]?.(client, ctx);
   } catch (e) {
-    if ([LeaveError, AttendanceError, ExpenseError, CardError].some((k) => e instanceof k)) throw new EffectRefused(e.message, e.status, e.back);
+    if ([LeaveError, AttendanceError, ExpenseError, CardError, PurchaseError].some((k) => e instanceof k)) throw new EffectRefused(e.message, e.status, e.back);
     throw e;
   }
 }

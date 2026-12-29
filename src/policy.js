@@ -191,6 +191,11 @@ export function canShip(user) {
   return canManageItems(user);
 }
 
+// 발주한 물건을 받고, 입고를 취소하고, 나머지를 마무리할 수 있는가. 재고 담당만 true. 발주를 올리는 것은 결재라 여기서 묻지 않는다.
+export function canReceive(user) {
+  return canManageItems(user);
+}
+
 // 단가와 금액을 볼 수 있는가. 영업팀과 경영지원팀만 true.
 export function canSeePrice(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);

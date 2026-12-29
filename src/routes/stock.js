@@ -129,9 +129,12 @@ ${errorLine(error)}
 <label>이유 (비워도 됩니다) <input name="note" value="${esc(mine ? undo.note : '')}" maxlength="${NOTE_MAX}"></label>
 <button class="btn danger">반대 줄 더하기</button></form></details></td>`;
     };
+    // 주문이나 발주에서 생긴 줄은 이유 대신 그 번호로 가는 링크를 보여 준다.
+    const why = (e) => (e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>`
+      : e.purchase_id ? `<a href="/purchases/${e.purchase_id}">${esc(e.po_no)}</a>` : esc(e.note));
     const row = (e) => `<tr data-entry="${e.id}" data-balance="${e.balance}" id="entry-${e.id}"><td class="day" data-label="날짜">${e.on_day}${e.written_on === e.on_day ? '' : `<br><span class="meta">${e.written_on} 적음</span>`}</td>
 <td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ` 되돌림${jump(e.reverses_id, '원래 줄')}` : ''}${e.reversed_by ? jump(e.reversed_by, '되돌린 줄') : ''}</td>
-<td class="num" data-label="수량">${signed(e.qty)}</td><td class="reason" data-label="이유">${e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>` : esc(e.note)}</td><td data-label="적은 사람">${esc(e.actor)}</td><td class="num" data-label="남은 수량"><b>${num(e.balance)}</b></td>${manage ? undoCell(e) : ''}</tr>`;
+<td class="num" data-label="수량">${signed(e.qty)}</td><td class="reason" data-label="이유">${why(e)}</td><td data-label="적은 사람">${esc(e.actor)}</td><td class="num" data-label="남은 수량"><b>${num(e.balance)}</b></td>${manage ? undoCell(e) : ''}</tr>`;
     const writeLink = (kind) => `<a class="btn${kind === 'in' ? ' ghost' : ''}" href="/stock/new?item=${item.id}&amp;warehouse=${warehouse.id}&amp;kind=${kind}">${MOVE_KINDS[kind]} 적기</a>`;
     const tab = (w) => {
       const here = w.id === warehouse.id;

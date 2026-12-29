@@ -16,6 +16,7 @@ export const MENU = [
   { key: 'orders', label: '주문', href: '/orders' },
   { key: 'returns', label: '반품', href: '/returns' },
   { key: 'sales', label: '판매', href: '/sales', visible: canReadSales, count: 'unrecorded' },   // 숫자는 아직 판매로 적지 않은 출하
+  { key: 'purchases', label: '발주', href: '/purchases' },
   { key: 'items', label: '품목', href: '/items' },
   { key: 'stock', label: '재고', href: '/stock' },
   { key: 'partners', label: '거래처', href: '/partners' },
