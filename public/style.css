@@ -50,6 +50,11 @@ label.check { flex-direction:row; align-items:center; gap:8px; }
 textarea.code { font-family:ui-monospace,Consolas,monospace; font-size:15px; min-height:320px; }
 summary { cursor:pointer; color:var(--accent); font-weight:500; } details[open] summary { margin-bottom:14px; }
 
+/* 결재 등급 고르기. 안내는 보안을 골랐을 때만 보인다. :has 를 모르는 브라우저에서는 늘 보인다. */
+fieldset.level { border:1px solid var(--line); border-radius:6px; padding:8px 14px; margin:0 0 14px; } fieldset.level legend { font-weight:500; padding:0 6px; }
+fieldset.level label.check { display:inline-flex; margin:0 18px 0 0; } fieldset.level .notice { margin:8px 0 4px; }
+@supports selector(:has(*)) { fieldset.level:not(:has(input[value="confidential"]:checked)) .when-confidential { display:none; } }
+
 /* 표 안의 이름·딱지가 글자 하나씩 꺾이지 않게. 낱말 사이에서만 줄을 바꾼다. */
 th, td { word-break: keep-all; overflow-wrap: break-word; }
 .tag { white-space: nowrap; }

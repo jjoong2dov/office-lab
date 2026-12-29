@@ -3,7 +3,7 @@
 //
 // DB 와 파일은 같은 시점의 것이어야 한다. 그래서
 //  - DB 스냅숏 하나를 열어 두고(pg_export_snapshot), pg_dump 와 목록표의 행 수·첨부 목록을 모두 그 스냅숏에서 읽는다.
-//  - 파일 묶음에는 그 스냅숏의 attachments 행이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
+//  - 파일 묶음에는 그 스냅숏의 첨부 행(attachments, approval_attachments)이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
 //    (파일은 디스크에 먼저 쓰고 행을 나중에 넣으므로, 스냅숏에 있는 행의 파일은 이미 디스크에 있다.)
 // 세션(sessions)은 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
 // 다 만든 뒤에야 폴더 이름을 <시각> 으로 바꾼다. 중간에 실패하면 .partial 폴더를 지우고 오류를 낸다.
@@ -14,7 +14,7 @@ import pg from 'pg';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/db.js';
 import {
-  MANIFEST_VERSION, STORAGE_KEY, pgToolArgs, run, sha256File, fixSessionFormat, tableStats, migrationNames,
+  MANIFEST_VERSION, STORAGE_KEY, pgToolArgs, run, sha256File, fixSessionFormat, tableStats, migrationNames, attachmentRows,
 } from './backup-common.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,8 +58,7 @@ export async function backup({ databaseUrl, filesDir, outDir }) {
     await fixSessionFormat(client);
     const migrations = await migrationNames(client);
     const tables = await tableStats(client);
-    const atts = (await client.query(
-      'SELECT storage_key::text AS key, size_bytes FROM attachments ORDER BY storage_key')).rows;
+    const atts = await attachmentRows(client);
     await client.query('COMMIT');
 
     // 3. 첨부 파일: 행마다 파일이 있어야 하고 크기가 맞아야 한다. 원본이 이미 어긋나 있으면 백업하지 않는다.

@@ -55,22 +55,64 @@ export function canCancelRequest(user, request) {
   return Number(user.id) === Number(request.requester_id);
 }
 
-// 결재 문서(doc)에는 requester_id, status, current_step, 결재선 steps(각 step_no, approver_id, assignee_id, acted_by, status)와
+// 결재 문서(doc)에는 requester_id, security_level, status, current_step, 결재선 steps(각 step_no, approver_id, assignee_id, acted_by, status)와
 // current_delegate_id(지금 단계 담당의 결재를 오늘 맡고 있는 사람, 없으면 null), 참조자 cc(각 user_id)가 들어 있다.
 //   approver_id 원래 결재자, assignee_id 지금 담당(넘기면 바뀐다), acted_by 실제로 처리한 사람.
 const same = (a, b) => a !== null && a !== undefined && Number(a) === Number(b);
 const currentStepOf = (doc) => doc.steps.find((s) => Number(s.step_no) === Number(doc.current_step));
 
-// 결재 문서를 읽을 수 있는가. 올린 사람, 결재선의 모든 사람(원래 결재자와 담당, 차례가 오기 전에도), 실제로 처리한 사람,
-// 지금 단계를 오늘 맡고 있는 사람, 그리고 참조자만 true. 맡은 기간이 끝나거나 거두면 맡은 사람은 바로 못 읽는다.
-// 같은 부서도, 시스템 관리자도, 감사 담당도 읽을 수 없다 (역할을 보지 않는다).
-// 이 규칙을 바꾸면 문서함의 SQL 조건(approval-boxes.js)도 같이 바꾼다.
-export function canReadApproval(user, doc) {
+const isRequester = (user, doc) => same(doc.requester_id, user.id);
+// 그 단계의 사람: 원래 결재자, 지금 담당(넘겨받은 사람), 실제로 처리한 사람(맡아서 처리한 사람 포함)
+const isOnStep = (user, s) => same(s.approver_id, user.id) || same(s.assignee_id, user.id) || same(s.acted_by, user.id);
+// 지금 단계를 오늘 맡고 있는 사람. 맡은 기간이 끝나거나 거두거나 단계가 넘어가면 바로 아니게 된다.
+const isStandIn = (user, doc) => same(doc.current_delegate_id, user.id);
+// 결재선: 모든 단계의 사람(차례가 오기 전에도)과 지금 맡고 있는 사람
+const isInLine = (user, doc) => isStandIn(user, doc) || doc.steps.some((s) => isOnStep(user, s));
+// 차례가 온 적이 있는 단계는 1단계이거나 바로 앞 단계가 승인된 단계다. 반려·회수로 끝나 skipped 가 된 단계도 이것으로 가린다.
+const turnCame = (doc, s) => Number(s.step_no) === 1
+  || doc.steps.some((p) => Number(p.step_no) === Number(s.step_no) - 1 && p.status === 'approved');
+const hadTurn = (user, doc) => isStandIn(user, doc) || doc.steps.some((s) => isOnStep(user, s) && turnCame(doc, s));
+
+// 결재 문서의 표: 등급마다 누가 무엇을 할 수 있는가. 결재 문서의 제목·본문·첨부를 누가 보는지는 이 표 하나로만 정한다.
+//   read 문서 열기(제목·본문·입력값), list_title 목록·찾기·이어진 문서 링크의 제목, download 첨부 받기.
+// 같은 부서도, 시스템 관리자도, 감사 담당도 없다 (역할을 보지 않는다).
+// read 를 바꾸면 문서함의 SQL 조건(approval-boxes.js)도 같이 바꾼다.
+const readNormal = (user, doc) => isRequester(user, doc) || isInLine(user, doc) || isCcOf(user, doc);
+const APPROVAL_RULES = {
+  normal: {
+    read: readNormal,
+    list_title: readNormal,
+    download: readNormal,
+  },
+  confidential: {
+    read: (user, doc) => isRequester(user, doc) || isInLine(user, doc),
+    list_title: () => false,
+    download: (user, doc) => isRequester(user, doc) || hadTurn(user, doc),
+  },
+};
+
+// 표에 없는 등급이나 action 은 모두 false.
+export function canDoApproval(user, doc, action) {
+  if (!user || !doc || !Object.hasOwn(APPROVAL_RULES, doc.security_level)) return false;
+  const rules = APPROVAL_RULES[doc.security_level];
+  return Object.hasOwn(rules, action) && rules[action](user, doc);
+}
+
+export const canReadApproval = (user, doc) => canDoApproval(user, doc, 'read');
+
+// 등급의 이름. 고를 수 있는 등급은 이 둘뿐이다.
+export const SECURITY_LEVELS = { normal: '일반', confidential: '보안' };
+
+// 목록·찾기·이어진 문서 링크에 나오는 제목은 모두 이 함수를 거친다. 볼 수 없으면 제목 대신 적을 말을 준다.
+export function displayTitle(user, doc) {
+  if (canDoApproval(user, doc, 'list_title')) return doc.title;
+  return doc.security_level === 'confidential' ? '보안 문서' : '볼 수 없는 문서';
+}
+
+// 첨부를 붙일 수 있는가. 올린 사람만 true. 진행 중인지는 경로가 따로 본다 (403 이 아니라 409).
+export function canAttachToApproval(user, doc) {
   if (!user || !doc) return false;
-  const me = Number(user.id);
-  return same(doc.requester_id, me) || same(doc.current_delegate_id, me)
-    || doc.steps.some((s) => same(s.approver_id, me) || same(s.assignee_id, me) || same(s.acted_by, me))
-    || isCcOf(user, doc);
+  return isRequester(user, doc);
 }
 
 // 이 문서의 참조자인가. 참조자는 진행 중에도 끝난 뒤에도 읽지만, 이것만으로 승인·반려·회수는 할 수 없다.

@@ -55,7 +55,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
   app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다
-  app.use(approvalRoutes(pool));
+  app.use(approvalRoutes(pool, dir));
   app.use(formRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));

@@ -74,3 +74,16 @@ export async function migrationNames(client) {
     `SELECT name FROM schema_migrations ORDER BY name COLLATE "C"`);
   return rows.map((r) => r.name);
 }
+
+// 파일을 가진 첨부 줄 전부: 글의 첨부(attachments)와 결재 첨부(approval_attachments). 백업과 대조가 같은 목록을 쓴다.
+// 파일을 두는 표가 늘면 여기에 더한다. id 는 문제를 알릴 때 쓰는 이름이다 (결재 첨부는 "결재 3" 처럼).
+// 16편 전의 백업에는 approval_attachments 가 없다. 있어야 하는데 없는 것은 대조의 표 비교가 잡는다.
+export async function attachmentRows(client) {
+  const { rows } = await client.query(
+    'SELECT id::text AS id, storage_key::text AS key, size_bytes FROM attachments ORDER BY attachments.id');
+  const { rows: [{ has }] } = await client.query(`SELECT to_regclass('public.approval_attachments') IS NOT NULL AS has`);
+  if (!has) return rows;
+  const { rows: more } = await client.query(
+    `SELECT '결재 ' || a.id AS id, a.storage_key::text AS key, a.size_bytes FROM approval_attachments a ORDER BY a.id`);
+  return [...rows, ...more];
+}

@@ -6,7 +6,7 @@ import { canReadBoard, canAttachToPost } from '../policy.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
-import { contentDisposition, FILE_MAX_BYTES } from './files.js';
+import { contentDisposition, FILE_MAX_BYTES } from '../file-store.js';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 20000;

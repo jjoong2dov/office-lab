@@ -4,12 +4,12 @@
 //  - 표마다 행 수와 내용 지문(md5)이 같은가, 빠지거나 더 생긴 표는 없는가
 //  - 세션이 비어 있는가 (복원한 시스템에서는 모두 다시 로그인한다)
 //  - 목록표의 파일마다 있는가, 크기·sha256 이 같은가
-//  - DB 의 attachments 행과 폴더의 파일이 서로 빠짐없이 짝이 맞는가 (행만 있는 것, 파일만 있는 것이 없는가)
+//  - DB 의 첨부 행(attachments, approval_attachments)과 폴더의 파일이 서로 빠짐없이 짝이 맞는가 (행만 있는 것, 파일만 있는 것이 없는가)
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { fileURLToPath } from 'node:url';
-import { MANIFEST_VERSION, sha256File, fixSessionFormat, tableStats, migrationNames } from './backup-common.js';
+import { MANIFEST_VERSION, sha256File, fixSessionFormat, tableStats, migrationNames, attachmentRows } from './backup-common.js';
 
 export function readManifest(backupDir) {
   const file = path.join(backupDir, 'manifest.json');
@@ -66,8 +66,7 @@ export async function verifyRestore({ backupDir, databaseUrl, filesDir }) {
     const n = await attempt('sessions 표를', async () => Number((await client.query('SELECT count(*) AS n FROM sessions')).rows[0].n), 0);
     if (n !== 0) problems.push(`로그인 세션이 ${n}개 남아 있습니다 (복원 뒤에는 비어 있어야 합니다)`);
 
-    atts = await attempt('attachments 표를', async () => (await client.query(
-      'SELECT id, storage_key::text AS key, size_bytes FROM attachments ORDER BY id')).rows, []);
+    atts = await attempt('첨부 표를', () => attachmentRows(client), []);
     await client.query('COMMIT');
   } finally {
     client.release();
@@ -94,7 +93,7 @@ export async function verifyRestore({ backupDir, databaseUrl, filesDir }) {
     if (await sha256File(path.join(filesDir, f.storage_key)) !== f.sha256) problems.push(`파일 내용(sha256)이 다릅니다: ${f.storage_key}`);
   }
 
-  // attachments 행 ↔ 파일: 서로 빠짐없이 짝이 맞는가
+  // 첨부 행 ↔ 파일: 서로 빠짐없이 짝이 맞는가
   const keys = new Set(atts.map((a) => a.key));
   const inManifest = new Set(m.files.map((f) => f.storage_key));
   for (const a of atts) {

@@ -10,19 +10,25 @@
 // 같은 올리기가 또 왔는지는 먼저 찾아보지 않는다. 넣어 보고 DB 의 UNIQUE (requester_id, submit_key) 가 판단한다.
 // 참조자(cc_ids)는 결재선이 정해진 뒤 비교하고 문서와 같이 저장한다. 문서함의 조건은 approval-boxes.js 에 있다.
 // 문서번호는 마지막 단계가 승인되어 완료될 때만, 완료로 바꾸는 그 UPDATE 에서 붙인다. 번호를 정하는 일은 approval-number.js 에 있다.
-// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견·찾은 글자는 넣지 않는다.
+// 제목·본문·첨부를 누가 보는지는 policy.js 의 표(canDoApproval)가 등급마다 정한다. 목록과 링크의 제목은 displayTitle 만 거친다.
+// 보안 문서에는 참조자를 넣을 수 없다. 첨부는 올린 사람이 진행 중일 때만 붙이고, 파일을 받고 보내는 일은 file-store.js 에 있다.
+// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견·찾은 글자·파일 이름은 넣지 않는다.
 import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
-import { canReadApproval, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval, canResubmitApproval } from '../policy.js';
+import {
+  canReadApproval, canDoApproval, displayTitle, SECURITY_LEVELS, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep,
+  canWithdrawApproval, canResubmitApproval, canAttachToApproval,
+} from '../policy.js';
 import { isBox, listBox, countBoxes, searchDocs } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
+import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
-import { layout, esc, fmtDate, csrfField, notFound } from '../views.js';
+import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
 
 const TITLE_MAX = 200;
 const BODY_MAX = 20000;
@@ -49,6 +55,10 @@ const DOC_LABELS = {
   approved: '<span class="tag">완료</span>',
   rejected: '<span class="tag red">반려</span>',
   withdrawn: '<span class="tag gray">회수</span>',
+};
+const LEVEL_TAGS = {
+  normal: `<span class="tag gray">${SECURITY_LEVELS.normal}</span>`,
+  confidential: `<span class="tag red">${SECURITY_LEVELS.confidential}</span>`,
 };
 const STEP_LABELS = {
   waiting: '<span class="tag gray">대기</span>',
@@ -85,7 +95,7 @@ const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_ste
 
 // 문서와 결재선·참조자를 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
 const DOC_SQL = `
-  SELECT d.id, d.doc_no, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
+  SELECT d.id, d.doc_no, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body, d.security_level,
          d.status, d.current_step, d.created_at, d.closed_at,
          f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
          u.display_name AS requester_name, u.status AS requester_status, s.steps, c.cc,
@@ -141,7 +151,7 @@ function message(req, res, code, heading, text, back, link = null) {
   }));
 }
 
-export function approvalRoutes(pool) {
+export function approvalRoutes(pool, filesDir) {
   const r = express.Router();
 
   // 문서 한 건 (결재선 포함). 없으면 null. 트랜잭션 안에서는 그 client 를 준다.
@@ -191,6 +201,20 @@ export function approvalRoutes(pool) {
       next: next && canReadApproval(user, next) ? next : null,
     };
   }
+
+  // 상세에 보일 첨부. 받을 수 없는 사람에게는 개수만 준다 (파일 이름은 읽지도 않는다).
+  async function attachmentsFor(user, doc) {
+    if (!canDoApproval(user, doc, 'download')) {
+      const { rows } = await pool.query('SELECT count(*)::int AS n FROM approval_attachments WHERE doc_id = $1', [doc.id]);
+      return { count: rows[0].n, files: null };
+    }
+    const { rows } = await pool.query(
+      'SELECT id, original_name, size_bytes, created_at FROM approval_attachments WHERE doc_id = $1 ORDER BY id', [doc.id]);
+    return { count: rows.length, files: rows };
+  }
+
+  // 상세 화면에 문서 말고 더 필요한 것
+  const detailExtras = async (user, doc) => ({ links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc) });
 
   // 쓰기 화면. manual 이면 고를 수 있는 사람을, rule 이면 지금 규칙으로 푼 결재선을 보여 준다.
   // 다시 올리기를 처음 열었으면(first) 원래 결재자와 참조자를 골라 두고, 이제 고를 수 없는 사람은 빼고 알려 준다.
@@ -263,7 +287,7 @@ export function approvalRoutes(pool) {
       // 지금 버전의 칸에 있는 값만 옮긴다.
       const raw = new Map(own.fields.filter((f) => Object.hasOwn(previous.field_values, f.key))
         .map((f) => [f.key, String(previous.field_values[f.key])]));
-      return res.send(await renderNew(req, forms, own, { previous, title: previous.title, body: previous.body, raw }));
+      return res.send(await renderNew(req, forms, own, { previous, title: previous.title, body: previous.body, level: previous.security_level, raw }));
     }
     const form = req.query.form === undefined ? forms.find((f) => f.code === DEFAULT_FORM) : findForm(forms, req.query.form);
     if (!form) return notFound(req, res);
@@ -284,7 +308,9 @@ export function approvalRoutes(pool) {
     const chosenIds = chosen.map(parseId);
     // 참조자는 순서가 없는 집합이다. 같은 번호는 한 번으로 치고, 번호순으로 맞춰 둔다.
     const cc = parseList(req.body?.cc_ids);
-    const ccIds = [...new Set(cc.map(parseId))].sort((a, b) => a - b);
+    let ccIds = [...new Set(cc.map(parseId))].sort((a, b) => a - b);
+    // 등급. 고르지 않으면 일반이고, 없는 등급은 아래에서 400 이다.
+    const level = req.body?.security_level === undefined ? 'normal' : String(req.body.security_level);
     const raw = rawValues(req.body);
 
     // 원래 문서를 먼저 본다. 아래의 400 화면이 그 문서의 반려 이유를 보여 주므로, 읽을 수 있는 사람인지부터 가린다.
@@ -301,24 +327,29 @@ export function approvalRoutes(pool) {
       }
     }
 
+    // 원래 문서의 참조자는 쓰기 화면에 미리 골라져 있다. 보안 문서로 올릴 때는 그 사람들을 빼고, 새로 고른 참조자가 있으면 아래에서 400 이다.
+    if (previous && level === 'confidential') ccIds = ccIds.filter((id) => !previous.cc.some((c) => Number(c.user_id) === id));
+
     const sentKey = req.body?.submit_key;
     const submitKey = typeof sentKey === 'string' && UUID_RE.test(sentKey) ? sentKey : null;
     // 저장하지 않았으므로 되돌려 주는 화면은 같은 키를 그대로 쓴다 (키가 틀렸으면 새로 만든다).
     const fail = async (error) => res.status(400).send(
-      await renderNew(req, forms, form, { error, title, body, chosen, cc, raw, previous, submitKey }));
+      await renderNew(req, forms, form, { error, title, body, level, chosen, cc, raw, previous, submitKey }));
     if (submitKey === null) return fail('올리기 키가 없거나 모양이 틀립니다. 아래 내용을 확인하고 다시 올려 주세요.');
+
+    if (!Object.hasOwn(SECURITY_LEVELS, level)) return fail('없는 등급입니다. 일반과 보안 가운데 하나를 골라 주세요.');
 
     const sent = await findVersion(form.id, req.body?.form_version_id);
     if (!sent) return fail('양식의 버전을 알 수 없습니다. 아래 내용을 확인하고 다시 올려 주세요.');
     const stale = async () => {
       const now = (await loadForms(pool)).find((f) => f.id === form.id);
       const ccNames = (await peopleChoices(req.user.id)).filter((p) => ccIds.includes(Number(p.id))).map((p) => p.display_name);
-      res.status(409).send(stalePage(req, now, sent, { title, body, raw, previous, ccNames }));
+      res.status(409).send(stalePage(req, now, sent, { title, body, level, raw, previous, ccNames }));
     };
     // 올리기가 아니라 "참조자 고르기" 단추다. 저장하지 않고, 쓰던 내용 그대로 고르는 목록을 펼친 쓰기 화면을 준다.
     if (req.body?.pick_cc !== undefined) {
       if (sent.id !== form.version_id) return stale();
-      return res.send(await renderNew(req, forms, form, { title, body, chosen, cc, raw, previous, submitKey, pickCc: true }));
+      return res.send(await renderNew(req, forms, form, { title, body, level, chosen, cc, raw, previous, submitKey, pickCc: true }));
     }
     // 옛 버전으로 왔어도 이미 올린 것을 다시 보낸 요청일 수 있다. 그래서 여기서 바로 409 로 답하지 않고, 저장하는 트랜잭션에서 키를 본 뒤에 버전을 본다.
     // 입력이 틀렸을 때는 옛 버전이면 409, 지금 버전이면 400 이다. 옛 버전으로 쓴 입력을 지금 버전의 규칙으로 따지지 않는다.
@@ -333,6 +364,9 @@ export function approvalRoutes(pool) {
       if (chosenIds.includes(req.user.id)) return invalid('올린 사람 자신은 결재자로 넣을 수 없습니다.');
       if (chosenIds.includes(null)) return invalid(BAD_APPROVER);
       if (new Set(chosenIds).size !== chosenIds.length) return invalid('같은 사람을 결재선에 두 번 넣을 수 없습니다.');
+    }
+    if (level === 'confidential' && ccIds.length > 0) {
+      return invalid('보안 문서에는 참조자를 넣을 수 없습니다. 고른 참조자를 모두 빼거나 등급을 일반으로 바꿔 주세요.');
     }
     if (ccIds.length > CC_MAX) return invalid(`참조자는 ${CC_MAX}명까지 고를 수 있습니다.`);
     if (ccIds.includes(null)) return invalid(BAD_CC);
@@ -353,16 +387,16 @@ export function approvalRoutes(pool) {
         // 같은 키가 동시에 오면 뒤의 것은 앞의 것이 끝날 때까지 여기서 기다린다. 소속·직급은 저장하는 순간 DB 에서 읽는다.
         const { rows } = await client.query(
           `INSERT INTO approval_docs(form_id, requester_id, requester_department_id, requester_department_name, requester_title,
-                                     title, body, current_step, form_version_id, field_values, previous_doc_id, submit_key)
-           SELECT $4, u.id, d.id, d.name, u.title, $2, $3, 1, $5, $6::jsonb, $7, $8
+                                     title, body, current_step, form_version_id, field_values, previous_doc_id, submit_key, security_level)
+           SELECT $4, u.id, d.id, d.name, u.title, $2, $3, 1, $5, $6::jsonb, $7, $8, $9
              FROM users u JOIN departments d ON d.id = u.department_id
             WHERE u.id = $1
            ON CONFLICT (requester_id, submit_key) DO NOTHING
            RETURNING id`,
-          [req.user.id, title, body, form.id, sent.id, JSON.stringify(checked.values), previous?.id ?? null, submitKey]);
+          [req.user.id, title, body, form.id, sent.id, JSON.stringify(checked.values), previous?.id ?? null, submitKey, level]);
         if (rows.length === 0) {
           return findSubmitted(client, {
-            requesterId: req.user.id, submitKey, formId: form.id, versionId: sent.id, title, body,
+            requesterId: req.user.id, submitKey, formId: form.id, versionId: sent.id, title, body, level,
             values: checked.values, previousId: previous?.id ?? null, approverIds: byRule ? null : chosenIds, ccIds,
           });
         }
@@ -387,6 +421,7 @@ export function approvalRoutes(pool) {
           detail: {
             ...(previous ? { previous_doc_id: Number(previous.id) } : {}),
             ...(ccIds.length > 0 ? { cc: ccIds.length } : {}),
+            ...(level === 'confidential' ? { security_level: level } : {}),
           },
         });
         return { id: rows[0].id, sameContent: true };
@@ -417,7 +452,7 @@ export function approvalRoutes(pool) {
     const ok = canReadApproval(req.user, doc);
     await record(pool, req, { action: 'approval.read', resourceType: 'approval', resourceId: doc.id, result: ok ? 'ok' : 'denied' });
     if (!ok) return notFound(req, res);
-    res.send(detailPage(req, doc, { links: await linkedDocs(req.user, doc) }));
+    res.send(detailPage(req, doc, await detailExtras(req.user, doc)));
   });
 
   // 승인·반려·회수
@@ -452,7 +487,7 @@ export function approvalRoutes(pool) {
       const note = spec.note === 'none' ? '' : cleanText(req.body?.note);
       if (len(note) > NOTE_MAX || (spec.note === 'required' && note === '')) {
         const error = spec.note === 'required' ? `반려 의견을 1~${NOTE_MAX}자로 적어 주세요.` : `의견은 ${NOTE_MAX}자까지 적을 수 있습니다.`;
-        return res.status(400).send(detailPage(req, doc, { error, note, links: await linkedDocs(req.user, doc) }));
+        return res.status(400).send(detailPage(req, doc, { error, note, ...await detailExtras(req.user, doc) }));
       }
 
       // 변경과 ok 기록을 한 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
@@ -472,21 +507,90 @@ export function approvalRoutes(pool) {
     });
   }
 
+  // 첨부 붙이기. 순서: 로그인 → 읽을 수 있나(404) → 올린 사람인가(403) → 진행 중인가(409) → 본문 읽기 → CSRF → 파일 확인 → 저장.
+  // 진행 중인지까지 본문을 읽기 전에 보므로, 여기서 거부된 파일은 디스크에 닿지도 않는다.
+  const attachUrl = (req) => `/approvals/${req.approval.id}`;
+  const attachConflict = (req, res) => message(req, res, 409, '첨부할 수 없습니다',
+    '진행 중인 문서에만 파일을 붙일 수 있습니다. 붙인 것은 없습니다.', attachUrl(req));
+  r.post('/approvals/:id/attachments', requireLogin,
+    async (req, res, next) => {
+      const doc = await loadDoc(req.params.id);
+      if (!doc) return notFound(req, res);
+      const denied = () => record(pool, req, { action: 'approval.attachment_create', resourceType: 'approval', resourceId: doc.id, result: 'denied' });
+      if (!canReadApproval(req.user, doc)) {
+        await denied();
+        return notFound(req, res);
+      }
+      req.approval = doc;
+      if (!canAttachToApproval(req.user, doc)) {
+        await denied();
+        return message(req, res, 403, '할 수 없는 일입니다', '올린 사람만 파일을 붙일 수 있습니다.', attachUrl(req));
+      }
+      if (doc.status !== 'in_progress') return attachConflict(req, res);
+      next();
+    },
+    receiveFile(filesDir, (req, res, status, text) => message(req, res, status, '첨부할 수 없습니다', text, attachUrl(req))),
+    async (req, res) => {
+      try {
+        await saveUpload(req.file, (f) => withTransaction(pool, async (client) => {
+          // 파일을 받는 사이에 끝났을 수 있으므로 문서를 잠그고 다시 본다. 승인·반려·회수는 이 트랜잭션이 끝날 때까지 기다린다.
+          mustChange(await client.query(
+            `SELECT id FROM approval_docs WHERE id = $1 AND status = 'in_progress' FOR SHARE`, [req.approval.id]));
+          const { rows } = await client.query(
+            `INSERT INTO approval_attachments(doc_id, storage_key, original_name, size_bytes, content_type, uploaded_by)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [req.approval.id, f.key, f.name, f.size, f.type, req.user.id]);
+          await record(client, req, {
+            action: 'approval.attachment_create', resourceType: 'approval_attachment', resourceId: rows[0].id, result: 'ok',
+          });
+        }));
+      } catch (e) {
+        if (e instanceof Conflict) return attachConflict(req, res);
+        throw e;
+      }
+      res.redirect(attachUrl(req));
+    });
+
+  // 첨부 받기. 문서를 읽을 수 없으면 없는 첨부와 같은 404, 읽을 수 있지만 받을 수 없으면 403.
+  r.get('/approvals/attachments/:attId/download', requireLogin, async (req, res, next) => {
+    const id = parseId(req.params.attId);
+    const att = id === null ? undefined : (await pool.query(
+      'SELECT id, doc_id, storage_key, original_name, content_type FROM approval_attachments WHERE id = $1', [id])).rows[0];
+    if (!att) return notFound(req, res);
+    const doc = await loadDoc(att.doc_id);
+    const log = (result) => record(pool, req, {
+      action: 'approval.attachment_download', resourceType: 'approval_attachment', resourceId: att.id, result,
+    });
+    if (!canReadApproval(req.user, doc)) {
+      await log('denied');
+      return notFound(req, res);
+    }
+    if (!canDoApproval(req.user, doc, 'download')) {
+      await log('denied');
+      return message(req, res, 403, '받을 수 없습니다', noDownloadText(doc), `/approvals/${doc.id}`);
+    }
+    if (!await sendStored(res, next, filesDir, att, () => log('ok'))) return notFound(req, res);
+  });
+
   return r;
 }
 
+// 문서는 열 수 있지만 첨부를 받을 수 없는 사람에게 하는 안내. 끝난 문서에는 이제 차례가 오지 않는다.
+const noDownloadText = (doc) => (doc.status === 'in_progress'
+  ? '첨부는 차례가 오면 받을 수 있습니다' : '차례가 오기 전에 문서가 끝나 첨부를 받을 수 없습니다');
+
 // 그 키로 이미 올린 문서와, 이번에 온 내용이 그 문서와 같은지. 비교는 저장된 모양 그대로 DB 가 한다.
 // rule 양식의 결재선은 올린 사람이 보낸 내용이 아니므로 보지 않는다 (approverIds 가 null). 문서의 상태도 보지 않는다.
-async function findSubmitted(client, { requesterId, submitKey, formId, versionId, title, body, values, previousId, approverIds, ccIds }) {
+async function findSubmitted(client, { requesterId, submitKey, formId, versionId, title, body, level, values, previousId, approverIds, ccIds }) {
   const { rows } = await client.query(
     `SELECT d.id, (d.form_id = $3 AND d.form_version_id = $4 AND d.title = $5 AND d.body = $6
                    AND d.field_values = $7::jsonb AND d.previous_doc_id IS NOT DISTINCT FROM $8::bigint
                    AND ($9::bigint[] IS NULL
                         OR ARRAY(SELECT s.approver_id FROM approval_steps s WHERE s.doc_id = d.id ORDER BY s.step_no) = $9::bigint[])
                    AND ARRAY(SELECT c.user_id FROM approval_cc c WHERE c.doc_id = d.id ORDER BY c.user_id) = $10::bigint[]
+                   AND d.security_level = $11
                   ) AS same_content
        FROM approval_docs d WHERE d.requester_id = $1 AND d.submit_key = $2`,
-    [requesterId, submitKey, formId, versionId, title, body, JSON.stringify(values), previousId, approverIds, ccIds]);
+    [requesterId, submitKey, formId, versionId, title, body, JSON.stringify(values), previousId, approverIds, ccIds, level]);
   return { id: rows[0].id, sameContent: rows[0].same_content };
 }
 
@@ -586,8 +690,8 @@ function listPage(req, { box = null, q = '', docs, counts }) {
     // 이어서 올린 문서가 있다는 것은 올린 사람에게만 보인다. 다른 사람은 그 문서를 못 읽을 수 있다.
     const again = box === 'mine' && d.continued ? ' <span class="tag gray">다시 올림</span>' : '';
     const turn = d.status === 'in_progress'
-      ? `<br><span class="meta">${d.current_step}/${d.step_count}단계 · ${esc(d.assignee_name)}</span>${leftTag(d.assignee_status)}` : '';
-    return `<tr data-doc-id="${d.id}"><td class="doc-no">${esc(d.doc_no ?? '-')}</td><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}${again}</td>
+      ? `<br><span class="meta">${d.current_step}/${d.steps.length}단계 · ${esc(d.assignee_name)}</span>${leftTag(d.assignee_status)}` : '';
+    return `<tr data-doc-id="${d.id}"><td class="doc-no">${esc(d.doc_no ?? '-')}</td><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(displayTitle(req.user, d))}</a>${behalf}${again}</td>
 <td>${esc(d.requester_name)}${leftTag(d.requester_status)} <span class="meta">(${esc(d.requester_department_name)})</span></td>
 <td>${DOC_LABELS[d.status]}${turn}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
@@ -600,7 +704,7 @@ function listPage(req, { box = null, q = '', docs, counts }) {
 <input type="search" name="q" value="${esc(q)}" maxlength="${SEARCH_MAX}" placeholder="문서번호나 제목" aria-label="문서번호나 제목으로 찾기"><button class="primary">찾기</button>
 </form>
 <div class="row tabs">${BOX_TABS.map(tab).join('')}</div>
-${box === null ? `<p>"${esc(q)}" 로 찾은 문서 ${docs.length}건</p>` : ''}
+${box === null ? `<p>"${esc(q)}" 로 찾은 문서 ${docs.length}건 <span class="meta">보안 문서는 문서번호로만 찾습니다.</span></p>` : ''}
 ${docs.length ? `<table><thead><tr><th>문서번호</th><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
 </tbody></table>` : `<div class="card"><p class="meta">${empty}</p></div>`}`,
@@ -629,7 +733,7 @@ function showValue(f, values) {
 }
 
 // 쓰는 동안 양식이 바뀌었을 때(409). 무엇이 바뀌었는지와 방금 쓴 내용을 보여 준다. now 는 지금 양식, sent 는 쓰던 버전이다.
-function stalePage(req, now, sent, { title, body, raw, previous, ccNames }) {
+function stalePage(req, now, sent, { title, body, level, raw, previous, ccNames }) {
   const again = previous ? `/approvals/new?from=${previous.id}` : `/approvals/new?form=${now.id}`;
   const { added, removed, changed } = diffFields(sent.fields, now.fields);
   const name = (f) => `<b>${esc(f.label)}</b>`;
@@ -650,7 +754,7 @@ ${changes ? `<dl class="fields">${changes}</dl>` : '<p class="meta">더해지거
 <p><a class="btn" href="${again}" target="_blank" rel="noopener">새 양식으로 쓰기</a>
 <span class="meta">새 창으로 열립니다. 아래 내용을 보면서 옮겨 적으세요.</span></p>
 <div class="card"><h2>방금 쓴 내용</h2>
-<dl class="fields">${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}${ccNames.length ? written('참조', ccNames.join(', ')) : ''}</dl></div>`,
+<dl class="fields">${written('등급', SECURITY_LEVELS[level])}${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}${ccNames.length ? written('참조', ccNames.join(', ')) : ''}</dl></div>`,
   });
 }
 
@@ -664,8 +768,8 @@ function closedReason(doc) {
 }
 
 // 상세의 이어진 문서 칸. 읽을 수 없는 이전 문서는 링크와 이유 대신 한 줄만 보여 준다.
-function linksCard({ previous, next }) {
-  const docLink = (d) => `<a href="/approvals/${d.id}">${esc(d.title)}</a> ${DOC_LABELS[d.status]}`;
+function linksCard(user, { previous, next }) {
+  const docLink = (d) => `<a href="/approvals/${d.id}">${esc(displayTitle(user, d))}</a> ${DOC_LABELS[d.status]}`;
   const parts = [];
   if (previous?.hidden) parts.push(`<p class="meta">${RESUBMITTABLE[previous.status]} 문서를 고쳐 다시 올린 문서입니다</p>`);
   else if (previous) parts.push(`<h2>이전 문서</h2><p>${docLink(previous)}</p>${closedReason(previous)}`);
@@ -677,7 +781,7 @@ function linksCard({ previous, next }) {
 // previous 는 다시 올리기일 때의 원래 문서, dropped·ccDropped 는 원래 결재자·참조자 중 이제 고를 수 없는 사람이다.
 // submitKey 를 주지 않으면 새로 만든다. 화면 하나가 올리기 한 번이다.
 function newPage(req, forms, form, {
-  error = '', title = '', body = '', chosen = [], people = [], line = null, raw = new Map(),
+  error = '', title = '', body = '', level = 'normal', chosen = [], people = [], line = null, raw = new Map(),
   previous = null, dropped = [], submitKey = null, cc = [], ccPeople = [], ccDropped = [], pickCc = false,
 } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
@@ -706,10 +810,10 @@ ${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${es
     title: `${form.name} ${previous ? '다시 ' : ''}올리기`, active: 'approvals',
     body: `<h1>${esc(form.name)} ${previous ? '고쳐서 다시 ' : ''}올리기</h1>
 ${previous ? `<div class="card"><h2>${RESUBMITTABLE[previous.status]} 문서</h2>
-<p><a href="/approvals/${previous.id}">${esc(previous.title)}</a> ${DOC_LABELS[previous.status]}</p>
+<p><a href="/approvals/${previous.id}">${esc(displayTitle(req.user, previous))}</a> ${DOC_LABELS[previous.status]}</p>
 ${closedReason(previous)}
-<p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
-<p class="meta">올린 뒤에는 제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
+<p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다. 첨부는 옮기지 않으므로 올린 뒤 새로 붙여 주세요.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
+<p class="meta">올린 뒤에는 등급·제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
@@ -717,13 +821,16 @@ ${csrfField(req)}
 <input type="hidden" name="submit_key" value="${esc(submitKey ?? crypto.randomUUID())}" autocomplete="off">
 ${previous ? `<input type="hidden" name="previous_doc_id" value="${previous.id}">` : ''}
 ${topError}
+<fieldset class="level"><legend>등급</legend>
+${Object.entries(SECURITY_LEVELS).map(([key, label]) => `<label class="check"><input type="radio" name="security_level" value="${key}"${key === level ? ' checked' : ''} required>${label}</label>`).join('\n')}
+<p class="notice when-confidential">참조자를 넣을 수 없고, 목록에 제목이 나오지 않습니다.${previous?.cc.length ? ' 원래 문서의 참조자는 골라져 있어도 넣지 않습니다.' : ''}</p></fieldset>
 <label>제목 <input name="title" value="${esc(title)}" maxlength="${TITLE_MAX}" required autofocus></label>
 ${form.fields.map((f) => fieldInput(f, raw)).join('\n')}
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
 ${line ? ruleLine() : manualLine()}
 <h2 id="cc">참조 <small>(선택)</small></h2>
-<p class="meta">참조자는 올린 순간부터 문서를 읽기만 합니다. ${CC_MAX}명까지 고를 수 있고, 결재선에 있는 사람은 넣을 수 없습니다.</p>
+<p class="meta">참조자는 올린 순간부터 문서를 읽기만 합니다. ${CC_MAX}명까지 고를 수 있고, 결재선에 있는 사람은 넣을 수 없습니다. 보안 문서에는 넣을 수 없습니다.</p>
 ${ccDropped.length ? `<p class="notice">원래 참조자 ${ccDropped.map((n) => `<b>${esc(n)}</b>`).join(', ')}님은 퇴사했거나 결재선에 있어 뺐습니다.</p>` : ''}
 ${ccList}
 <div class="row">${canSubmit ? '<button class="primary">올리기</button>' : ''}<a class="btn ghost" href="${previous ? `/approvals/${previous.id}` : '/approvals?box=mine'}">취소</a></div>
@@ -731,7 +838,30 @@ ${ccList}
   });
 }
 
-function detailPage(req, doc, { error = '', note = '', links = {} } = {}) {
+// 상세의 첨부 칸. files 가 null 이면 받을 수 없는 사람이고, 개수만 보인다.
+function attachmentsCard(req, doc, { count, files }) {
+  const canAttach = doc.status === 'in_progress' && canAttachToApproval(req.user, doc);
+  if (count === 0 && !canAttach) return '';
+  const row = (f) => `<tr><td>${esc(f.original_name)}</td><td class="meta">${esc(fmtSize(f.size_bytes))}</td><td class="meta">${esc(fmtDate(f.created_at))}</td>
+<td><a href="/approvals/attachments/${f.id}/download">내려받기</a></td></tr>`;
+  let list = '<p class="meta">첨부가 없습니다.</p>';
+  if (files === null) list = `<p>첨부 ${count}개</p><p class="notice">${noDownloadText(doc)}</p>`;
+  else if (count > 0) {
+    list = `<table><thead><tr><th>이름</th><th>크기</th><th>붙인 시각</th><th>내려받기</th></tr></thead><tbody>
+${files.map(row).join('\n')}
+</tbody></table>`;
+  }
+  return `<div class="card"><h2>첨부</h2>
+${list}
+${canAttach ? `<form method="post" action="/approvals/${doc.id}/attachments" enctype="multipart/form-data">
+${csrfField(req)}
+<label>파일 올리기 <input type="file" name="file" required></label>
+<p class="hint">한 번에 파일 하나, ${FILE_MAX_BYTES / 1024 / 1024}MB 까지 올릴 수 있습니다. 붙인 뒤에는 지울 수 없습니다.</p>
+<div class="row"><button class="primary">올리기</button></div>
+</form>` : ''}</div>`;
+}
+
+function detailPage(req, doc, { error = '', note = '', links, attachments }) {
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
@@ -770,12 +900,13 @@ ${csrfField(req)}
   const canResubmit = Object.hasOwn(RESUBMITTABLE, doc.status) && doc.next_doc_id === null && canResubmitApproval(req.user, doc);
   const resubmit = canResubmit ? `<a class="btn" href="/approvals/new?from=${doc.id}">고쳐서 다시 올리기</a>` : '';
   return layout(req, {
-    title: doc.title, active: 'approvals',
+    // 창 제목은 탭과 방문 기록에 남으므로 목록의 제목과 같게 가린다.
+    title: displayTitle(req.user, doc), active: 'approvals',
     body: `<p class="meta"><a href="/approvals">결재</a></p>
-<div class="bar"><h1>${esc(doc.title)}</h1>${DOC_LABELS[doc.status]}</div>
+<div class="bar"><h1>${esc(doc.title)}</h1><div class="row">${LEVEL_TAGS[doc.security_level]}${DOC_LABELS[doc.status]}</div></div>
 ${docNo}
 ${turn}
-${linksCard(links)}
+${linksCard(req.user, links)}
 <div class="card"><dl>
 <dt>양식</dt><dd>${esc(doc.form_name)} <span class="tag gray">v${doc.form_version}</span></dd>
 <dt>올린 사람</dt><dd>${esc(doc.requester_name)} ${esc(doc.requester_title)}${leftTag(doc.requester_status)} · <span class="tag">${esc(doc.requester_department_name)}</span></dd>
@@ -786,6 +917,7 @@ ${doc.form_fields.length ? `<div class="card"><dl class="fields">
 ${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${showValue(f, doc.field_values)}</dd>`).join('\n')}
 </dl></div>` : ''}
 <div class="card post-body">${esc(doc.body)}</div>
+${attachmentsCard(req, doc, attachments)}
 <h2>결재선</h2>
 <table><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>
 ${doc.steps.map(stepRow).join('\n')}
