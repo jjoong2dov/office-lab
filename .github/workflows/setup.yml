@@ -1,0 +1,44 @@
+name: setup-guide
+# docs/start.md 의 1~4 번을 아무것도 없는 우분투 24.04 에서 그대로 돌린다.
+on: [push, workflow_dispatch]
+jobs:
+  fresh-ubuntu:
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    steps:
+      - name: 일반 사용자 준비 (컨테이너는 root 만 있어서)
+        run: |
+          apt-get update -qq && apt-get install -y -qq sudo >/dev/null
+          useradd -m -s /bin/bash me && echo 'me ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/me
+      - name: 안내문의 명령을 그대로 실행
+        run: |
+          cat > /home/me/run.sh <<'SH'
+          set -eo pipefail
+          step() { echo "=== $1 ($(($(date +%s) - T0))초)"; }
+          T0=$(date +%s)
+          export DEBIAN_FRONTEND=noninteractive
+          step "1. 필요한 것 설치"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git curl ca-certificates postgresql >/dev/null
+          curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash >/dev/null
+          . "$HOME/.nvm/nvm.sh"
+          nvm install 24 >/dev/null 2>&1
+          node --version; psql --version
+          step "2. 연습용 DB"
+          sudo service postgresql start
+          sudo -u postgres createuser --createdb "$(whoami)"
+          createdb office_lab
+          step "3. 예제 코드"
+          git clone -q "https://github.com/$REPO.git" office-lab && cd office-lab && git checkout -q "$SHA"
+          npm install --no-audit --no-fund
+          echo "DATABASE_URL=postgres:///office_lab?host=/var/run/postgresql" > .env
+          step "4. 켜기"
+          npm run db:reset
+          npm start & sleep 3
+          J=$(mktemp); C=$(curl -s -c $J -b $J http://127.0.0.1:3000/login | grep -o 'name="_csrf" value="[^"]*"' | cut -d'"' -f4)
+          curl -s -o /dev/null -w "로그인 응답 %{http_code}\n" -c $J -b $J --data-urlencode "_csrf=$C" -d "username=lee&password=pass1234" http://127.0.0.1:3000/login
+          curl -s -b $J http://127.0.0.1:3000/ | grep -q "이도윤" && echo "로그인 확인: 이도윤"
+          step "끝"
+          SH
+          chown me /home/me/run.sh
+          sudo -u me env REPO="$GITHUB_REPOSITORY" SHA="$GITHUB_SHA" bash -c 'cd ~ && bash run.sh'
