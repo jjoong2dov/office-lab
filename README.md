@@ -66,6 +66,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 16 | 보안 문서와 첨부 | `prompts/ep16.md` | `checks/ep16-security.test.js` | 공개 예정 |
 | 17 | 연차 계산: 남은 숫자의 근거가 보인다 | `prompts/ep17.md` | `checks/ep17-leave-balance.test.js` | 공개 예정 |
 | 18 | 휴가 신청과 취소: 결재가 끝나면 연차가 바뀐다 | `prompts/ep18.md` | `checks/ep18-leave-request.test.js` | 공개 예정 |
+| 19 | 출퇴근 기록과 정정: 원래 기록은 남기고 승인된 값을 옆에 | `prompts/ep19.md` | `checks/ep19-attendance.test.js` | 공개 예정 |
 
 ## 구조
 
