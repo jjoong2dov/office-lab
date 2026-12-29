@@ -35,7 +35,7 @@ test('핵심: 원가 담당에게는 다 보이고, 손으로 계산한 값과 �
 
 test('핵심: 영업팀·재고 담당·시스템 관리자의 화면과 파일에는 어느 값도 없다', async () => {
   for (const name of ['lee', 'seo', 'moon', 'choi']) {
-    for (const path of ['/prices', '/prices.csv', ...Object.values(r.item).map((i) => `/items/${i}`), '/stock', '/items', '/orders/new']) {
+    for (const path of ['/prices', '/prices.csv', ...Object.values(r.item).map((i) => `/items/${i}`), '/stock', '/items', ...(['lee', 'seo'].includes(name) ? ['/orders/new'] : [])]) {
       const res = await who[name].get(path);
       assert.equal(res.status, 200, `${name} ${path}`);
       for (const code of Object.keys(COST)) {
@@ -46,6 +46,7 @@ test('핵심: 영업팀·재고 담당·시스템 관리자의 화면과 파일�
     }
     assert.ok(has(row((await who[name].get('/prices')).text, 'TONER-01'), 61000));
   }
+  for (const name of ['moon', 'choi']) assert.equal((await who[name].get('/orders/new')).status, 403, `${name} 는 주문을 넣지 않는다`);
 });
 
 test('핵심: 정렬로도 알아낼 수 없다', async () => {
