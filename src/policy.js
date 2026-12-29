@@ -73,6 +73,9 @@ const turnCame = (doc, s) => Number(s.step_no) === 1
   || doc.steps.some((p) => Number(p.step_no) === Number(s.step_no) - 1 && p.status === 'approved');
 const hadTurn = (user, doc) => isStandIn(user, doc) || doc.steps.some((s) => isOnStep(user, s) && turnCame(doc, s));
 
+// 올린 사람이 아니면서 결재선에 있는 사람인가. 결재자에게만 하는 안내를 고르는 데 쓴다.
+export const isApproverOf = (user, doc) => Boolean(user && doc) && !isRequester(user, doc) && isInLine(user, doc);
+
 // 결재 문서의 표: 등급마다 누가 무엇을 할 수 있는가. 결재 문서의 제목·본문·첨부를 누가 보는지는 이 표 하나로만 정한다.
 //   read 문서 열기(제목·본문·입력값), list_title 목록·찾기·이어진 문서 링크의 제목, download 첨부 받기.
 // 같은 부서도, 시스템 관리자도, 감사 담당도 없다 (역할을 보지 않는다).

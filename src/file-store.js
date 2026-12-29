@@ -26,6 +26,17 @@ export function contentDisposition(name) {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
 }
 
+// 파일의 맨 앞 bytes 바이트. 파일이 더 짧으면 있는 만큼만 준다.
+async function readHead(file, bytes = 16) {
+  const handle = await fs.promises.open(file.path);
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(bytes), 0, bytes, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 const removeFile = (file) => (file ? fs.promises.rm(file.path, { force: true }) : Promise.resolve());
 
 // 파일 하나(필드 file)를 받는 미들웨어. 본문을 읽은 뒤 CSRF 토큰을 검사하고(403), 파일이 없으면 400, 5MB 를 넘으면 413.
@@ -60,10 +71,12 @@ export function receiveFile(filesDir, fail) {
   });
 }
 
-// 받은 파일의 줄을 DB 에 넣는다. save({ key, name, size, type }) 가 오류를 던지면 디스크의 파일도 지우고 다시 던진다.
+// 받은 파일의 줄을 DB 에 넣는다. head 는 파일 앞부분이다. save({ key, name, size, type, head }) 가 오류를 던지면 디스크의 파일도 지우고 다시 던진다.
 export async function saveUpload(file, save) {
   try {
-    return await save({ key: file.filename, name: cleanName(file.originalname), size: file.size, type: cleanType(file.mimetype) });
+    return await save({
+      key: file.filename, name: cleanName(file.originalname), size: file.size, type: cleanType(file.mimetype), head: await readHead(file),
+    });
   } catch (e) {
     await removeFile(file);
     throw e;

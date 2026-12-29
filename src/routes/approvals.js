@@ -19,13 +19,15 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import {
   canReadApproval, canDoApproval, displayTitle, SECURITY_LEVELS, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep,
-  canWithdrawApproval, canResubmitApproval, canAttachToApproval,
+  canWithdrawApproval, canResubmitApproval, canAttachToApproval, isApproverOf,
 } from '../policy.js';
 import { isBox, listBox, countBoxes, searchDocs } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
-import { resolveApprovalLine } from '../approval-line.js';
+import { resolveApprovalLine, resolveLineBands } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
-import { runEffect, effectDetail, effectPrefill, EffectRefused } from '../approval-effects.js';
+import {
+  runEffect, effectDetail, effectPrefill, effectWriteNotices, usesLineAmount, lineAmountOf, EffectRefused,
+} from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
 import { withTransaction } from '../db.js';
@@ -218,7 +220,9 @@ export function approvalRoutes(pool, filesDir) {
   // 상세 화면에 문서 말고 더 필요한 것
   const detailExtras = async (user, doc) => ({
     links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc),
-    effect: await effectDetail(pool, doc.form_code, { docId: doc.id }),
+    effect: await effectDetail(pool, doc.form_code, {
+      docId: doc.id, isRequester: Number(doc.requester_id) === Number(user.id), isApprover: isApproverOf(user, doc),
+    }),
   });
 
   // 쓰기 화면. manual 이면 고를 수 있는 사람을, rule 이면 지금 규칙으로 푼 결재선을 보여 준다.
@@ -237,15 +241,17 @@ export function approvalRoutes(pool, filesDir) {
       }
       taken = new Set(page.chosen);
     } else {
-      const line = await resolveApprovalLine(pool, { formId: form.id, requesterId: req.user.id });
-      if (line.ok) {
-        const { rows } = await pool.query(
-          'SELECT id, display_name FROM users WHERE id = ANY($1::bigint[])', [line.steps.map((s) => s.approverId)]);
-        const names = new Map(rows.map((u) => [Number(u.id), u.display_name]));
-        line.steps = line.steps.map((s) => ({ ...s, name: names.get(s.approverId) }));
-      }
-      page.line = line;
-      taken = new Set(line.ok ? line.steps.map((s) => String(s.approverId)) : []);
+      const who = { formId: form.id, requesterId: req.user.id };
+      page.bands = usesLineAmount(form.code) ? await resolveLineBands(pool, who)
+        : [{ from: 0, below: null, line: await resolveApprovalLine(pool, who) }];
+      const lines = page.bands.map((b) => b.line).filter((l) => l.ok);
+      const { rows } = await pool.query(
+        'SELECT id, display_name FROM users WHERE id = ANY($1::bigint[])', [lines.flatMap((l) => l.steps.map((s) => s.approverId))]);
+      const names = new Map(rows.map((u) => [Number(u.id), u.display_name]));
+      for (const l of lines) l.steps = l.steps.map((s) => ({ ...s, name: names.get(s.approverId) }));
+      // 어느 금액이든 결재선에 드는 사람. 금액에 따라 드는 사람은 참조자로 고를 수 있고, 겹치는지는 올릴 때 본다.
+      const inLine = lines.map((l) => new Set(l.steps.map((s) => String(s.approverId))));
+      taken = new Set([...(inLine[0] ?? [])].filter((id) => inLine.every((s) => s.has(id))));
       page.ccPeople = people.filter((p) => !taken.has(String(p.id)));   // 결재선이 이미 정해져 있으므로 거기 든 사람은 빼고 보여 준다
     }
     if (first) {
@@ -408,7 +414,9 @@ export function approvalRoutes(pool, filesDir) {
         }
         // 확인한 뒤 저장 전에 새 버전이 생겼을 수 있으므로, 양식을 잠그고 다시 본다.
         if (await lockCurrentVersionId(client, form.id) !== sent.id) throw new StaleForm();
-        const approverIds = byRule ? await lockRuleLine(client, form.id, req.user.id) : await lockChosenLine(client, chosenIds);
+        const approverIds = byRule ? await lockRuleLine(client, {
+          formId: form.id, requesterId: req.user.id, amount: lineAmountOf(form.code, checked.values),
+        }) : await lockChosenLine(client, chosenIds);
         await lockCc(client, ccIds, approverIds);
         await client.query(
           `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
@@ -501,15 +509,13 @@ export function approvalRoutes(pool, filesDir) {
       // 변경과 ok 기록을 한 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
       try {
         await withTransaction(pool, async (client) => {
+          const ctx = { docId: doc.id, requesterId: doc.requester_id, values: doc.field_values, actorId: req.user.id };
+          if (name === 'approve') await runEffect('beforeApprove', client, doc.form_code, ctx);
           if (name === 'withdraw') await withdraw(client, doc);
           else await decideStep(client, req.user, doc, name, note || null);
           // 중간 단계의 승인에는 할 일이 없다. 위의 변경이 성공했으므로 doc 의 단계는 읽을 때 그대로였다.
           const effect = name !== 'approve' ? 'released' : doc.current_step === doc.steps.length ? 'approved' : null;
-          if (effect) {
-            await runEffect(effect, client, doc.form_code, {
-              docId: doc.id, requesterId: doc.requester_id, values: doc.field_values, actorId: req.user.id,
-            });
-          }
+          if (effect) await runEffect(effect, client, doc.form_code, ctx);
           const behalf = name === 'withdraw' ? null : actsOnBehalfOf(req.user, doc);
           const detail = behalf === null ? event.detail : { ...event.detail, on_behalf_of: behalf };
           await record(client, req, { ...event, detail, result: 'ok' });
@@ -552,15 +558,18 @@ export function approvalRoutes(pool, filesDir) {
           // 파일을 받는 사이에 끝났을 수 있으므로 문서를 잠그고 다시 본다. 승인·반려·회수는 이 트랜잭션이 끝날 때까지 기다린다.
           mustChange(await client.query(
             `SELECT id FROM approval_docs WHERE id = $1 AND status = 'in_progress' FOR SHARE`, [req.approval.id]));
+          // 양식에 등록된 일이 이 파일을 막거나 종류를 정할 수 있다. 막으면 saveUpload 가 디스크의 파일도 지운다.
+          const checked = await runEffect('beforeAttach', client, req.approval.form_code, { docId: req.approval.id, head: f.head });
           const { rows } = await client.query(
             `INSERT INTO approval_attachments(doc_id, storage_key, original_name, size_bytes, content_type, uploaded_by)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [req.approval.id, f.key, f.name, f.size, f.type, req.user.id]);
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [req.approval.id, f.key, f.name, f.size, checked?.contentType ?? f.type, req.user.id]);
           await record(client, req, {
             action: 'approval.attachment_create', resourceType: 'approval_attachment', resourceId: rows[0].id, result: 'ok',
           });
         }));
       } catch (e) {
         if (e instanceof Conflict) return attachConflict(req, res);
+        if (e instanceof EffectRefused) return message(req, res, e.status, '첨부할 수 없습니다', e.message, attachUrl(req));
         throw e;
       }
       res.redirect(attachUrl(req));
@@ -632,9 +641,9 @@ async function lockCc(client, ccIds, approverIds) {
 
 // rule: 규칙으로 풀어 누구를 잠글지 알아낸 뒤, 올린 사람과 결재자를 잠그고 다시 푼다.
 // 잠그기를 기다리는 사이 부서 이동·퇴사·부서장 변경이 끝났을 수 있으므로, 두 번이 다르면 올리지 않는다.
-async function lockRuleLine(client, formId, requesterId) {
+async function lockRuleLine(client, { formId, requesterId, amount }) {
   const resolve = async () => {
-    const line = await resolveApprovalLine(client, { formId, requesterId });
+    const line = await resolveApprovalLine(client, { formId, requesterId, amount });
     if (!line.ok) throw new BadLine(line.error);
     return line.steps.map((s) => s.approverId);
   };
@@ -793,11 +802,11 @@ function linksCard(user, { previous, next }) {
   return parts.length ? `<div class="card">${parts.join('\n')}</div>` : '';
 }
 
-// people 은 manual 양식에서 결재자로 고를 수 있는 사람, ccPeople 은 참조자로 고를 수 있는 사람, line 은 rule 양식에서 푼 결재선이다.
+// people 은 manual 양식에서 결재자로 고를 수 있는 사람, ccPeople 은 참조자로 고를 수 있는 사람, bands 는 rule 양식에서 금액 구간마다 푼 결재선이다 (금액이 결재선을 바꾸지 않는 양식은 하나).
 // previous 는 다시 올리기일 때의 원래 문서, dropped·ccDropped 는 원래 결재자·참조자 중 이제 고를 수 없는 사람이다.
 // submitKey 를 주지 않으면 새로 만든다. 화면 하나가 올리기 한 번이다.
 function newPage(req, forms, form, {
-  error = '', title = '', body = '', level = 'normal', chosen = [], people = [], line = null, raw = new Map(),
+  error = '', title = '', body = '', level = 'normal', chosen = [], people = [], bands = null, raw = new Map(),
   previous = null, dropped = [], submitKey = null, cc = [], ccPeople = [], ccDropped = [], pickCc = false,
 } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
@@ -809,6 +818,17 @@ ${people.map((a) => option(a, i)).join('\n')}
   const manualLine = () => `<p class="meta">1단계부터 차례대로 결재합니다. 같은 사람을 두 번 넣을 수 없습니다.</p>
 ${dropped.length ? `<p class="notice">원래 결재자 ${dropped.map((n) => `<b>${esc(n)}</b>`).join(', ')}님은 지금 고를 수 없어 뺐습니다. 결재선을 확인해 주세요.</p>` : ''}
 ${Array.from({ length: STEPS_MAX }, pick).join('\n')}`;
+  // 구간이 하나면 단계마다 한 줄, 여럿이면 구간마다 한 줄이다.
+  const line = bands?.length === 1 ? bands[0].line : null;
+  const won = (n) => `${n.toLocaleString('ko-KR')}원`;
+  const range = (b) => [b.from > 0 ? `${won(b.from)} 이상` : '', b.below !== null ? `${won(b.below)} 미만` : ''].filter(Boolean).join(' ');
+  const bandRow = (b) => `<tr><td>${range(b)}</td><td>${b.line.ok
+    ? b.line.steps.map((s, i) => `${i + 1}단계 <b>${esc(s.name)}</b> <span class="meta">${esc(s.departmentName)} ${esc(s.title)}</span>`).join('<br>')
+    : `<span class="error">${esc(b.line.error)}</span>`}</td></tr>`;
+  const bandLine = () => `<p class="meta">양식과 내 부서와 금액에 따라 자동으로 정해지며 고칠 수 없습니다. 올리는 순간의 금액과 기준, 부서장으로 다시 정합니다.</p>
+<table><thead><tr><th>금액</th><th>결재자</th></tr></thead><tbody>
+${bands.map(bandRow).join('\n')}
+</tbody></table><br>`;
   const ruleLine = () => (line.ok ? `<p class="meta">양식과 내 부서에 따라 자동으로 정해지며 고칠 수 없습니다. 올리는 순간의 부서장으로 다시 정합니다.</p>
 <table><thead><tr><th>단계</th><th>결재자</th><th>부서</th><th>직급</th></tr></thead><tbody>
 ${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.departmentName)}</td><td>${esc(s.title)}</td></tr>`).join('\n')}
@@ -816,10 +836,10 @@ ${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${es
 <p class="meta">결재선이 정해져야 올릴 수 있습니다.</p>`);
   // 결재선이 자동인 양식에서는 단추를 눌러야 참조자 목록을 펼친다. 전 직원 이름이 결재선 미리 보기와 섞여 보이지 않게 한다.
   const ccOption = (p) => `<label class="check"><input type="checkbox" name="cc_ids" value="${p.id}"${cc.includes(String(p.id)) ? ' checked' : ''}>${esc(p.display_name)} ${esc(p.title)} (${esc(p.department_name)})</label>`;
-  const ccList = !line || pickCc || cc.length > 0
+  const ccList = !bands || pickCc || cc.length > 0
     ? `<div class="picks" role="group" aria-labelledby="cc">${ccPeople.map(ccOption).join('\n')}</div>`
     : '<p><button class="btn ghost" name="pick_cc" value="1" formaction="/approvals#cc" formnovalidate>참조자 고르기</button></p>';
-  const canSubmit = !line || line.ok;
+  const canSubmit = !bands || bands.some((b) => b.line.ok);
   // 결재선을 풀지 못한 이유는 결재선 자리에 한 번만 보여 준다.
   const topError = error && error !== line?.error ? `<p class="error">${esc(error)}</p>` : '';
   return layout(req, {
@@ -830,6 +850,7 @@ ${previous ? `<div class="card"><h2>${RESUBMITTABLE[previous.status]} 문서</h2
 ${closedReason(previous)}
 <p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다. 첨부는 옮기지 않으므로 올린 뒤 새로 붙여 주세요.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
 <p class="meta">올린 뒤에는 등급·제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
+${effectWriteNotices(form.code).map((n) => `<p class="notice">${esc(n)}</p>`).join('\n')}
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
@@ -844,7 +865,7 @@ ${Object.entries(SECURITY_LEVELS).map(([key, label]) => `<label class="check"><i
 ${form.fields.map((f) => fieldInput(f, raw)).join('\n')}
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
-${line ? ruleLine() : manualLine()}
+${!bands ? manualLine() : line ? ruleLine() : bandLine()}
 <h2 id="cc">참조 <small>(선택)</small></h2>
 <p class="meta">참조자는 올린 순간부터 문서를 읽기만 합니다. ${CC_MAX}명까지 고를 수 있고, 결재선에 있는 사람은 넣을 수 없습니다. 보안 문서에는 넣을 수 없습니다.</p>
 ${ccDropped.length ? `<p class="notice">원래 참조자 ${ccDropped.map((n) => `<b>${esc(n)}</b>`).join(', ')}님은 퇴사했거나 결재선에 있어 뺐습니다.</p>` : ''}
@@ -854,9 +875,10 @@ ${ccList}
   });
 }
 
-// 상세의 첨부 칸. files 가 null 이면 받을 수 없는 사람이고, 개수만 보인다.
-function attachmentsCard(req, doc, { count, files }) {
-  const canAttach = doc.status === 'in_progress' && canAttachToApproval(req.user, doc);
+// 상세의 첨부 칸. files 가 null 이면 받을 수 없는 사람이고, 개수만 보인다. closed 는 양식에 등록된 일이 첨부를 더 받지 않는 이유다.
+function attachmentsCard(req, doc, { count, files }, closed = '') {
+  const mayAttach = doc.status === 'in_progress' && canAttachToApproval(req.user, doc);
+  const canAttach = mayAttach && !closed;
   if (count === 0 && !canAttach) return '';
   const row = (f) => `<tr><td>${esc(f.original_name)}</td><td class="meta">${esc(fmtSize(f.size_bytes))}</td><td class="meta">${esc(fmtDate(f.created_at))}</td>
 <td><a href="/approvals/attachments/${f.id}/download">내려받기</a></td></tr>`;
@@ -874,14 +896,14 @@ ${csrfField(req)}
 <label>파일 올리기 <input type="file" name="file" required></label>
 <p class="hint">한 번에 파일 하나, ${FILE_MAX_BYTES / 1024 / 1024}MB 까지 올릴 수 있습니다. 붙인 뒤에는 지울 수 없습니다.</p>
 <div class="row"><button class="primary">올리기</button></div>
-</form>` : ''}</div>`;
+</form>` : mayAttach ? `<p class="hint">${esc(closed)}</p>` : ''}</div>`;
 }
 
 // 양식에 등록된 일이 상세에 덧붙이는 칸 (approval-effects.js 의 detail)
 function effectCard(effect) {
   if (!effect) return '';
   return `<div class="card"><h2>${esc(effect.title)}</h2>
-${effect.notice ? `<p class="notice">${esc(effect.notice)}</p>` : ''}
+${[effect.notice, ...(effect.notices ?? [])].filter(Boolean).map((n) => `<p class="notice">${esc(n)}</p>`).join('\n')}
 <dl class="fields">${effect.rows.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl></div>`;
 }
 
@@ -942,7 +964,7 @@ ${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${sh
 </dl></div>` : ''}
 ${effectCard(effect)}
 <div class="card post-body">${esc(doc.body)}</div>
-${attachmentsCard(req, doc, attachments)}
+${attachmentsCard(req, doc, attachments, effect?.attachClosed)}
 <h2>결재선</h2>
 <table><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>
 ${doc.steps.map(stepRow).join('\n')}

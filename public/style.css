@@ -68,3 +68,6 @@ th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; } td.day {
 .punches { display:flex; gap:48px; flex-wrap:wrap; } .punches form { margin:0; }
 .punched { font-size:36px; font-weight:700; line-height:1.2; margin:0; font-variant-numeric:tabular-nums; }
 td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
+
+/* 경비 */
+.total { margin:0 0 10px; } .total strong { font-size:36px; line-height:1.2; font-variant-numeric:tabular-nums; }

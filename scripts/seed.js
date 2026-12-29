@@ -105,6 +105,7 @@ export const FORMS = [
   ['LEAVE', '휴가 신청', 'rule'],   // 12편. 양식도 늘 맨 뒤에 더한다.
   ['LEAVE_CANCEL', '휴가 취소', 'rule'],   // 18편
   ['ATT_FIX', '출퇴근 정정', 'rule'],   // 19편
+  ['EXPENSE', '경비 청구', 'rule'],   // 20편
 ];
 
 // 양식마다 1버전의 칸. 앞 편의 확인이 칸 없이 올리므로 PUR, TRIP 의 칸은 모두 선택이다.
@@ -133,9 +134,15 @@ export const FORM_FIELDS = {
     { key: 'time', label: '정정할 시각', type: 'text', required: true, max_length: 5 },
     { key: 'reason', label: '이유', type: 'text', required: true },
   ],
+  EXPENSE: [
+    { key: 'spent_on', label: '쓴 날', type: 'date', required: true },
+    { key: 'amount', label: '금액', type: 'amount', required: true },
+    { key: 'category', label: '항목', type: 'text', required: true, max_length: 20 },
+    { key: 'reason', label: '무엇에 썼나', type: 'text', required: true },
+  ],
 };
 
-// 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서.
+// 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서, 이 금액부터 붙는다(적지 않으면 0 = 늘).
 // 올린 사람 부서의 전용 규칙이 한 줄이라도 있으면 그 양식에서는 전용 규칙만 쓴다. 그러니 전용 규칙에는 모든 단계를 적는다.
 export const LINE_RULES = [
   ['PUR', null, 1, 'requester_head', null],
@@ -146,6 +153,8 @@ export const LINE_RULES = [
   ['LEAVE', null, 1, 'requester_head', null],
   ['LEAVE_CANCEL', null, 1, 'requester_head', null],
   ['ATT_FIX', null, 1, 'requester_head', null],
+  ['EXPENSE', null, 1, 'requester_head', null, 0],
+  ['EXPENSE', null, 2, 'dept_head', '경영지원팀', 100000],
 ];
 
 // 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태, 양식 코드, 입력값(그 양식 1버전의 칸). in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
@@ -256,12 +265,12 @@ export async function seed(pool) {
     };
     const FORM = 'SELECT id FROM approval_forms WHERE code = $1';
     const DEPT = 'SELECT id FROM departments WHERE name = $1';
-    for (const [code, dept, stepNo, kind, approverDept] of LINE_RULES) {
+    for (const [code, dept, stepNo, kind, approverDept, minAmount = 0] of LINE_RULES) {
       if (skip.has(code)) continue;
       await client.query(
-        `INSERT INTO approval_line_rules(form_id, department_id, step_no, approver_kind, approver_department_id)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [await idOf(FORM, code), await idOf(DEPT, dept), stepNo, kind, await idOf(DEPT, approverDept)]);
+        `INSERT INTO approval_line_rules(form_id, department_id, step_no, approver_kind, approver_department_id, min_amount)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [await idOf(FORM, code), await idOf(DEPT, dept), stepNo, kind, await idOf(DEPT, approverDept), minAmount]);
     }
   });
   // 결재 문서: 하나도 없을 때만 넣는다. 문서와 단계를 한 트랜잭션에 넣어 단계 없는 문서가 남지 않게 한다.
