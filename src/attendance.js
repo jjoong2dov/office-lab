@@ -18,7 +18,7 @@ const bad = (message) => { throw new AttendanceError(message); };
 export const isKind = (v) => typeof v === 'string' && Object.hasOwn(KINDS, v);
 
 // day 에서 n 일 뒤(음수면 앞). 'YYYY-MM-DD' 글자라서 글자 순서가 곧 날짜 순서다.
-function addDays(day, n) {
+export function addDays(day, n) {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);

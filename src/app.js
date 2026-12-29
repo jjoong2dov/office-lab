@@ -18,6 +18,7 @@ import { leaveRoutes } from './routes/leave.js';
 import { attendanceRoutes } from './routes/attendance.js';
 import { expenseRoutes } from './routes/expenses.js';
 import { cardRoutes } from './routes/cards.js';
+import { roomRoutes } from './routes/rooms.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -65,6 +66,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(attendanceRoutes(pool));
   app.use(expenseRoutes(pool));
   app.use(cardRoutes(pool, dir));
+  app.use(roomRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

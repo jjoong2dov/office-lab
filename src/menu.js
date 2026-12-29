@@ -11,6 +11,7 @@ export const MENU = [
   { key: 'leave', label: '연차', href: '/leave' },
   { key: 'expenses', label: '경비', href: '/expenses' },
   { key: 'cards', label: '카드 내역', href: '/cards' },
+  { key: 'rooms', label: '회의실', href: '/rooms' },
   { key: 'leave-admin', label: '연차 관리', href: '/leave/users', visible: canManageLeave },
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },
   { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers },

@@ -72,3 +72,17 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 
 /* 경비 */
 .total { margin:0 0 10px; } .total strong { font-size:36px; line-height:1.2; font-variant-numeric:tabular-nums; }
+
+/* 회의실. 너비가 모자라면 회의실이 위아래로 놓인다. */
+.rooms { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:16px; align-items:start; margin:16px 0; }
+.rooms .card { margin:0; padding:16px; min-width:0; } .rooms ul { list-style:none; margin:0; padding:0; }
+.rooms li { padding:10px 12px; border-radius:6px; margin-top:8px; overflow-wrap:anywhere; } .rooms li form { margin:8px 0 0; }
+.rooms .booking { background:var(--accent-soft); } .rooms .time { font-variant-numeric:tabular-nums; }
+.rooms .free { border:1px dashed var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .rooms .free a { margin-left:auto; font-weight:700; }
+
+/* 휴대폰 너비: 왼쪽 메뉴를 위로 올려 본문이 화면 너비를 다 쓰게 한다. */
+@media (max-width: 640px) {
+  .shell { flex-direction:column; } main { width:100%; padding:20px 16px; }
+  .side { width:auto; flex-direction:row; flex-wrap:wrap; padding:6px 8px; border-right:0; border-bottom:1px solid var(--line); }
+  .side a { padding:6px 10px; } .side a.on { border-right:0; border-radius:6px; }
+}

@@ -85,7 +85,17 @@ export const CARD_PAYMENTS = [
   ['2222', '30000006', 4, '누리숙박', 120000],
 ];
 
-export const ALL_BOARD= '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
+// 회의실 (22편): 이름, 몇 명
+export const ROOMS = [['큰 회의실', 12], ['작은 회의실', 4], ['상담실', 2]];
+
+// 예약 (22편): 회의실, 예약한 사람, 시작, 끝, 제목. 날짜는 오늘(한국 날짜) 다음에 오는 첫 평일이다.
+export const ROOM_BOOKINGS = [
+  ['큰 회의실', 'seo', '10:00', '11:00', '주간 회의'],
+  ['큰 회의실', 'park', '14:00', '16:00', '신제품 자료 검토'],
+  ['작은 회의실', 'yoon', '11:00', '12:00', '면담'],
+];
+
+export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
   // 게시판, 작성자 username, 제목, 본문
   [ALL_BOARD, 'choi', '사내 시스템을 새로 엽니다', '이번 달부터 공지와 부서 소식은 이 게시판에 올립니다.\n쓰다가 불편한 점은 경영지원팀으로 알려 주세요.'],
@@ -390,6 +400,22 @@ export async function seed(pool) {
       await client.query(
         `INSERT INTO card_transactions(card_id, approval_no, approved_on, merchant, amount)
          SELECT id, $2, (now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, $4, $5 FROM cards WHERE last4 = $1`, row);
+    }
+  });
+  // 회의실과 예약. 예약은 하나도 없을 때만 넣는다.
+  await withTransaction(pool, async (client) => {
+    for (const row of ROOMS) {
+      await client.query('INSERT INTO rooms(name, seats) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING', row);
+    }
+    if ((await client.query('SELECT 1 FROM room_bookings LIMIT 1')).rowCount > 0) return;
+    for (const row of ROOM_BOOKINGS) {
+      await client.query(
+        `INSERT INTO room_bookings(room_id, user_id, title, starts_at, ends_at)
+         SELECT r.id, u.id, $5, (d.day + $3::time) AT TIME ZONE 'Asia/Seoul', (d.day + $4::time) AT TIME ZONE 'Asia/Seoul'
+           FROM rooms r, users u,
+                (SELECT min(day) AS day FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date + n AS day FROM generate_series(1, 7) AS n) x
+                  WHERE extract(isodow FROM day) < 6) d
+          WHERE r.name = $1 AND u.username = $2`, row);
     }
   });
 }
