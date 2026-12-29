@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { loadEnv, createPool, withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
+import { assignNumber } from '../src/approval-number.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -220,16 +221,20 @@ export async function seed(pool) {
       const checked = checkValues(version.fields, new Map(Object.entries(input)));
       if (!checked.ok) throw new Error(`APPROVALS 의 ${title}: ${checked.error}`);
       const open = status === 'in_progress';
+      // 완료된 문서는 앱과 같은 방법으로 번호를 받는다. 완료 시각은 아래에서 closed_at 에 넣는 now() 다.
+      const number = status === 'approved'
+        ? await assignNumber(client, { formId: version.form_id, at: (await client.query('SELECT now() AS at')).rows[0].at }) : null;
       const { rows: made } = await client.query(
         `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
                                    title, body, status, current_step, closed_at,
-                                   form_id, form_version_id, field_values, submit_key)
+                                   form_id, form_version_id, field_values, submit_key, doc_year, doc_seq, doc_no)
          SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END,
-                $7, $8, $9::jsonb, gen_random_uuid()
+                $7, $8, $9::jsonb, gen_random_uuid(), $10, $11, $12
            FROM users u JOIN departments d ON d.id = u.department_id
           WHERE u.username = $1
          RETURNING id`,
-        [requester, title, body, status, open ? 1 : null, open, version.form_id, version.id, JSON.stringify(checked.values)],
+        [requester, title, body, status, open ? 1 : null, open, version.form_id, version.id, JSON.stringify(checked.values),
+          number?.year ?? null, number?.seq ?? null, number?.docNo ?? null],
       );
       await client.query(
         `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,

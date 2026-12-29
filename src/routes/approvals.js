@@ -9,14 +9,16 @@
 // 다시 올리기(?from=, previous_doc_id)는 새 문서다. 원래 문서는 바꾸지 않고, 순서는 404 → 403 → 409 이다.
 // 같은 올리기가 또 왔는지는 먼저 찾아보지 않는다. 넣어 보고 DB 의 UNIQUE (requester_id, submit_key) 가 판단한다.
 // 참조자(cc_ids)는 결재선이 정해진 뒤 비교하고 문서와 같이 저장한다. 문서함의 조건은 approval-boxes.js 에 있다.
-// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견은 넣지 않는다.
+// 문서번호는 마지막 단계가 승인되어 완료될 때만, 완료로 바꾸는 그 UPDATE 에서 붙인다. 번호를 정하는 일은 approval-number.js 에 있다.
+// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견·찾은 글자는 넣지 않는다.
 import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canReadApproval, isCcOf, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval, canResubmitApproval } from '../policy.js';
-import { isBox, listBox, countBoxes } from '../approval-boxes.js';
+import { isBox, listBox, countBoxes, searchDocs } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
+import { assignNumber } from '../approval-number.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
@@ -27,6 +29,7 @@ const BODY_MAX = 20000;
 const NOTE_MAX = 1000;
 const STEPS_MAX = 5;
 const CC_MAX = 10;
+const SEARCH_MAX = 100;
 const DEFAULT_FORM = 'GEN';   // 양식을 고르지 않은 쓰기 화면
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // 다시 올릴 수 있는 상태와, 화면에서 그 상태를 부르는 말
@@ -82,7 +85,7 @@ const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_ste
 
 // 문서와 결재선·참조자를 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
 const DOC_SQL = `
-  SELECT d.id, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
+  SELECT d.id, d.doc_no, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
          d.status, d.current_step, d.created_at, d.closed_at,
          f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
          u.display_name AS requester_name, u.status AS requester_status, s.steps, c.cc,
@@ -224,12 +227,21 @@ export function approvalRoutes(pool) {
     return newPage(req, forms, form, page);
   }
 
-  // 문서함 네 개. box 가 없으면 todo.
+  // 문서함 네 개. box 가 없으면 todo. 찾을 글자(q)가 있으면 문서함 대신 열 수 있는 문서 전체에서 찾은 목록이다.
   r.get('/approvals', requireLogin, async (req, res) => {
+    // PostgreSQL 의 text 에는 NUL 글자를 넣을 수 없으므로 뺀다.
+    const q = String(req.query.q ?? '').replaceAll('\0', '').trim();
+    if (len(q) > SEARCH_MAX) {
+      return message(req, res, 400, '찾을 글자가 너무 깁니다', `찾을 글자는 1~${SEARCH_MAX}자로 적어 주세요.`, '/approvals');
+    }
+    if (q !== '') {
+      const [docs, counts] = await Promise.all([searchDocs(pool, req.user, q), countBoxes(pool, req.user)]);
+      return res.send(listPage(req, { q, docs, counts }));
+    }
     const box = req.query.box ?? 'todo';
     if (!isBox(box)) return notFound(req, res);
     const [docs, counts] = await Promise.all([listBox(pool, req.user, box), countBoxes(pool, req.user)]);
-    res.send(listPage(req, box, docs, counts));
+    res.send(listPage(req, { box, docs, counts }));
   });
 
   // 올리기 화면. ?form=<양식 번호> 가 없으면 일반 결재.
@@ -513,16 +525,19 @@ async function lockRuleLine(client, formId, requesterId) {
   return after;
 }
 
-// 지금 단계를 담당이나 맡은 사람이 승인하거나 반려한다. 승인이면 다음 단계로 넘기고(마지막 단계면 문서 완료), 반려면 문서를 끝내고 남은 단계를 skipped 로 바꾼다.
+// 지금 단계를 담당이나 맡은 사람이 승인하거나 반려한다. 승인이면 다음 단계로 넘기고(마지막 단계면 번호를 붙여 문서 완료), 반려면 문서를 끝내고 남은 단계를 skipped 로 바꾼다.
 async function decideStep(client, user, doc, name, note) {
   const step = doc.current_step;
   const stepStatus = name === 'approve' ? 'approved' : 'rejected';
   const goesOn = name === 'approve' && step < doc.steps.length;
+  const number = name === 'approve' && !goesOn ? await numberFor(client, doc) : null;
   mustChange(await client.query(
     `UPDATE approval_docs
-        SET status = $3, current_step = $4, closed_at = CASE WHEN $5::boolean THEN NULL ELSE now() END
+        SET status = $3, current_step = $4, closed_at = CASE WHEN $5::boolean THEN NULL ELSE now() END,
+            doc_year = $6, doc_seq = $7, doc_no = $8
       WHERE id = $1 AND status = 'in_progress' AND current_step = $2`,
-    [doc.id, step, goesOn ? 'in_progress' : stepStatus, goesOn ? step + 1 : null, goesOn]));
+    [doc.id, step, goesOn ? 'in_progress' : stepStatus, goesOn ? step + 1 : null, goesOn,
+      number?.year ?? null, number?.seq ?? null, number?.docNo ?? null]));
   // 읽을 때의 담당이 그대로일 때만 바뀐다 (그사이 넘겨졌으면 409).
   const assigneeId = currentStep(doc).assignee_id;
   mustChange(await client.query(
@@ -532,6 +547,16 @@ async function decideStep(client, user, doc, name, note) {
   // 맡은 사람이면 맡기기가 아직 살아 있는지 잠그고 다시 본다. 그사이 거뒀으면 모두 되돌린다.
   if (actsOnBehalfOf(user, doc) !== null && await activeDelegateOf(client, assigneeId, { lock: true }) !== user.id) throw new Conflict();
   if (name === 'reject') await skipRest(client, doc);
+}
+
+// 완료될 문서의 번호. 문서 줄을 먼저 잠그고 아직 완료할 수 있는지 본 뒤에 카운터를 올린다 (잠그는 순서는 늘 문서 → 카운터).
+// 완료 시각은 트랜잭션의 now() 다. 위의 UPDATE 가 넣는 closed_at 과 같은 값이라 번호의 연도와 어긋나지 않는다.
+async function numberFor(client, doc) {
+  const locked = await client.query(
+    `SELECT now() AS at FROM approval_docs WHERE id = $1 AND status = 'in_progress' AND current_step = $2 FOR UPDATE`,
+    [doc.id, doc.current_step]);
+  mustChange(locked);
+  return assignNumber(client, { formId: doc.form_id, at: locked.rows[0].at });
 }
 
 async function withdraw(client, doc) {
@@ -552,7 +577,8 @@ const BOX_TABS = [
   { key: 'cc', label: '참고할 문서', empty: '참조자로 지정된 문서가 없습니다.' },
 ];
 
-function listPage(req, box, docs, counts) {
+// 문서함(box)이나 찾은 결과(q)의 목록. 둘 중 하나만 온다.
+function listPage(req, { box = null, q = '', docs, counts }) {
   const tab = (t) => `<a class="btn${t.key === box ? '' : ' ghost'}" href="/approvals?box=${t.key}"${t.key === box ? ' aria-current="page"' : ''}>${t.label} <span class="count" data-box="${t.key}">${counts[t.key]}</span></a>`;
   const row = (d) => {
     // 결재할 문서인데 담당이 내가 아니면 맡아서 처리하는 것이다.
@@ -561,18 +587,23 @@ function listPage(req, box, docs, counts) {
     const again = box === 'mine' && d.continued ? ' <span class="tag gray">다시 올림</span>' : '';
     const turn = d.status === 'in_progress'
       ? `<br><span class="meta">${d.current_step}/${d.step_count}단계 · ${esc(d.assignee_name)}</span>${leftTag(d.assignee_status)}` : '';
-    return `<tr data-doc-id="${d.id}"><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}${again}</td>
+    return `<tr data-doc-id="${d.id}"><td class="doc-no">${esc(d.doc_no ?? '-')}</td><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}${again}</td>
 <td>${esc(d.requester_name)}${leftTag(d.requester_status)} <span class="meta">(${esc(d.requester_department_name)})</span></td>
 <td>${DOC_LABELS[d.status]}${turn}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
+  const empty = box === null ? '찾은 문서가 없습니다.' : BOX_TABS.find((t) => t.key === box).empty;
   return layout(req, {
     title: '결재', active: 'approvals',
     body: `<div class="bar"><h1>결재</h1><div class="row"><a class="btn ghost" href="/approvals/delegations">맡기기</a><a class="btn" href="/approvals/new">결재 올리기</a></div></div>
 <p class="lead">문서는 올린 사람, 결재선에 있는 사람, 결재를 맡은 사람, 참조자만 볼 수 있습니다.</p>
+<form class="row search" method="get" action="/approvals" role="search">
+<input type="search" name="q" value="${esc(q)}" maxlength="${SEARCH_MAX}" placeholder="문서번호나 제목" aria-label="문서번호나 제목으로 찾기"><button class="primary">찾기</button>
+</form>
 <div class="row tabs">${BOX_TABS.map(tab).join('')}</div>
-${docs.length ? `<table><thead><tr><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
+${box === null ? `<p>"${esc(q)}" 로 찾은 문서 ${docs.length}건</p>` : ''}
+${docs.length ? `<table><thead><tr><th>문서번호</th><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
-</tbody></table>` : `<div class="card"><p class="meta">${BOX_TABS.find((t) => t.key === box).empty}</p></div>`}`,
+</tbody></table>` : `<div class="card"><p class="meta">${empty}</p></div>`}`,
   });
 }
 
@@ -709,6 +740,8 @@ function detailPage(req, doc, { error = '', note = '', links = {} } = {}) {
   // 맡은 사람이 있어도 처리할 수 없으면(자기가 올린 문서) 안내하지 않는다.
   const standIn = canDecideStep({ id: doc.current_delegate_id }, doc) ? ` (대신 결재할 수 있는 사람: ${esc(doc.current_delegate_name)})` : '';
   const turn = now ? `<p class="notice">지금 차례: <b>${esc(now.assignee_name)} ${esc(moved(now) ? now.assignee_title : now.approver_title)}</b>${leftTag(now.assignee_user_status)} (${now.step_no}/${doc.steps.length}단계)${standIn}</p>` : '';
+  const docNo = doc.doc_no ? `<p>문서번호 <b class="doc-no">${esc(doc.doc_no)}</b></p>`
+    : doc.status === 'in_progress' ? '<p class="meta">완료되면 번호가 붙습니다</p>' : '';
   const behalf = actsOnBehalfOf(req.user, doc) !== null;
   const people = (s) => {
     const from = moved(s) ? `${esc(s.approver_name)} → ` : '';
@@ -740,6 +773,7 @@ ${csrfField(req)}
     title: doc.title, active: 'approvals',
     body: `<p class="meta"><a href="/approvals">결재</a></p>
 <div class="bar"><h1>${esc(doc.title)}</h1>${DOC_LABELS[doc.status]}</div>
+${docNo}
 ${turn}
 ${linksCard(links)}
 <div class="card"><dl>

@@ -1,6 +1,6 @@
 // 문서함 네 개. 어느 문서가 어느 문서함에 나오는지는 이 파일에만 둔다. 목록과 건수가 같은 조건을 쓴다.
 // 네 조건을 합치면 policy.js 의 canReadApproval 과 같은 규칙이어야 한다 (checks/ep14 가 모든 사람 × 모든 문서로 본다).
-// 읽는 규칙을 바꿀 때는 두 곳을 같이 고친다.
+// 읽는 규칙을 바꿀 때는 두 곳을 같이 고친다. 찾기도 네 조건을 합친 것 안에서만 한다.
 import { LIVE_DELEGATIONS } from './approval-delegation.js';
 
 // $1 은 보는 사람, d 는 approval_docs 다.
@@ -19,11 +19,10 @@ const BOXES = {
 
 export const isBox = (box) => typeof box === 'string' && Object.hasOwn(BOXES, box);
 
-// 문서함의 목록. 최신이 위다. 목록에 보여 줄 것만 읽는다 (본문·입력값·의견은 읽지 않는다).
-export async function listBox(db, user, box) {
-  if (!isBox(box)) throw new Error(`없는 문서함입니다: ${box}`);
+// 조건에 맞는 문서의 목록. 최신이 위다. 목록에 보여 줄 것만 읽는다 (본문·입력값·의견은 읽지 않는다). params 는 $2 부터다.
+async function listDocs(db, user, where, params = []) {
   const { rows } = await db.query(
-    `SELECT d.id, d.title, d.status, d.created_at, d.current_step, d.requester_department_name,
+    `SELECT d.id, d.doc_no, d.title, d.status, d.created_at, d.current_step, d.requester_department_name,
             f.name AS form_name, u.display_name AS requester_name, u.status AS requester_status,
             cur.assignee_id, a.display_name AS assignee_name, a.status AS assignee_status,
             (SELECT count(*)::int FROM approval_steps s WHERE s.doc_id = d.id) AS step_count,
@@ -33,9 +32,23 @@ export async function listBox(db, user, box) {
        JOIN users u ON u.id = d.requester_id
        LEFT JOIN approval_steps cur ON cur.doc_id = d.id AND cur.step_no = d.current_step
        LEFT JOIN users a ON a.id = cur.assignee_id
-      WHERE ${BOXES[box]}
-      ORDER BY d.created_at DESC, d.id DESC`, [user.id]);
+      WHERE ${where}
+      ORDER BY d.created_at DESC, d.id DESC`, [user.id, ...params]);
   return rows;
+}
+
+// 문서함 하나의 목록
+export async function listBox(db, user, box) {
+  if (!isBox(box)) throw new Error(`없는 문서함입니다: ${box}`);
+  return listDocs(db, user, BOXES[box]);
+}
+
+// 열 수 있는 문서(네 문서함을 합친 것) 안에서 찾는다. 문서번호는 앞부분이 맞으면, 제목은 글자가 들어 있으면 찾고, 대소문자는 가리지 않는다.
+// LIKE 를 쓰지 않으므로 % 와 _ 도 글자 그대로다.
+export async function searchDocs(db, user, q) {
+  const readable = Object.values(BOXES).map((where) => `(${where})`).join(' OR ');
+  return listDocs(db, user,
+    `(${readable}) AND (starts_with(lower(d.doc_no), lower($2::text)) OR strpos(lower(d.title), lower($2::text)) > 0)`, [q]);
 }
 
 // 문서함마다 몇 건인지: { todo, line, mine, cc }

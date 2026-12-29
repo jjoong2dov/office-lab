@@ -71,7 +71,7 @@ migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정),
               backup, restore, verify-restore(백업·복원·대조)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
-              approval-boxes.js(문서함 네 개), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
+              approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), audit.js(기록), views.js(화면 틀),
               routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms)
 checks/       확인 스크립트 (node:test)
@@ -150,6 +150,14 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 다시 올리면 원래 참조자를 미리 골라 둔다. 지정할 수 없게 된 사람은 빼고 알려 준다.
 - 기록: 참조자의 열람도 `approval.read` 로 남고, `approval.create` 에 참조자 수(`cc`)를 덧붙인다. 이름은 넣지 않는다.
 - 한계: 문서함은 쪽 나누기를 하지 않고 모두 보여 준다. 문서가 많아지면 쪽 나누기가 필요하다.
+
+### 문서번호와 찾기
+
+- 마지막 단계가 승인되어 완료되는 순간 `PUR-2027-0001` 같은 번호가 붙는다. 진행 중·반려·회수된 문서에는 번호가 없다(DB 의 CHECK).
+- 순번은 양식마다, 해마다(완료 시각의 서울 연도) 1부터 이어진다. `approval_doc_counters` 의 줄을 완료 처리와 **같은 트랜잭션**에서 올리므로, 완료가 되돌려지면 번호도 되돌려져 빈 번호가 없다. 대가로 같은 양식의 완료는 그 줄에서 차례를 기다린다.
+- 번호 모양은 `src/approval-number.js` 의 `formatDocNo` 에서 정한다. 이미 완료돼 있던 문서는 `migrations/015_doc_numbers.sql` 이 완료 시각 순으로 한 번 채운다(SQL 이라 그때의 모양이 따로 적혀 있다). 붙은 번호는 바뀌지 않는다(9편의 트리거).
+- 찾기 (`/approvals?q=`): 내가 열 수 있는 문서 안에서만 문서번호의 앞부분이나 제목에 든 글자로 찾는다. 못 여는 문서는 번호가 맞아도 없는 번호와 똑같이 답한다. 찾은 글자는 `audit_events` 에 기록하지 않는다.
+- 한계: 순번은 카운터를 잡은 순서다. 거의 동시에 완료되면 완료 시각의 순서와 다를 수 있다. DB 를 직접 고치는 사람이 카운터를 바꾸는 것은 막지 않는다.
 
 ### 대신 결재
 
