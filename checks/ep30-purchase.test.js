@@ -132,7 +132,9 @@ test('권한: 입고는 재고 담당만, 단가는 볼 수 있는 사람만', a
   assert.equal((await lee.post(`/purchases/${n}/close`, { reason: '몰래' })).status, 403);
   const jung = await lab.as('jung');
   assert.doesNotMatch(main((await jung.get(`/purchases/${n}`)).text), /45,?678/);
-  assert.match(main((await lee.get(`/purchases/${n}`)).text), /45,678/);
+  // 32편부터 발주 단가는 원가다. 영업팀은 발주 화면에서 못 보고 cost_viewer 는 본다.
+  assert.doesNotMatch(main((await lee.get(`/purchases/${n}`)).text), /45,?678/);
+  assert.match(main((await yoon.get(`/purchases/${n}`)).text), /45,678/);
 });
 
 test('DB: 받은 합이 발주를 넘지 않고, 입고 기록은 바뀌지 않는다', async () => {
