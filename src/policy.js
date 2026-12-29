@@ -155,3 +155,20 @@ export function canResubmitApproval(user, doc) {
   if (!user || !doc) return false;
   return Number(user.id) === Number(doc.requester_id);
 }
+
+// 모두의 연차를 보고 관리할 수 있는가 (연차 관리 화면). roles 에 leave_admin 이 있을 때만 true.
+// 부서장도, 시스템 관리자도 아니다.
+export function canManageLeave(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('leave_admin'));
+}
+
+// 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
+export function canReadLeave(user, targetUserId) {
+  if (!user) return false;
+  return same(targetUserId, user.id) || canManageLeave(user);
+}
+
+// 이 직원의 연차를 조정할 수 있는가. 연차 담당만 true 이고, 자기 연차는 담당이어도 false.
+export function canAdjustLeave(user, targetUserId) {
+  return canManageLeave(user) && !same(targetUserId, user.id);
+}

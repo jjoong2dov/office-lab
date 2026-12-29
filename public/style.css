@@ -58,3 +58,8 @@ fieldset.level label.check { display:inline-flex; margin:0 18px 0 0; } fieldset.
 /* 표 안의 이름·딱지가 글자 하나씩 꺾이지 않게. 낱말 사이에서만 줄을 바꾼다. */
 th, td { word-break: keep-all; overflow-wrap: break-word; }
 .tag { white-space: nowrap; }
+
+/* 연차 */
+summary strong[data-leave] { font-size:44px; line-height:1.2; } summary small { margin-left:8px; font-weight:400; }
+details.leave { margin-bottom:16px; }
+th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; } td.day { white-space:nowrap; } td.reason { overflow-wrap:anywhere; }

@@ -29,6 +29,30 @@ export const ROLES = [
   ['choi', 'system_admin'],
   ['han', 'auditor'],
   ['moon', 'form_admin'],
+  ['yoon', 'leave_admin'],   // 17편. 모두의 연차를 보고 조정한다. 자기 연차는 조정하지 못한다.
+];
+
+// 입사일 (17편)
+export const HIRED_ON = {
+  kim: '2022-06-01', lee: '2025-03-03', park: '2019-09-16', jung: '2024-02-29', choi: '2020-01-31',
+  han: '2025-12-01', seo: '2018-04-02', yoon: '2017-10-10', moon: '2026-08-31',
+};
+
+// 연차 발생 규칙: 적용 시작일, 몇 년부터, 일수. 적용 시작일이 같은 줄들이 규칙 한 벌이다. 계산을 보여 주려고 지어낸 가상 규칙이다.
+export const LEAVE_RULES = [
+  ['2000-01-01', 0, 12],
+  ['2000-01-01', 3, 14],
+];
+
+// 연차 기록: 누구, 구분, 날짜, 일수, 이유, 넣은 사람(null = 화면을 거치지 않음)
+export const LEAVE_ENTRIES = [
+  ['lee', 'use', '2026-11-19', -1, '', null],
+  ['lee', 'use', '2026-11-20', -1, '', null],
+  ['lee', 'use', '2027-01-15', -0.5, '오후 반차', null],
+  ['lee', 'adjust', '2026-12-21', 1, '휴일 행사 근무', 'yoon'],
+  ['kim', 'use', '2026-08-03', -1, '', null],
+  ['kim', 'use', '2026-08-04', -1, '', null],
+  ['kim', 'use', '2026-08-05', -1, '', null],
 ];
 
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
@@ -246,6 +270,25 @@ export async function seed(pool) {
            JOIN departments d ON d.id = u.department_id`,
         [made[0].id, approvers, open ? 'waiting' : 'approved', open],
       );
+    }
+  });
+  // 연차: 입사일은 비어 있는 사람에게만, 규칙과 기록은 하나도 없을 때만 넣는다.
+  for (const [username, day] of Object.entries(HIRED_ON)) {
+    await pool.query('UPDATE users SET hired_on = $2::date WHERE username = $1 AND hired_on IS NULL', [username, day]);
+  }
+  await withTransaction(pool, async (client) => {
+    const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;
+    if (await isEmpty('leave_rules')) {
+      for (const row of LEAVE_RULES) {
+        await client.query('INSERT INTO leave_rules(effective_from, min_years, days) VALUES ($1, $2, $3)', row);
+      }
+    }
+    if (await isEmpty('leave_entries')) {
+      for (const row of LEAVE_ENTRIES) {
+        await client.query(
+          `INSERT INTO leave_entries(user_id, kind, on_day, days, reason, created_by)
+           VALUES ((SELECT id FROM users WHERE username = $1), $2, $3, $4, $5, (SELECT id FROM users WHERE username = $6))`, row);
+      }
     }
   });
 }

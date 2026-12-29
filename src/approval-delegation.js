@@ -26,7 +26,7 @@ export async function activeDelegateOf(db, userId, { lock = false } = {}) {
 }
 
 // 실제로 있는 날짜의 YYYY-MM-DD 인가 (2월 30일은 아니다)
-function isDay(v) {
+export function isDay(v) {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < '0001') return false;
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;

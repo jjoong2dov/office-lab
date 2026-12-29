@@ -30,7 +30,7 @@ npm start                   # http://127.0.0.1:3000
 ```
 
 가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` `moon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
-`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)다.
+`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`), `yoon` 은 연차 담당(`leave_admin`)이다.
 
 ## 편마다 따라 하기
 
@@ -74,8 +74,9 @@ scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), o
               backup, restore, verify-restore(백업·복원·대조)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
-              approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기), audit.js(기록), views.js(화면 틀),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms)
+              approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
+              leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), audit.js(기록), views.js(화면 틀),
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -193,13 +194,29 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - **넘기기** (`/admin/approvals/stuck`): 지금 단계의 담당이 퇴사한 문서만 시스템 관리자가 다른 사람에게 넘긴다. 관리자에게는 문서 번호, 양식, 단계, 담당이던 사람, 기다린 시간만 보이고, 문서는 여전히 열 수 없다(404).
 - 기록: `delegation.create`, `delegation.revoke`, `approval.reassign`. 사람과 단계의 번호만 남긴다.
 
+## 연차
+
+> **가상 규칙이다.** 발생 일수와 규칙은 계산을 보여 주려고 지어냈다. 실제 연차는 법과 회사 규정을 확인해야 한다.
+
+직원마다 남은 연차와 그 근거를 보여 준다 (`/leave`). 휴가를 올려서 빼는 것은 아직 없다.
+
+- **남은 연차는 저장하지 않는다.** 볼 때마다 `발생 + 사용(음수) + 조정` 을 더하고, 숫자를 누르면 한 줄씩 근거가 나온다. 계산은 `src/leave-calc.js` 의 `leaveBalance` 하나가 한다.
+- 연차의 한 해는 입사 기념일부터 다음 기념일 전날까지다. 2월 29일 입사자의 기념일은 2월 29일이 없는 해에는 2월 28일이다. 남은 연차는 넘어가지 않는다.
+- 그 해 안의 기록은 기준일(`?on=`)보다 뒤의 것도 모두 뺀다.
+- 발생 일수는 `leave_rules` 에서 찾는다(처음 규칙: 0년부터 12일, 3년부터 14일). 적용 시작일이 같은 줄들이 규칙 한 벌이고, 기념일 당시에 적용되던 한 벌만 본다. 새 규칙은 `addLeaveRules` 가 내일 이후 날짜로만 더하므로 지난 발생은 바뀌지 않는다. 화면은 없다.
+- 규칙(`leave_rules`)과 사용·조정 기록(`leave_entries`)은 추가만 한다(DB 트리거). 잘못 넣은 기록은 반대 부호의 조정으로 되돌린다.
+- 본인은 자기 것만 본다. 연차 담당(`leave_admin`)은 모두를 보고 조정하지만(`/leave/users`) 자기 연차는 조정할 수 없다(403). 부서장도 시스템 관리자도 다른 사람의 연차는 404 다.
+- 기록: `leave.adjust`(일수만, 이유는 넣지 않는다), `leave.rules_add`. 연차를 본 것은 기록하지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 입사일과 규칙을 넣는다.
+- 한계: 입사일을 넣거나 고치는 화면이 없다. 입사일을 고치면 지난 해의 기간과 발생도 다시 계산된다.
+
 ## 기록(감사 기록)과 그 한계
 
 누가 언제 무엇을 했는지 `audit_events` 표에 남긴다. 허용된 일뿐 아니라 거부된 시도도 남긴다. 기록 화면(`/audit`)은 `auditor` 역할만 볼 수 있다.
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
