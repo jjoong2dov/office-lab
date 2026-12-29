@@ -1,6 +1,8 @@
 // 로그인, 세션, CSRF. 이 파일은 시작 코드에 들어 있는 기반이다.
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { loginPage, keptFrom } from './login-page.js';
+import { safeNext } from './safe-next.js';
 
 const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'sid';
@@ -78,9 +80,20 @@ export function loadUser(pool) {
   };
 }
 
+const DECIDE_PATH = /^(\/approvals\/\d{1,15})\/(approve|reject)\/?$/;
+
+// 로그인하지 않았으면 로그인 화면으로. GET 은 돌아갈 주소를 붙인다 (홈이면 붙이지 않는다).
+// 결재의 승인·반려는 화면을 옮기지 않고 401 로 바로 답해, 처리되지 않았다는 것과 적던 이유를 보여 준다.
+// 여기서는 아무것도 처리하거나 기록하지 않는다. 누구인지 모르기 때문이다.
 export function requireLogin(req, res, next) {
-  if (!req.user) return res.redirect('/login');
-  next();
+  if (req.user) return next();
+  if (req.method === 'POST') {
+    const m = req.originalUrl.split('?')[0].match(DECIDE_PATH);
+    if (!m) return res.redirect('/login');
+    return res.status(401).send(loginPage(req, { next: m[1], kept: keptFrom(m[2], req.body?.note) }));
+  }
+  const to = safeNext(req.originalUrl);
+  res.redirect(to === '/' ? '/login' : `/login?next=${encodeURIComponent(to)}`);
 }
 
 export const CSRF_MESSAGE = '요청을 확인할 수 없습니다. 화면을 새로 고친 뒤 다시 시도하세요.';

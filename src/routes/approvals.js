@@ -233,8 +233,15 @@ export function approvalRoutes(pool, filesDir) {
     return { count: rows.length, files: rows };
   }
 
+  // 내가 처리한 문서에서 이어 갈 다음 문서: 결재할 문서 가운데 가장 먼저 올라온 것. 이 문서에 아직 내가 할 일이 있으면 null.
+  async function nextTodoFor(user, doc) {
+    if (canDecideStep(user, doc) || !doc.steps.some((s) => Number(s.acted_by) === Number(user.id))) return null;
+    return (await listBox(pool, user, 'todo')).at(-1) ?? null;
+  }
+
   // 상세 화면에 문서 말고 더 필요한 것
   const detailExtras = async (user, doc) => ({
+    nextTodo: await nextTodoFor(user, doc),
     links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc),
     effect: await effectDetail(pool, doc.form_code, {
       docId: doc.id, isRequester: Number(doc.requester_id) === Number(user.id), isApprover: isApproverOf(user, doc),
@@ -542,7 +549,7 @@ export function approvalRoutes(pool, filesDir) {
       const note = spec.note === 'none' ? '' : cleanText(req.body?.note);
       if (len(note) > NOTE_MAX || (spec.note === 'required' && note === '')) {
         const error = spec.note === 'required' ? `반려 의견을 1~${NOTE_MAX}자로 적어 주세요.` : `의견은 ${NOTE_MAX}자까지 적을 수 있습니다.`;
-        return res.status(400).send(detailPage(req, doc, { error, note, ...await detailExtras(req.user, doc) }));
+        return res.status(400).send(detailPage(req, doc, { error, note, failed: name, ...await detailExtras(req.user, doc) }));
       }
 
       // 변경과 ok 기록을 한 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
@@ -760,9 +767,9 @@ function listPage(req, { box = null, q = '', docs, counts }) {
     const again = box === 'mine' && d.continued ? ' <span class="tag gray">다시 올림</span>' : '';
     const turn = d.status === 'in_progress'
       ? `<br><span class="meta">${d.current_step}/${d.steps.length}단계 · ${esc(d.assignee_name)}</span>${leftTag(d.assignee_status)}` : '';
-    return `<tr data-doc-id="${d.id}"><td class="doc-no">${esc(d.doc_no ?? '-')}</td><td>${esc(d.form_name)}</td><td><a href="/approvals/${d.id}">${esc(displayTitle(req.user, d))}</a>${behalf}${again}</td>
-<td>${esc(d.requester_name)}${leftTag(d.requester_status)} <span class="meta">(${esc(d.requester_department_name)})</span></td>
-<td>${DOC_LABELS[d.status]}${turn}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
+    return `<tr data-doc-id="${d.id}"><td class="doc-no" data-label="문서번호">${esc(d.doc_no ?? '-')}</td><td data-label="양식">${esc(d.form_name)}</td><td data-label="제목"><a href="/approvals/${d.id}">${esc(displayTitle(req.user, d))}</a>${behalf}${again}</td>
+<td data-label="올린 사람">${esc(d.requester_name)}${leftTag(d.requester_status)} <span class="meta">(${esc(d.requester_department_name)})</span></td>
+<td data-label="상태">${DOC_LABELS[d.status]}${turn}</td><td class="meta" data-label="올린 날">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
   const empty = box === null ? '찾은 문서가 없습니다.' : BOX_TABS.find((t) => t.key === box).empty;
   return layout(req, {
@@ -774,7 +781,7 @@ function listPage(req, { box = null, q = '', docs, counts }) {
 </form>
 <div class="row tabs">${BOX_TABS.map(tab).join('')}</div>
 ${box === null ? `<p>"${esc(q)}" 로 찾은 문서 ${docs.length}건 <span class="meta">보안 문서는 문서번호로만 찾습니다.</span></p>` : ''}
-${docs.length ? `<table><thead><tr><th>문서번호</th><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
+${docs.length ? `<table class="cards"><thead><tr><th>문서번호</th><th>양식</th><th>제목</th><th>올린 사람</th><th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
 </tbody></table>` : `<div class="card"><p class="meta">${empty}</p></div>`}`,
   });
@@ -800,6 +807,13 @@ function showValue(f, values) {
   if (!Object.hasOwn(values, f.key)) return '<span class="meta">-</span>';
   const v = values[f.key];
   return esc(f.type === 'amount' ? `${v.toLocaleString('ko-KR')}원` : v);
+}
+
+// 무엇을 승인하는지 한 줄: 올린 사람 · 양식 · 금액. 금액 칸이 여럿이면 어느 금액인지 칸 이름을 붙인다.
+function approvalSummary(doc) {
+  const amounts = doc.form_fields.filter((f) => f.type === 'amount' && Object.hasOwn(doc.field_values, f.key));
+  const won = (f) => `${amounts.length > 1 ? `${f.label} ` : ''}${doc.field_values[f.key].toLocaleString('ko-KR')}원`;
+  return [doc.requester_name, doc.form_name, ...amounts.map(won)].join(' · ');
 }
 
 // 쓰는 동안 양식이 바뀌었을 때(409). 무엇이 바뀌었는지와 방금 쓴 내용을 보여 준다. now 는 지금 양식, sent 는 쓰던 버전이다.
@@ -869,16 +883,16 @@ ${Array.from({ length: STEPS_MAX }, pick).join('\n')}`;
   const line = bands?.length === 1 ? bands[0].line : null;
   const won = (n) => `${n.toLocaleString('ko-KR')}원`;
   const range = (b) => [b.from > 0 ? `${won(b.from)} 이상` : '', b.below !== null ? `${won(b.below)} 미만` : ''].filter(Boolean).join(' ');
-  const bandRow = (b) => `<tr><td>${range(b)}</td><td>${b.line.ok
+  const bandRow = (b) => `<tr><td data-label="금액">${range(b)}</td><td data-label="결재자">${b.line.ok
     ? b.line.steps.map((s, i) => `${i + 1}단계 <b>${esc(s.name)}</b> <span class="meta">${esc(s.departmentName)} ${esc(s.title)}</span>`).join('<br>')
     : `<span class="error">${esc(b.line.error)}</span>`}</td></tr>`;
   const bandLine = () => `<p class="meta">양식과 내 부서와 금액에 따라 자동으로 정해지며 고칠 수 없습니다. 올리는 순간의 금액과 기준, 부서장으로 다시 정합니다.</p>
-<table><thead><tr><th>금액</th><th>결재자</th></tr></thead><tbody>
+<table class="cards"><thead><tr><th>금액</th><th>결재자</th></tr></thead><tbody>
 ${bands.map(bandRow).join('\n')}
 </tbody></table><br>`;
   const ruleLine = () => (line.ok ? `<p class="meta">양식과 내 부서에 따라 자동으로 정해지며 고칠 수 없습니다. 올리는 순간의 부서장으로 다시 정합니다.</p>
-<table><thead><tr><th>단계</th><th>결재자</th><th>부서</th><th>직급</th></tr></thead><tbody>
-${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.departmentName)}</td><td>${esc(s.title)}</td></tr>`).join('\n')}
+<table class="cards"><thead><tr><th>단계</th><th>결재자</th><th>부서</th><th>직급</th></tr></thead><tbody>
+${line.steps.map((s, i) => `<tr><td data-label="단계">${i + 1}</td><td data-label="결재자">${esc(s.name)}</td><td data-label="부서">${esc(s.departmentName)}</td><td data-label="직급">${esc(s.title)}</td></tr>`).join('\n')}
 </tbody></table><br>` : `<p class="error">${esc(line.error)}</p>
 <p class="meta">결재선이 정해져야 올릴 수 있습니다.</p>`);
   // 결재선이 자동인 양식에서는 단추를 눌러야 참조자 목록을 펼친다. 전 직원 이름이 결재선 미리 보기와 섞여 보이지 않게 한다.
@@ -928,12 +942,12 @@ function attachmentsCard(req, doc, { count, files }, closed = '') {
   const mayAttach = doc.status === 'in_progress' && canAttachToApproval(req.user, doc);
   const canAttach = mayAttach && !closed;
   if (count === 0 && !canAttach) return '';
-  const row = (f) => `<tr><td>${esc(f.original_name)}</td><td class="meta">${esc(fmtSize(f.size_bytes))}</td><td class="meta">${esc(fmtDate(f.created_at))}</td>
-<td><a href="/approvals/attachments/${f.id}/download">내려받기</a></td></tr>`;
+  const row = (f) => `<tr><td data-label="이름">${esc(f.original_name)}</td><td class="meta" data-label="크기">${esc(fmtSize(f.size_bytes))}</td><td class="meta" data-label="붙인 시각">${esc(fmtDate(f.created_at))}</td>
+<td data-label="내려받기"><a href="/approvals/attachments/${f.id}/download">내려받기</a></td></tr>`;
   let list = '<p class="meta">첨부가 없습니다.</p>';
   if (files === null) list = `<p>첨부 ${count}개</p><p class="notice">${noDownloadText(doc)}</p>`;
   else if (count > 0) {
-    list = `<table><thead><tr><th>이름</th><th>크기</th><th>붙인 시각</th><th>내려받기</th></tr></thead><tbody>
+    list = `<table class="cards"><thead><tr><th>이름</th><th>크기</th><th>붙인 시각</th><th>내려받기</th></tr></thead><tbody>
 ${files.map(row).join('\n')}
 </tbody></table>`;
   }
@@ -955,7 +969,7 @@ ${[effect.notice, ...(effect.notices ?? [])].filter(Boolean).map((n) => `<p clas
 <dl class="fields">${effect.rows.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl></div>`;
 }
 
-function detailPage(req, doc, { error = '', note = '', links, attachments, effect }) {
+function detailPage(req, doc, { error = '', note = '', failed = '', links, attachments, effect, nextTodo }) {
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
@@ -972,18 +986,32 @@ function detailPage(req, doc, { error = '', note = '', links, attachments, effec
     const by = s.acted_by !== null && s.acted_by !== s.assignee_id ? `<br><span class="meta">대신: ${esc(s.acted_by_name)}</span>` : '';
     return `${from}${esc(s.assignee_name)}${leftTag(s.assignee_user_status)}${by}`;
   };
-  const stepRow = (s) => `<tr${s === now ? ' class="now" aria-current="step"' : ''}><td>${s.step_no}</td><td>${people(s)}</td>
-<td>${esc(s.approver_department_name)} ${esc(s.approver_title)}</td><td>${s === now ? '<span class="tag amber">지금 차례</span>' : STEP_LABELS[s.status]}</td>
-<td class="meta">${s.acted_at ? esc(fmtDate(s.acted_at)) : dash}</td><td class="post-body">${s.note ? esc(s.note) : dash}</td></tr>`;
-  const decideForm = canDecideStep(req.user, doc) ? `<form class="card" method="post" action="${url}/approve">
+  const stepRow = (s) => `<tr${s === now ? ' class="now" aria-current="step"' : ''}><td data-label="단계">${s.step_no}</td><td data-label="결재자">${people(s)}</td>
+<td data-label="부서·직급">${esc(s.approver_department_name)} ${esc(s.approver_title)}</td><td data-label="상태">${s === now ? '<span class="tag amber">지금 차례</span>' : STEP_LABELS[s.status]}</td>
+<td class="meta" data-label="처리 시각">${s.acted_at ? esc(fmtDate(s.acted_at)) : dash}</td><td class="post-body" data-label="의견">${s.note ? esc(s.note) : dash}</td></tr>`;
+  // 승인과 반려는 폼이 따로다. 반려는 펼쳐야 이유 칸과 단추가 나온다. 거절된 폼에만 이유(error)와 적은 글을 되돌려 준다.
+  const canDecide = canDecideStep(req.user, doc);
+  const problem = (name) => (error && failed === name ? `<p class="error">${esc(error)}</p>` : '');
+  const written = (name) => (failed === name ? esc(note) : '');
+  const hidden = canDecide ? `${csrfField(req)}<input type="hidden" name="step" value="${now.step_no}">` : '';
+  const decideForm = canDecide ? `<section id="decide">
+<form class="card" method="post" action="${url}/approve">
 <h2>${behalf ? '대신 결재' : '내 결재'}</h2>
 ${behalf ? `<p class="notice">${esc(now.assignee_name)}님의 결재를 맡아 대신 처리합니다. 처리한 사람으로 내 이름이 남습니다.</p>` : ''}
-${csrfField(req)}
-<input type="hidden" name="step" value="${now.step_no}">
-${error ? `<p class="error">${esc(error)}</p>` : ''}
-<label>의견 <small>(반려할 때는 꼭 적어 주세요)</small> <textarea name="note" maxlength="${NOTE_MAX}">${esc(note)}</textarea></label>
-<div class="row"><button class="primary">승인</button><button class="danger" formaction="${url}/reject">반려</button></div>
-</form>` : '';
+${hidden}
+${problem('approve')}
+<label>의견 <small>(선택)</small> <textarea name="note" maxlength="${NOTE_MAX}">${written('approve')}</textarea></label>
+<p class="what">${esc(approvalSummary(doc))} 승인</p>
+<button class="primary">승인</button>
+</form>
+<details class="card reject"${failed === 'reject' ? ' open' : ''}><summary>반려하기</summary>
+<form method="post" action="${url}/reject">
+${hidden}
+${problem('reject')}
+<label>반려 이유 <small>(꼭 적어 주세요)</small> <textarea name="note" maxlength="${NOTE_MAX}" required>${written('reject')}</textarea></label>
+<button class="danger">반려</button>
+</form></details>
+</section>` : '';
   const withdrawForm = doc.status === 'in_progress' && canWithdrawApproval(req.user, doc) ? `<form class="card" method="post" action="${url}/withdraw">
 ${csrfField(req)}
 <p class="meta">진행 중인 문서는 회수할 수 있습니다. 내용이나 결재선을 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
@@ -999,26 +1027,29 @@ ${csrfField(req)}
     body: `<p class="meta"><a href="/approvals">결재</a></p>
 <div class="bar"><h1>${esc(doc.title)}</h1><div class="row">${LEVEL_TAGS[doc.security_level]}${DOC_LABELS[doc.status]}</div></div>
 ${docNo}
-${turn}
-${linksCard(req.user, links)}
+${nextTodo ? `<p class="ok">내가 처리한 문서입니다. <a class="btn" href="/approvals/${nextTodo.id}">다음 결재할 문서</a></p>` : ''}
 <div class="card"><dl>
-<dt>양식</dt><dd>${esc(doc.form_name)} <span class="tag gray">v${doc.form_version}</span></dd>
 <dt>올린 사람</dt><dd>${esc(doc.requester_name)} ${esc(doc.requester_title)}${leftTag(doc.requester_status)} · <span class="tag">${esc(doc.requester_department_name)}</span></dd>
+<dt>양식</dt><dd>${esc(doc.form_name)} <span class="tag gray">v${doc.form_version}</span></dd>
 <dt>올린 시각</dt><dd>${esc(fmtDate(doc.created_at))}</dd>
 <dt>끝난 시각</dt><dd>${doc.closed_at ? esc(fmtDate(doc.closed_at)) : dash}</dd>
 </dl></div>
+${turn}
+${canDecide && error ? `<p class="error">처리하지 않았습니다. ${esc(error)}</p>` : ''}
+${canDecide ? '<p><a class="btn ghost" href="#decide">결재하러 내려가기</a></p>' : ''}
 ${doc.form_fields.length ? `<div class="card"><dl class="fields">
 ${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${showValue(f, doc.field_values)}</dd>`).join('\n')}
 </dl></div>` : ''}
 ${effectCard(effect)}
 <div class="card post-body">${esc(doc.body)}</div>
-${attachmentsCard(req, doc, attachments, effect?.attachClosed)}
 <h2>결재선</h2>
-<table><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>
+<table class="cards"><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>
 ${doc.steps.map(stepRow).join('\n')}
 </tbody></table>
+${attachmentsCard(req, doc, attachments, effect?.attachClosed)}
 ${doc.cc.length ? `<div class="card"><h2>참조</h2>
 <ul>${doc.cc.map((c) => `<li>${esc(c.name)}${leftTag(c.status)} <span class="meta">${esc(c.department_name)} ${esc(c.title)}</span></li>`).join('')}</ul></div>` : ''}
+${linksCard(req.user, links)}
 ${readOnly}
 ${decideForm}
 ${withdrawForm}

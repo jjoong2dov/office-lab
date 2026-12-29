@@ -16,6 +16,8 @@ export function fmtSize(bytes) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// 메뉴는 한 벌이다. 좁은 화면에서는 details.menu 가 닫혀 있는 동안 CSS 가 .who 와 .side 를 숨긴다.
+// 둘을 details 안에 넣지 않은 것은, 넓은 화면에서 닫힌 details 의 속을 보이게 할 수 없는 브라우저가 있기 때문이다.
 export function layout(req, { title, active = '', body }) {
   const u = req.user;
   const menu = MENU.filter((m) => !m.visible || m.visible(u))
@@ -28,9 +30,10 @@ export function layout(req, { title, active = '', body }) {
   <a class="brand" href="/">예제상사 <small>사내 시스템</small></a>
   ${u ? `<nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
     <a href="/approvals?box=todo">결재할 문서 <span data-count="todo">${req.counts.todo}</span></a></nav>
-  <div class="who"><b>${esc(u.displayName)} ${esc(u.title)}</b><span>${esc(u.departmentName)}</span>
-    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="${esc(req.csrf)}"><button class="link">로그아웃</button></form></div>` : ''}
 </header>
+<details class="menu"><summary>메뉴</summary></details>
+<div class="who"><b>${esc(u.displayName)} ${esc(u.title)}</b><span>${esc(u.departmentName)}</span>
+  <form method="post" action="/logout"><input type="hidden" name="_csrf" value="${esc(req.csrf)}"><button class="link">로그아웃</button></form></div>` : '</header>'}
 <div class="shell">
   ${u ? `<nav class="side">${menu}</nav>` : ''}
   <main>${body}</main>

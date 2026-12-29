@@ -27,15 +27,15 @@ export function cardRoutes(pool, filesDir) {
       const cancelled = p.cancel === null ? '' : `<br><span class="meta">취소 ${num(p.cancelled_amount)}원</span>`;
       const claim = p.state === 'open' && formId
         ? `<a class="btn" href="/approvals/new?form=${formId}&amp;card_tx=${p.id}" aria-label="${esc(`${p.approved_on} ${p.merchant} 청구하기`)}">청구하기</a>` : '';
-      return `<tr data-tx="${p.id}"><td class="day">${esc(p.approved_on)}</td><td>${esc(p.merchant)}</td><td class="num">${num(p.amount)}원${cancelled}</td>
-<td data-tx-status="${p.state}"><span class="tag ${STATE_TAGS[p.state]}">${STATE_NAMES[p.state]}</span>${doc}</td><td>${claim}</td></tr>`;
+      return `<tr data-tx="${p.id}"><td class="day" data-label="승인일">${esc(p.approved_on)}</td><td data-label="가게">${esc(p.merchant)}</td><td class="num" data-label="금액">${num(p.amount)}원${cancelled}</td>
+<td data-label="상태" data-tx-status="${p.state}"><span class="tag ${STATE_TAGS[p.state]}">${STATE_NAMES[p.state]}</span>${doc}</td><td data-label="청구">${claim}</td></tr>`;
     };
     res.send(layout(req, {
       title: '카드 내역', active: 'cards',
       body: `<div class="bar"><h1>카드 내역</h1>${canImportCards(req.user) ? '<a class="btn ghost" href="/cards/import">카드 파일 가져오기</a>' : ''}</div>
 <p class="lead">내 회사 카드로 결제한 것만 보입니다. 결제한 날부터 ${CLAIM_DAYS}일 안에 청구합니다.</p>
 <p class="notice">${FAKE}</p>
-${payments.length ? `<table><thead><tr><th>승인일</th><th>가게</th><th class="num">금액</th><th>상태</th><th>청구</th></tr></thead><tbody>
+${payments.length ? `<table class="cards"><thead><tr><th>승인일</th><th>가게</th><th class="num">금액</th><th>상태</th><th>청구</th></tr></thead><tbody>
 ${payments.map(row).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">카드 결제가 없습니다.</p></div>'}
 <p class="meta">한 결제는 청구 하나에만 쓸 수 있습니다. 반려되거나 회수하면 다시 청구할 수 있습니다. 일부만 취소된 결제는 ‘확인 필요’로 두고, 여기서 처리하지 않습니다.</p>`,

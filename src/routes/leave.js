@@ -37,11 +37,11 @@ function balanceCard(user, balance, on, { open = false } = {}) {
       : '입사일이 등록되어 있지 않아 연차를 계산할 수 없습니다.';
     return `<div class="card"><p class="meta">${esc(why)}</p></div>`;
   }
-  const line = (l) => `<tr data-leave-line="${l.kind}"><td class="day">${esc(l.on_day)}</td><td>${KIND_LABELS[l.kind]}</td>
-<td class="num">${signed(l.days)}</td><td class="reason">${esc(l.reason)}</td><td class="num">${l.total}</td></tr>`;
+  const line = (l) => `<tr data-leave-line="${l.kind}"><td class="day" data-label="날짜">${esc(l.on_day)}</td><td data-label="구분">${KIND_LABELS[l.kind]}</td>
+<td class="num" data-label="일수">${signed(l.days)}</td><td class="reason" data-label="이유">${esc(l.reason)}</td><td class="num" data-label="여기까지의 합">${l.total}</td></tr>`;
   return `<div class="card">
 <details class="leave"${open ? ' open' : ''}><summary>남은 연차 <strong data-leave="remaining">${balance.remaining}</strong>일 <small>근거 보기</small></summary>
-<table><thead><tr><th>날짜</th><th>구분</th><th class="num">일수</th><th>이유</th><th class="num">여기까지의 합</th></tr></thead><tbody>
+<table class="cards"><thead><tr><th>날짜</th><th>구분</th><th class="num">일수</th><th>이유</th><th class="num">여기까지의 합</th></tr></thead><tbody>
 ${balance.lines.map(line).join('\n')}
 </tbody></table></details>
 <dl class="fields"><dt>신청 중</dt><dd><strong data-leave="pending">${balance.pending}</strong>일 <span class="meta">결재가 끝나지 않은 일수. 남은 연차에서는 아직 빼지 않았습니다.</span></dd>
@@ -58,11 +58,11 @@ function requestsCard(requests, forms) {
     const links = [`<a href="/approvals/${r.doc_id}">신청 문서</a>`];
     if (r.cancel_doc_id !== null) links.push(`<a href="/approvals/${r.cancel_doc_id}">취소 문서</a>`);
     if (r.canCancel && forms.cancel) links.push(`<a href="/approvals/new?form=${forms.cancel}&amp;leave=${r.id}">취소 요청</a>`);
-    return `<tr data-leave-request="${r.id}"><td class="num">${r.id}</td><td class="day">${esc(r.start_on)} ~ ${esc(r.last_on)}</td><td class="num">${r.days}</td>
-<td>${STATE_LABELS[r.state]}</td><td>${links.join(' · ')}</td></tr>`;
+    return `<tr data-leave-request="${r.id}"><td class="num" data-label="번호">${r.id}</td><td class="day" data-label="기간">${esc(r.start_on)} ~ ${esc(r.last_on)}</td><td class="num" data-label="일수">${r.days}</td>
+<td data-label="상태">${STATE_LABELS[r.state]}</td><td data-label="결재">${links.join(' · ')}</td></tr>`;
   };
   return `<h2>내 휴가</h2>
-${requests.length ? `<table><thead><tr><th class="num">번호</th><th>기간</th><th class="num">일수</th><th>상태</th><th>결재</th></tr></thead><tbody>
+${requests.length ? `<table class="cards"><thead><tr><th class="num">번호</th><th>기간</th><th class="num">일수</th><th>상태</th><th>결재</th></tr></thead><tbody>
 ${requests.map(row).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">신청한 휴가가 없습니다.</p></div>'}
 <p class="meta">승인된 휴가는 시작하는 날 전날까지 취소를 요청할 수 있고, 그 요청이 승인되어야 연차가 돌아옵니다. 반려되거나 회수한 신청은 나오지 않습니다.</p>`;

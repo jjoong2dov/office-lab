@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadUser, checkCsrf, isMultipart, CSRF_MESSAGE } from './auth.js';
+import { loadUser, requireLogin, checkCsrf, isMultipart, CSRF_MESSAGE } from './auth.js';
 import { notFound } from './views.js';
 import { requestId } from './audit.js';
 import { withCounts } from './notifications.js';
@@ -72,7 +72,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(roomRoutes(pool));
   app.use(notificationRoutes(pool));
 
-  app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
+  app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars
     console.error(err);
     res.status(500).send('서버 오류가 났습니다.');
