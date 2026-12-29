@@ -1,9 +1,10 @@
-// 조직: 소속 이력(org_assignments)을 바꾸는 일과 퇴사 처리는 이 파일에만 둔다.
-// 두 변경 모두 기록(audit_events)을 같은 트랜잭션에서 남긴다. 변경이 되돌려지면 기록도 남지 않는다.
+// 조직: 소속 이력(org_assignments)과 부서장(department_heads)을 바꾸는 일, 퇴사 처리는 이 파일에만 둔다.
+// 세 변경 모두 기록(audit_events)을 같은 트랜잭션에서 남긴다. 변경이 되돌려지면 기록도 남지 않는다.
 // req 는 그 변경을 시킨 요청이다 (누가·어느 요청인지 기록에 쓴다). 스크립트처럼 요청이 없으면 주지 않는다 — 그때 기록의 actor_id 는 NULL 이다.
 // 기간은 starts_on 부터 ends_on 전날까지다 (ends_on 당일은 포함하지 않는다). ends_on 이 NULL 이면 지금 소속이다.
 
 import { record } from './audit.js';
+import { withTransaction } from './db.js';
 
 // 날짜는 'YYYY-MM-DD' 글자로 맞춘다. Date 를 받으면 그 날짜(로컬 기준)로 바꾼다.
 function toDay(v) {
@@ -109,4 +110,53 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
   } finally {
     client.release();
   }
+}
+
+// 부서장을 바꾼다. 한 트랜잭션에서
+//   1) 열린 부서장 줄을 ends_on = onDate 로 닫고  2) userId 가 있으면 onDate 부터 새 줄을 연다 (userId 가 null 이면 공석).
+// 부서장이 될 사람은 재직 중이고 지금 그 부서에 있어야 한다. onDate 를 주지 않으면 오늘이다.
+// 이미 올린 결재 문서의 결재선은 바뀌지 않는다 (단계에 사람으로 고정되어 있다).
+export async function setDepartmentHead(pool, { departmentId, userId, onDate, req } = {}) {
+  // 빠뜨린 값(undefined)을 공석으로 읽지 않는다. 공석은 null 로 분명히 적는다.
+  if (userId === undefined) throw new Error('부서장이 될 사람을 적어 주세요. 공석으로 두려면 null 을 줍니다.');
+  return withTransaction(pool, async (client) => {
+    // 같은 부서의 부서장을 동시에 바꾸지 못하게 부서 줄을 잠근다.
+    const dept = (await client.query('SELECT id, name FROM departments WHERE id = $1 FOR NO KEY UPDATE', [departmentId])).rows[0];
+    if (!dept) throw new Error('없는 부서입니다.');
+
+    // 확인한 뒤 저장 전에 퇴사하거나 부서를 옮기지 않게 사용자 줄도 잠근다.
+    let user = null;
+    if (userId !== null) {
+      user = (await client.query('SELECT id, display_name, department_id, status FROM users WHERE id = $1 FOR SHARE', [userId])).rows[0];
+      if (!user) throw new Error('없는 사용자입니다.');
+      if (user.status !== 'active') throw new Error('퇴사한 사람은 부서장이 될 수 없습니다.');
+      if (String(user.department_id) !== String(dept.id)) throw new Error('그 부서에 있는 사람만 부서장이 될 수 있습니다. 부서를 먼저 옮기세요.');
+    }
+
+    const day = (await client.query(
+      `SELECT to_char(COALESCE($1::date, current_date), 'YYYY-MM-DD') AS day`,
+      [onDate === undefined || onDate === null ? null : toDay(onDate)])).rows[0].day;
+
+    const open = (await client.query(
+      'SELECT id, user_id FROM department_heads WHERE department_id = $1 AND ends_on IS NULL', [dept.id])).rows[0];
+    if (!open && !user) throw new Error('이미 부서장이 공석입니다. 바뀌는 것이 없습니다.');
+    if (open && user && String(open.user_id) === String(user.id)) throw new Error('이미 그 부서의 부서장입니다. 바뀌는 것이 없습니다.');
+
+    // 기간이 겹치지 않게, 열린 줄의 시작일이나 닫힌 줄의 종료일보다 앞선 날짜는 받지 않는다.
+    const { overlaps } = (await client.query(
+      `SELECT EXISTS (SELECT 1 FROM department_heads
+                       WHERE department_id = $1 AND COALESCE(ends_on, starts_on) > $2::date) AS overlaps`, [dept.id, day])).rows[0];
+    if (overlaps) throw new Error('앞선 부서장 기간과 겹치는 날짜로는 바꿀 수 없습니다.');
+
+    if (open) await client.query('UPDATE department_heads SET ends_on = $2::date WHERE id = $1', [open.id, day]);
+    if (user) {
+      await client.query('INSERT INTO department_heads(department_id, user_id, starts_on) VALUES ($1, $2, $3::date)', [dept.id, user.id, day]);
+    }
+    // 기록에는 이전·이후 사람 번호만 남긴다.
+    await record(client, req, {
+      action: 'department.head_change', resourceType: 'department', resourceId: dept.id, result: 'ok',
+      detail: { from_user_id: open ? Number(open.user_id) : null, to_user_id: user ? Number(user.id) : null },
+    });
+    return { departmentId: dept.id, departmentName: dept.name, userId: user?.id ?? null, displayName: user?.display_name ?? null, onDate: day };
+  });
 }

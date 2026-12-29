@@ -1,4 +1,5 @@
-// 결재. 직원이 결재자를 순서대로 골라 문서를 올리고, 앞 단계가 승인해야 다음 단계 차례가 된다.
+// 결재. 직원이 양식을 골라 문서를 올리고, 앞 단계가 승인해야 다음 단계 차례가 된다.
+// 결재선은 양식의 line_mode 를 따른다. manual 은 올린 사람이 고르고, rule 은 approval-line.js 가 정한다 (요청의 approver_ids 는 무시).
 // 읽을 수 있는지·지금 내 차례인지·회수할 수 있는지는 policy.js 의 함수만 부른다.
 // 처리 순서: 로그인 → 문서가 있나·읽을 수 있나(404) → 끝났나·내 단계가 처리됐나(409) → 그 행동을 할 사람인가(403) → 입력(400) → 변경.
 // 변경은 조건 붙은 UPDATE 로만 한다. 문서와 단계를 한 트랜잭션에서 바꾸고, 하나라도 바뀐 행이 없으면 모두 되돌리고 409.
@@ -7,6 +8,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canReadApproval, canDecideStep, hasFinishedStep, canWithdrawApproval } from '../policy.js';
+import { resolveApprovalLine } from '../approval-line.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, csrfField, notFound } from '../views.js';
@@ -15,6 +17,8 @@ const TITLE_MAX = 200;
 const BODY_MAX = 20000;
 const NOTE_MAX = 1000;
 const STEPS_MAX = 5;
+const DEFAULT_FORM = 'GEN';   // 양식을 고르지 않은 쓰기 화면
+const BAD_APPROVER = '없는 사람이나 퇴사한 사람은 결재자로 넣을 수 없습니다. 다시 골라 주세요.';
 
 // 번호는 숫자만 받는다. 아니면 null.
 const parseId = (v) => (/^\d{1,15}$/.test(String(v)) ? Number(v) : null);
@@ -49,14 +53,18 @@ function mustChange({ rowCount }) {
   if (rowCount === 0) throw new Conflict();
 }
 
+// 결재선을 정할 수 없다. 던지면 트랜잭션이 되돌려지고, 경로가 400 으로 이유를 보여 준다.
+class BadLine extends Error {}
+
 const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_step);
 
 // 문서와 결재선을 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
 const DOC_SQL = `
   SELECT d.id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
          d.status, d.current_step, d.created_at, d.closed_at,
-         u.display_name AS requester_name, u.status AS requester_status, s.steps
+         f.name AS form_name, u.display_name AS requester_name, u.status AS requester_status, s.steps
     FROM approval_docs d
+    JOIN approval_forms f ON f.id = d.form_id
     JOIN users u ON u.id = d.requester_id
     CROSS JOIN LATERAL (
       SELECT json_agg(json_build_object(
@@ -100,6 +108,26 @@ export function approvalRoutes(pool) {
     return rows;
   }
 
+  async function loadForms() {
+    return (await pool.query('SELECT id, code, name, line_mode FROM approval_forms ORDER BY id')).rows;
+  }
+  const findForm = (forms, rawId) => forms.find((f) => Number(f.id) === parseId(rawId)) || null;
+
+  // 쓰기 화면. manual 이면 고를 수 있는 사람을, rule 이면 지금 규칙으로 푼 결재선을 보여 준다.
+  async function renderNew(req, forms, form, values = {}) {
+    if (form.line_mode === 'manual') {
+      return newPage(req, forms, form, { ...values, approvers: await approverChoices(req.user.id) });
+    }
+    const line = await resolveApprovalLine(pool, { formId: form.id, requesterId: req.user.id });
+    if (line.ok) {
+      const { rows } = await pool.query(
+        'SELECT id, display_name FROM users WHERE id = ANY($1::bigint[])', [line.steps.map((s) => s.approverId)]);
+      const names = new Map(rows.map((u) => [Number(u.id), u.display_name]));
+      line.steps = line.steps.map((s) => ({ ...s, name: names.get(s.approverId) }));
+    }
+    return newPage(req, forms, form, { ...values, line });
+  }
+
   // 문서함. todo: 지금 내 차례인 문서, mine: 내가 올린 문서
   r.get('/approvals', requireLogin, async (req, res) => {
     const box = req.query.box ?? 'todo';
@@ -118,51 +146,61 @@ export function approvalRoutes(pool) {
     res.send(listPage(req, box, rows.filter((d) => canDecideStep(req.user, d))));
   });
 
-  // 올리기 화면
+  // 올리기 화면. ?form=<양식 번호> 가 없으면 일반 결재.
   r.get('/approvals/new', requireLogin, async (req, res) => {
-    res.send(newPage(req, await approverChoices(req.user.id)));
+    const forms = await loadForms();
+    const form = req.query.form === undefined ? forms.find((f) => f.code === DEFAULT_FORM) : findForm(forms, req.query.form);
+    if (!form) return notFound(req, res);
+    res.send(await renderNew(req, forms, form));
   });
 
   // 올리기. 입력이 하나라도 맞지 않으면 400, 아무것도 저장하지 않는다.
   r.post('/approvals', requireLogin, async (req, res) => {
+    const forms = await loadForms();
+    const form = findForm(forms, req.body?.form_id);
+    if (!form) return message(req, res, 400, '올릴 수 없습니다', '없는 결재 양식입니다. 양식을 다시 골라 주세요.', '/approvals/new');
+    const byRule = form.line_mode === 'rule';
     const title = String(req.body?.title ?? '').trim();
     const body = cleanText(req.body?.body);
-    const chosen = parseLine(req.body?.approver_ids);
-    const approverIds = chosen.map(parseId);
-    const fail = async (error) => res.status(400).send(
-      newPage(req, await approverChoices(req.user.id), { error, title, body, chosen }));
+    // rule 양식에서는 요청에 온 결재자를 읽지도 않는다.
+    const chosen = byRule ? [] : parseLine(req.body?.approver_ids);
+    const chosenIds = chosen.map(parseId);
+    const fail = async (error) => res.status(400).send(await renderNew(req, forms, form, { error, title, body, chosen }));
 
     if (len(title) < 1 || len(title) > TITLE_MAX) return fail(`제목은 1~${TITLE_MAX}자로 적어 주세요.`);
     if (len(body) < 1 || len(body) > BODY_MAX) return fail(`본문은 1~${BODY_MAX}자로 적어 주세요.`);
-    if (approverIds.length < 1 || approverIds.length > STEPS_MAX) return fail(`결재자는 1~${STEPS_MAX}명을 골라 주세요.`);
-    if (approverIds.includes(req.user.id)) return fail('올린 사람 자신은 결재자로 넣을 수 없습니다.');
-    const BAD_APPROVER = '없는 사람이나 퇴사한 사람은 결재자로 넣을 수 없습니다. 다시 골라 주세요.';
-    if (approverIds.includes(null)) return fail(BAD_APPROVER);
-    if (new Set(approverIds).size !== approverIds.length) return fail('같은 사람을 결재선에 두 번 넣을 수 없습니다.');
+    if (!byRule) {
+      if (chosenIds.length < 1 || chosenIds.length > STEPS_MAX) return fail(`결재자는 1~${STEPS_MAX}명을 골라 주세요.`);
+      if (chosenIds.includes(req.user.id)) return fail('올린 사람 자신은 결재자로 넣을 수 없습니다.');
+      if (chosenIds.includes(null)) return fail(BAD_APPROVER);
+      if (new Set(chosenIds).size !== chosenIds.length) return fail('같은 사람을 결재선에 두 번 넣을 수 없습니다.');
+    }
 
-    // 결재자 줄을 FOR SHARE 로 잠가, 확인한 뒤 저장 전에 퇴사 처리되거나 부서가 바뀌는 일을 막는다.
-    // 잠그는 순서는 번호순으로 맞춘다. 소속·직급은 저장하는 순간 DB 에서 읽는다.
-    const id = await withTransaction(pool, async (client) => {
-      const active = await client.query(
-        `SELECT id FROM users WHERE id = ANY($1::bigint[]) AND status = 'active' ORDER BY id FOR SHARE`, [approverIds]);
-      if (active.rowCount !== approverIds.length) return null;
-      const { rows } = await client.query(
-        `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
-                                   title, body, current_step)
-         SELECT u.id, d.id, d.name, u.title, $2, $3, 1
-           FROM users u JOIN departments d ON d.id = u.department_id
-          WHERE u.id = $1
-         RETURNING id`, [req.user.id, title, body]);
-      await client.query(
-        `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title)
-         SELECT $1, l.step_no, u.id, d.id, d.name, u.title
-           FROM unnest($2::bigint[]) WITH ORDINALITY AS l(user_id, step_no)
-           JOIN users u ON u.id = l.user_id
-           JOIN departments d ON d.id = u.department_id`, [rows[0].id, approverIds]);
-      await record(client, req, { action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok' });
-      return rows[0].id;
-    });
-    if (id === null) return fail(BAD_APPROVER);
+    let id;
+    try {
+      id = await withTransaction(pool, async (client) => {
+        const approverIds = byRule ? await lockRuleLine(client, form.id, req.user.id) : await lockChosenLine(client, chosenIds);
+        // 소속·직급은 저장하는 순간 DB 에서 읽는다.
+        const { rows } = await client.query(
+          `INSERT INTO approval_docs(form_id, requester_id, requester_department_id, requester_department_name, requester_title,
+                                     title, body, current_step)
+           SELECT $4, u.id, d.id, d.name, u.title, $2, $3, 1
+             FROM users u JOIN departments d ON d.id = u.department_id
+            WHERE u.id = $1
+           RETURNING id`, [req.user.id, title, body, form.id]);
+        await client.query(
+          `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title)
+           SELECT $1, l.step_no, u.id, d.id, d.name, u.title
+             FROM unnest($2::bigint[]) WITH ORDINALITY AS l(user_id, step_no)
+             JOIN users u ON u.id = l.user_id
+             JOIN departments d ON d.id = u.department_id`, [rows[0].id, approverIds]);
+        await record(client, req, { action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok' });
+        return rows[0].id;
+      });
+    } catch (e) {
+      if (e instanceof BadLine) return fail(e.message);
+      throw e;
+    }
     res.redirect(`/approvals/${id}`);
   });
 
@@ -224,6 +262,35 @@ export function approvalRoutes(pool) {
   return r;
 }
 
+// 사용자 줄을 FOR SHARE 로 잠가, 확인한 뒤 저장 전에 퇴사 처리되거나 부서가 바뀌는 일을 막는다. 잠그는 순서는 번호순으로 맞춘다.
+// 재직 중인 사람 수를 돌려준다.
+async function lockActiveUsers(client, userIds) {
+  const { rowCount } = await client.query(
+    `SELECT id FROM users WHERE id = ANY($1::bigint[]) AND status = 'active' ORDER BY id FOR SHARE`, [userIds]);
+  return rowCount;
+}
+
+// manual: 올린 사람이 고른 결재자를 잠그고 그대로 쓴다.
+async function lockChosenLine(client, approverIds) {
+  if (await lockActiveUsers(client, approverIds) !== approverIds.length) throw new BadLine(BAD_APPROVER);
+  return approverIds;
+}
+
+// rule: 규칙으로 풀어 누구를 잠글지 알아낸 뒤, 올린 사람과 결재자를 잠그고 다시 푼다.
+// 잠그기를 기다리는 사이 부서 이동·퇴사·부서장 변경이 끝났을 수 있으므로, 두 번이 다르면 올리지 않는다.
+async function lockRuleLine(client, formId, requesterId) {
+  const resolve = async () => {
+    const line = await resolveApprovalLine(client, { formId, requesterId });
+    if (!line.ok) throw new BadLine(line.error);
+    return line.steps.map((s) => s.approverId);
+  };
+  const before = await resolve();
+  await lockActiveUsers(client, [requesterId, ...before]);
+  const after = await resolve();
+  if (before.join() !== after.join()) throw new BadLine('올리는 사이에 결재선이 바뀌었습니다. 아래 결재선을 확인하고 다시 올려 주세요.');
+  return after;
+}
+
 // 지금 단계를 승인하거나 반려한다. 승인이면 다음 단계로 넘기고(마지막 단계면 문서 완료), 반려면 문서를 끝내고 남은 단계를 skipped 로 바꾼다.
 async function decideStep(client, user, doc, name, note) {
   const step = doc.current_step;
@@ -261,7 +328,7 @@ function listPage(req, box, docs) {
     const who = mine ? `<td>${turn}</td>`
       : `<td>${esc(d.requester_name)}${leftTag(d.requester_status)}</td><td>${esc(d.requester_department_name)}</td>`;
     const progress = now ? ` <span class="meta">${now.step_no}/${d.steps.length}단계</span>` : '';
-    return `<tr><td><a href="/approvals/${d.id}">${esc(d.title)}</a></td>${who}
+    return `<tr><td><a href="/approvals/${d.id}">${esc(d.title)}</a></td><td>${esc(d.form_name)}</td>${who}
 <td>${DOC_LABELS[d.status]}${progress}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
   return layout(req, {
@@ -269,31 +336,44 @@ function listPage(req, box, docs) {
     body: `<div class="bar"><h1>결재</h1><div class="row"><a class="btn" href="/approvals/new">결재 올리기</a></div></div>
 <p class="lead">문서는 올린 사람과 결재선에 있는 사람만 볼 수 있습니다.</p>
 <div class="row tabs">${tab('todo', '결재할 문서')}${tab('mine', '내가 올린 문서')}</div>
-${docs.length ? `<table><thead><tr><th>제목</th>${mine ? '<th>지금 차례</th>' : '<th>올린 사람</th><th>소속</th>'}<th>상태</th><th>올린 날</th></tr></thead><tbody>
+${docs.length ? `<table><thead><tr><th>제목</th><th>양식</th>${mine ? '<th>지금 차례</th>' : '<th>올린 사람</th><th>소속</th>'}<th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
 </tbody></table>` : `<div class="card"><p class="meta">${mine ? '올린 문서가 없습니다.' : '지금 결재할 문서가 없습니다.'}</p></div>`}`,
   });
 }
 
-function newPage(req, approvers, { error = '', title = '', body = '', chosen = [] } = {}) {
+// approvers 는 manual 양식에서 고를 수 있는 사람, line 은 rule 양식에서 푼 결재선이다.
+function newPage(req, forms, form, { error = '', title = '', body = '', chosen = [], approvers = [], line = null } = {}) {
+  const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
   const option = (a, i) => `<option value="${a.id}"${String(a.id) === chosen[i] ? ' selected' : ''}>${esc(a.display_name)} ${esc(a.title)} (${esc(a.department_name)})</option>`;
   const pick = (_, i) => `<label>${i + 1}단계${i === 0 ? '' : ' <small>(없으면 비워 두세요)</small>'} <select name="approver_ids"${i === 0 ? ' required' : ''}>
 <option value="">고르세요</option>
 ${approvers.map((a) => option(a, i)).join('\n')}
 </select></label>`;
+  const manualLine = () => `<p class="meta">1단계부터 차례대로 결재합니다. 같은 사람을 두 번 넣을 수 없습니다.</p>
+${Array.from({ length: STEPS_MAX }, pick).join('\n')}`;
+  const ruleLine = () => (line.ok ? `<p class="meta">양식과 내 부서에 따라 자동으로 정해지며 고칠 수 없습니다. 올리는 순간의 부서장으로 다시 정합니다.</p>
+<table><thead><tr><th>단계</th><th>결재자</th><th>부서</th><th>직급</th></tr></thead><tbody>
+${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.departmentName)}</td><td>${esc(s.title)}</td></tr>`).join('\n')}
+</tbody></table><br>` : `<p class="error">${esc(line.error)}</p>
+<p class="meta">결재선이 정해져야 올릴 수 있습니다.</p>`);
+  const canSubmit = !line || line.ok;
+  // 결재선을 풀지 못한 이유는 결재선 자리에 한 번만 보여 준다.
+  const topError = error && error !== line?.error ? `<p class="error">${esc(error)}</p>` : '';
   return layout(req, {
-    title: '결재 올리기', active: 'approvals',
-    body: `<h1>결재 올리기</h1>
-<p class="lead">올린 뒤에는 제목·본문·결재선을 고칠 수 없습니다. 고치려면 회수하고 새로 올립니다.</p>
+    title: `${form.name} 올리기`, active: 'approvals',
+    body: `<h1>${esc(form.name)} 올리기</h1>
+<div class="row tabs">${forms.map(tab).join('')}</div>
+<p class="meta">올린 뒤에는 제목·본문·결재선을 고칠 수 없습니다. 고치려면 회수하고 새로 올립니다.</p>
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
-${error ? `<p class="error">${esc(error)}</p>` : ''}
+<input type="hidden" name="form_id" value="${form.id}">
+${topError}
 <label>제목 <input name="title" value="${esc(title)}" maxlength="${TITLE_MAX}" required autofocus></label>
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
-<p class="meta">1단계부터 차례대로 결재합니다. 같은 사람을 두 번 넣을 수 없습니다.</p>
-${Array.from({ length: STEPS_MAX }, pick).join('\n')}
-<div class="row"><button class="primary">올리기</button><a class="btn ghost" href="/approvals?box=mine">취소</a></div>
+${line ? ruleLine() : manualLine()}
+<div class="row">${canSubmit ? '<button class="primary">올리기</button>' : ''}<a class="btn ghost" href="/approvals?box=mine">취소</a></div>
 </form>`,
   });
 }
@@ -324,6 +404,7 @@ ${csrfField(req)}
 <div class="bar"><h1>${esc(doc.title)}</h1>${DOC_LABELS[doc.status]}</div>
 ${turn}
 <div class="card"><dl>
+<dt>양식</dt><dd>${esc(doc.form_name)}</dd>
 <dt>올린 사람</dt><dd>${esc(doc.requester_name)} ${esc(doc.requester_title)}${leftTag(doc.requester_status)} · <span class="tag">${esc(doc.requester_department_name)}</span></dd>
 <dt>올린 시각</dt><dd>${esc(fmtDate(doc.created_at))}</dd>
 <dt>끝난 시각</dt><dd>${doc.closed_at ? esc(fmtDate(doc.closed_at)) : dash}</dd>

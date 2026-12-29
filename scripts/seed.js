@@ -45,7 +45,31 @@ export const REQUESTS = [
   ['han', 'choi', '사무용 의자 교체', '의자 등받이가 부러져 교체를 요청합니다.', 'pending', null],
 ];
 
-// 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태. in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
+// 부서장: 부서, username. 직급 글자가 아니라 이 지정이 결재선의 기준이다. 시스템 관리자(choi)는 부서장이 아니다.
+export const HEADS = [
+  ['영업팀', 'seo'],
+  ['개발팀', 'park'],
+  ['경영지원팀', 'yoon'],
+];
+
+// 결재 양식: 코드, 이름, 결재선 방식(rule = 규칙이 정한다, manual = 올린 사람이 고른다). GEN 은 migration 이 이미 만든다.
+export const FORMS = [
+  ['GEN', '일반 결재', 'manual'],
+  ['PUR', '구매 요청', 'rule'],
+  ['TRIP', '출장 신청', 'rule'],
+];
+
+// 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서.
+// 올린 사람 부서의 전용 규칙이 한 줄이라도 있으면 그 양식에서는 전용 규칙만 쓴다. 그러니 전용 규칙에는 모든 단계를 적는다.
+export const LINE_RULES = [
+  ['PUR', null, 1, 'requester_head', null],
+  ['PUR', null, 2, 'dept_head', '경영지원팀'],
+  ['TRIP', null, 1, 'requester_head', null],
+  ['TRIP', '영업팀', 1, 'requester_head', null],
+  ['TRIP', '영업팀', 2, 'dept_head', '경영지원팀'],
+];
+
+// 결재 문서(모두 일반 결재 GEN): 올린 사람, 결재선(순서대로), 제목, 본문, 상태. in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
 export const APPROVALS = [
   ['lee', ['seo', 'yoon'], '복합기 토너 구매', '영업팀 복합기의 검정 토너가 떨어져 두 개를 사려고 합니다.', 'in_progress'],
   ['jung', ['park'], '부산 고객사 기술 지원', '다음 주 수요일 부산 고객사에 가서 설치를 도우려고 합니다.', 'approved'],
@@ -114,6 +138,39 @@ export async function seed(pool) {
       );
     }
   }
+  // 부서장: 그 부서에 지정 이력이 하나도 없을 때만 넣는다 (일부러 공석으로 둔 부서를 다시 채우지 않는다)
+  for (const [dept, username] of HEADS) {
+    await pool.query(
+      `INSERT INTO department_heads(department_id, user_id, starts_on)
+       SELECT d.id, u.id, current_date FROM departments d, users u
+        WHERE d.name = $1 AND u.username = $2
+          AND NOT EXISTS (SELECT 1 FROM department_heads h WHERE h.department_id = d.id)`,
+      [dept, username],
+    );
+  }
+  for (const [code, name, lineMode] of FORMS) {
+    await pool.query(
+      'INSERT INTO approval_forms(code, name, line_mode) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING', [code, name, lineMode]);
+  }
+  // 결재선 규칙: 하나도 없을 때만, 한 트랜잭션에 넣는다. 부서 이름을 잘못 적으면 "모든 부서" 규칙이 되지 않게 오류로 멈춘다.
+  await withTransaction(pool, async (client) => {
+    const { rows: rules } = await client.query('SELECT count(*) AS n FROM approval_line_rules');
+    if (Number(rules[0].n) > 0) return;
+    const idOf = async (sql, value) => {
+      if (value === null) return null;
+      const found = (await client.query(sql, [value])).rows[0];
+      if (!found) throw new Error(`LINE_RULES 에 없는 부서나 양식이 있습니다: ${value}`);
+      return found.id;
+    };
+    const FORM = 'SELECT id FROM approval_forms WHERE code = $1';
+    const DEPT = 'SELECT id FROM departments WHERE name = $1';
+    for (const [code, dept, stepNo, kind, approverDept] of LINE_RULES) {
+      await client.query(
+        `INSERT INTO approval_line_rules(form_id, department_id, step_no, approver_kind, approver_department_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [await idOf(FORM, code), await idOf(DEPT, dept), stepNo, kind, await idOf(DEPT, approverDept)]);
+    }
+  });
   // 결재 문서: 하나도 없을 때만 넣는다. 문서와 단계를 한 트랜잭션에 넣어 단계 없는 문서가 남지 않게 한다.
   await withTransaction(pool, async (client) => {
     const { rows: docs } = await client.query('SELECT count(*) AS n FROM approval_docs');
@@ -122,8 +179,9 @@ export async function seed(pool) {
       const open = status === 'in_progress';
       const { rows: made } = await client.query(
         `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
-                                   title, body, status, current_step, closed_at)
-         SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END
+                                   title, body, status, current_step, closed_at, form_id)
+         SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END,
+                (SELECT id FROM approval_forms WHERE code = 'GEN')
            FROM users u JOIN departments d ON d.id = u.department_id
           WHERE u.username = $1
          RETURNING id`,

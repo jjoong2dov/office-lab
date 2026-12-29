@@ -63,9 +63,9 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
-scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리),
+scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리), audit.js(기록), views.js(화면 틀),
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기), audit.js(기록), views.js(화면 틀),
               routes/(home, boards, files, admin, audit, requests, approvals)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
@@ -87,7 +87,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 ## 결재
 
-직원이 결재자를 1~5명 순서대로 골라 문서를 올리고, 앞 단계가 승인해야 다음 단계 차례가 된다 (`/approvals`).
+직원이 양식을 골라 문서를 올리고(결재자는 1~5명, 순서대로), 앞 단계가 승인해야 다음 단계 차례가 된다 (`/approvals`).
 
 - 문서는 올린 사람과 결재선의 모든 사람만 본다(차례가 오기 전에도). 같은 부서도, 시스템 관리자도, 감사 담당도 못 본다. 볼 수 없는 문서는 없는 문서와 같은 404 다.
 - 문서는 `in_progress` → `approved` / `rejected` / `withdrawn`, 단계는 `waiting` → `approved` / `rejected` / `skipped` 로 바뀐다. 끝난 뒤에는 다시 바뀌지 않는다.
@@ -99,14 +99,28 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 결재자가 퇴사하면 그 단계에서 멈춘다. 올린 사람이 회수하고 새로 올린다. 다른 결재자로 넘기는 기능은 없다.
 - 기록: `approval.create`, `approval.read`, `approval.approve`, `approval.reject`, `approval.withdraw`. 승인·반려에는 단계 번호만 덧붙인다.
 
+### 양식과 자동 결재선
+
+| 양식 | 결재선 |
+|---|---|
+| `GEN` 일반 결재 | 올린 사람이 고른다 (`manual`) |
+| `PUR` 구매 요청 | 올린 사람의 부서장 → 경영지원팀 부서장 (`rule`) |
+| `TRIP` 출장 신청 | 올린 사람의 부서장. 영업팀만 뒤에 경영지원팀 부서장이 더 붙는다 (`rule`) |
+
+- 규칙(`approval_line_rules`)에는 사람이 아니라 자리(어느 부서의 부서장)를 적는다. 올린 사람 부서의 전용 규칙이 있으면 그것만, 없으면 모든 부서 규칙을 쓴다. 규칙은 `scripts/seed.js` 의 `LINE_RULES` 에 있다.
+- 부서장은 직급이 아니라 `department_heads` 의 지금 줄로 찾는다. 바꿀 때는 `node scripts/set-head.js 영업팀 kim`, 공석으로 둘 때는 아이디 자리에 `-` 를 적는다.
+- 올린 사람 본인의 단계는 빠지고, 같은 사람은 처음 단계 하나만 남는다. 부서장이 공석이거나 퇴사했거나 다른 부서에 있거나, 규칙이 없거나, 결재선이 비면 올릴 수 없다(400).
+- 결재선은 올리는 순간 다시 계산해 사람으로 고정한다. 그 뒤 부서장이 바뀌어도 그 문서는 적힌 사람이 처리한다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 부서장·양식·규칙을 넣는다.
+
 ## 기록(감사 기록)과 그 한계
 
 누가 언제 무엇을 했는지 `audit_events` 표에 남긴다. 허용된 일뿐 아니라 거부된 시도도 남긴다. 기록 화면(`/audit`)은 `auditor` 역할만 볼 수 있다.
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 승인 요청과 결재 올리기·처리)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
-- `scripts/transfer.js`, `scripts/offboard.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
 
