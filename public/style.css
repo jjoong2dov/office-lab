@@ -63,3 +63,8 @@ th, td { word-break: keep-all; overflow-wrap: break-word; }
 summary strong[data-leave] { font-size:44px; line-height:1.2; } summary small { margin-left:8px; font-weight:400; }
 details.leave { margin-bottom:16px; }
 th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; } td.day { white-space:nowrap; } td.reason { overflow-wrap:anywhere; }
+
+/* 출퇴근 */
+.punches { display:flex; gap:48px; flex-wrap:wrap; } .punches form { margin:0; }
+.punched { font-size:36px; font-weight:700; line-height:1.2; margin:0; font-variant-numeric:tabular-nums; }
+td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }

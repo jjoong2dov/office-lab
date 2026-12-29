@@ -7,6 +7,7 @@ export const MENU = [
   { key: 'boards', label: '게시판', href: '/boards' },
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },
+  { key: 'attendance', label: '출퇴근', href: '/attendance' },
   { key: 'leave', label: '연차', href: '/leave' },
   { key: 'leave-admin', label: '연차 관리', href: '/leave/users', visible: canManageLeave },
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },

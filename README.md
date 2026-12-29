@@ -78,8 +78,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
-              leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일), audit.js(기록), views.js(화면 틀),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave)
+              leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
+              attendance.js(출퇴근 기록·정정), audit.js(기록), views.js(화면 틀),
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -121,6 +122,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 | `TRIP` 출장 신청 | 올린 사람의 부서장. 영업팀만 뒤에 경영지원팀 부서장이 더 붙는다 (`rule`) |
 | `LEAVE` 휴가 신청 | 올린 사람의 부서장 (`rule`) |
 | `LEAVE_CANCEL` 휴가 취소 | 올린 사람의 부서장 (`rule`) |
+| `ATT_FIX` 출퇴근 정정 | 올린 사람의 부서장 (`rule`) |
 
 - 규칙(`approval_line_rules`)에는 사람이 아니라 자리(어느 부서의 부서장)를 적는다. 올린 사람 부서의 전용 규칙이 있으면 그것만, 없으면 모든 부서 규칙을 쓴다. 규칙은 `scripts/seed.js` 의 `LINE_RULES` 에 있다.
 - 부서장은 직급이 아니라 `department_heads` 의 지금 줄로 찾는다. 바꿀 때는 `node scripts/set-head.js 영업팀 kim`, 공석으로 둘 때는 아이디 자리에 `-` 를 적는다.
@@ -233,13 +235,27 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 쉬는 날과 취소 양식을 넣는다. 그 전에 올려 결재 중이던 휴가 신청은 연차와 이어져 있지 않아 승인할 수 없다. 회수하고 다시 올린다.
 - 한계: 연차 담당이 조정으로 연차를 줄이면 이미 올라간 신청이 승인되면서 남은 연차가 음수가 될 수 있다. 신청에 이어지지 않은 옛 사용 기록과 같은 날도 신청할 수 있다. 반차는 신청할 수 없다.
 
+## 출퇴근 기록과 정정
+
+출근과 퇴근을 찍고(`/attendance`), 빠뜨렸거나 틀린 기록은 정정 요청(`ATT_FIX`)을 올려 부서장의 승인을 받는다.
+
+- 찍는 시각은 **서버(DB) 시각**이다. 요청에 든 시각은 읽지 않는다. 하루에 출근 한 번, 퇴근 한 번이고, 두 번 누르면 처음 것이 남는다. 날짜는 한국 시간으로 정한다.
+- **찍힌 기록(`attendance_punches`)은 고치거나 지울 수 없다**(DB 트리거). 승인된 정정(`attendance_corrections`)을 옆에 붙이고, 화면에는 `원래` 와 정정된 시각이 같이 보인다. 인정되는 값은 가장 나중에 승인된 정정, 없으면 찍힌 기록이다. 저장하지 않고 볼 때마다 정한다.
+- 정정은 그날부터 7일 안에 올린다(`src/attendance.js` 의 `CORRECTION_DAYS`). 승인에는 기한이 없다. 아직 오지 않은 시각은 안 된다. 같은 날 같은 종류의 처리 중인 요청은 하나뿐이다.
+- 퇴근은 출근보다 늦어야 한다(분 단위). 올릴 때와 승인할 때 모두 본다. 승인할 때 어긋나면 409 이고, 반려나 회수는 된다.
+- 자기 기록은 자기만 본다. 부서장은 정정 요청 문서에서 그 칸의 원래 시각과 정정할 시각만 본다.
+- 기록: 새로 찍힌 것만 `attendance.punch`. 정정은 결재 기록으로 남는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 정정 양식을 넣는다.
+- **일한 시간을 계산하거나 지각을 판정하지 않는다.** 근무 시간과 수당은 법과 회사 규정을 확인해야 한다.
+- 한계: 자정을 넘기는 근무는 다루지 않는다. 휴가와 회사 쉬는 날을 몰라서 그런 날도 `기록 없음` 으로 보인다. 어디에서 찍었는지는 확인하지 않는다. 부서장은 자기 단계가 빠져 결재선이 비므로 자기 기록의 정정을 올릴 수 없다(휴가 신청과 같다).
+
 ## 기록(감사 기록)과 그 한계
 
 누가 언제 무엇을 했는지 `audit_events` 표에 남긴다. 허용된 일뿐 아니라 거부된 시도도 남긴다. 기록 화면(`/audit`)은 `auditor` 역할만 볼 수 있다.
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

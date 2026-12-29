@@ -15,6 +15,7 @@ import { delegationRoutes } from './routes/delegations.js';
 import { formRoutes } from './routes/forms.js';
 import { approvalRoutes } from './routes/approvals.js';
 import { leaveRoutes } from './routes/leave.js';
+import { attendanceRoutes } from './routes/attendance.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -59,6 +60,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(approvalRoutes(pool, dir));
   app.use(formRoutes(pool));
   app.use(leaveRoutes(pool));
+  app.use(attendanceRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

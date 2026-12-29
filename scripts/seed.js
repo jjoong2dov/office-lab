@@ -65,6 +65,12 @@ export const LEAVE_ENTRIES = [
   ['kim', 'use', '2026-08-05', -1, '', null],
 ];
 
+// 찍힌 출퇴근 기록 (19편): 누구, 앞선 평일 5일의 [출근, 퇴근]. 맨 앞이 오늘에서 가장 가까운 평일이고, null 은 찍지 않은 것이다.
+export const PUNCHES = [
+  ['lee', [['08:52', null], ['08:55', '18:03'], ['08:51', '18:07'], ['08:58', '18:01'], ['08:54', '18:05']]],
+  ['kim', [['08:47', '18:12'], ['08:56', '18:04'], ['08:50', '18:20'], ['08:53', '18:02'], ['08:49', '18:09']]],
+];
+
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
   // 게시판, 작성자 username, 제목, 본문
@@ -98,6 +104,7 @@ export const FORMS = [
   ['TRIP', '출장 신청', 'rule'],
   ['LEAVE', '휴가 신청', 'rule'],   // 12편. 양식도 늘 맨 뒤에 더한다.
   ['LEAVE_CANCEL', '휴가 취소', 'rule'],   // 18편
+  ['ATT_FIX', '출퇴근 정정', 'rule'],   // 19편
 ];
 
 // 양식마다 1버전의 칸. 앞 편의 확인이 칸 없이 올리므로 PUR, TRIP 의 칸은 모두 선택이다.
@@ -120,6 +127,12 @@ export const FORM_FIELDS = {
     { key: 'leave_no', label: '휴가 번호', type: 'number', required: true },
     { key: 'reason', label: '사유', type: 'text', required: false },
   ],
+  ATT_FIX: [
+    { key: 'work_on', label: '날짜', type: 'date', required: true },
+    { key: 'kind', label: '출근/퇴근', type: 'text', required: true, max_length: 10 },
+    { key: 'time', label: '정정할 시각', type: 'text', required: true, max_length: 5 },
+    { key: 'reason', label: '이유', type: 'text', required: true },
+  ],
 };
 
 // 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서.
@@ -132,6 +145,7 @@ export const LINE_RULES = [
   ['TRIP', '영업팀', 2, 'dept_head', '경영지원팀'],
   ['LEAVE', null, 1, 'requester_head', null],
   ['LEAVE_CANCEL', null, 1, 'requester_head', null],
+  ['ATT_FIX', null, 1, 'requester_head', null],
 ];
 
 // 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태, 양식 코드, 입력값(그 양식 1버전의 칸). in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
@@ -320,6 +334,25 @@ export async function seed(pool) {
           `INSERT INTO leave_entries(user_id, kind, on_day, days, reason, created_by, request_id)
            VALUES ((SELECT id FROM users WHERE username = $1), $2, $3, $4, $5, (SELECT id FROM users WHERE username = $6), $7)`,
           [...row, linked ? request?.id ?? null : null]);
+      }
+    }
+  });
+  // 출퇴근: 하나도 없을 때만, 오늘(한국 날짜)보다 앞선 평일(월~금) 5일에 넣는다. 오늘 기록은 넣지 않는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM attendance_punches LIMIT 1')).rowCount > 0) return;
+    const { rows: days } = await client.query(
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day
+         FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date - n AS day FROM generate_series(1, 7) AS n) d
+        WHERE extract(isodow FROM day) < 6 ORDER BY d.day DESC`);
+    for (const [username, times] of PUNCHES) {
+      for (const [i, pair] of times.entries()) {
+        for (const [j, kind] of ['in', 'out'].entries()) {
+          if (pair[j] === null) continue;
+          await client.query(
+            `INSERT INTO attendance_punches(user_id, work_on, kind, punched_at)
+             SELECT id, $2::date, $3, ($2::date + $4::time) AT TIME ZONE 'Asia/Seoul' FROM users WHERE username = $1`,
+            [username, days[i].day, kind, pair[j]]);
+        }
       }
     }
   });
