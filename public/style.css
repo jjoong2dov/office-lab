@@ -39,3 +39,7 @@ textarea { min-height:160px; resize:vertical; }
 form.inline { display:inline; margin:0; }
 .tabs { margin-bottom:14px; }
 tr.now td { background:var(--warn-soft); font-weight:700; }
+
+/* 표 안의 이름·딱지가 글자 하나씩 꺾이지 않게. 낱말 사이에서만 줄을 바꾼다. */
+th, td { word-break: keep-all; overflow-wrap: break-word; }
+.tag { white-space: nowrap; }
