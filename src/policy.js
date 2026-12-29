@@ -49,28 +49,43 @@ export function canCancelRequest(user, request) {
   return Number(user.id) === Number(request.requester_id);
 }
 
-// 결재 문서(doc)에는 requester_id, status, current_step, 결재선 steps(각 step_no, approver_id, status)가 들어 있다.
+// 결재 문서(doc)에는 requester_id, status, current_step, 결재선 steps(각 step_no, approver_id, assignee_id, acted_by, status)와
+// current_delegate_id(지금 단계 담당의 결재를 오늘 맡고 있는 사람, 없으면 null)가 들어 있다.
+//   approver_id 원래 결재자, assignee_id 지금 담당(넘기면 바뀐다), acted_by 실제로 처리한 사람.
+const same = (a, b) => a !== null && a !== undefined && Number(a) === Number(b);
+const currentStepOf = (doc) => doc.steps.find((s) => Number(s.step_no) === Number(doc.current_step));
 
-// 결재 문서를 읽을 수 있는가. 올린 사람과 결재선의 모든 사람만 true (차례가 오기 전에도 미리 읽는다).
+// 결재 문서를 읽을 수 있는가. 올린 사람, 결재선의 모든 사람(원래 결재자와 담당, 차례가 오기 전에도), 실제로 처리한 사람,
+// 그리고 지금 단계를 오늘 맡고 있는 사람만 true. 맡은 기간이 끝나거나 거두면 맡은 사람은 바로 못 읽는다.
 // 같은 부서도, 시스템 관리자도, 감사 담당도 읽을 수 없다 (역할을 보지 않는다).
 export function canReadApproval(user, doc) {
   if (!user || !doc) return false;
   const me = Number(user.id);
-  return me === Number(doc.requester_id) || doc.steps.some((s) => Number(s.approver_id) === me);
+  return same(doc.requester_id, me) || same(doc.current_delegate_id, me)
+    || doc.steps.some((s) => same(s.approver_id, me) || same(s.assignee_id, me) || same(s.acted_by, me));
 }
 
 // 지금 내 차례인가. 이 판단은 여기 하나뿐이다 (목록·상세의 폼·처리가 모두 이 함수를 부른다).
-// 문서가 진행 중이고 current_step 단계의 결재자가 나일 때만 true.
+// 문서가 진행 중이고, current_step 단계의 담당이거나 오늘 그 담당의 결재를 맡고 있을 때만 true.
+// 자기가 올린 문서는 맡은 사람이어도 처리할 수 없다.
 export function canDecideStep(user, doc) {
   if (!user || !doc || doc.status !== 'in_progress') return false;
-  const now = doc.steps.find((s) => Number(s.step_no) === Number(doc.current_step));
-  return Boolean(now) && Number(now.approver_id) === Number(user.id);
+  if (same(doc.requester_id, user.id)) return false;
+  const now = currentStepOf(doc);
+  return Boolean(now) && (same(now.assignee_id, user.id) || same(doc.current_delegate_id, user.id));
 }
 
-// 내 단계가 이미 처리됐는가. 권한이 아니라 응답을 고르는 데 쓴다 (이미 처리했으면 403 이 아니라 409).
+// 처리한다면 누구를 대신하는가. 맡은 사람이면 담당의 번호, 담당 자신이거나 처리할 수 없으면 null.
+export function actsOnBehalfOf(user, doc) {
+  if (!canDecideStep(user, doc)) return null;
+  const now = currentStepOf(doc);
+  return same(now.assignee_id, user.id) ? null : Number(now.assignee_id);
+}
+
+// 내 단계(내가 담당이거나 내가 처리한 단계)가 이미 처리됐는가. 권한이 아니라 응답을 고르는 데 쓴다 (이미 처리했으면 403 이 아니라 409).
 export function hasFinishedStep(user, doc) {
   if (!user || !doc) return false;
-  return doc.steps.some((s) => Number(s.approver_id) === Number(user.id) && s.status !== 'waiting');
+  return doc.steps.some((s) => s.status !== 'waiting' && (same(s.assignee_id, user.id) || same(s.acted_by, user.id)));
 }
 
 // 회수할 수 있는가. 올린 사람만 true. 진행 중인지는 경로가 DB 의 조건으로 막는다.

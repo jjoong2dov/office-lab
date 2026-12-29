@@ -1,4 +1,4 @@
-// 관리 화면: 직원 목록, 부서 이동, 퇴사 처리.
+// 관리 화면: 직원 목록, 부서 이동, 퇴사 처리, 퇴사한 담당에게 멈춘 결재 넘기기.
 // 모든 경로가 서버에서 canManageUsers() 를 거친다. 아니면 없는 주소와 같은 404 로 답한다.
 // 여기서 주는 것은 계정·조직 관리뿐이다. 게시판 열람은 여전히 canReadBoard 가 정한다.
 // 부서 이동·퇴사 처리의 ok 기록은 org.js 가 변경과 같은 트랜잭션에서 남긴다. 관리자가 아닌 사람의 시도는 여기서 denied 로 남긴다.
@@ -6,17 +6,26 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canManageUsers } from '../policy.js';
 import { transferUser, offboardUser } from '../org.js';
+import { listStuckSteps, reassignStep, ReassignError } from '../approval-reassign.js';
 import { record } from '../audit.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const TITLE_MAX = 50;
 const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당' };
-// 변경을 하는 두 주소 (/admin 뒤쪽). 관리자가 아닌 사람의 시도를 기록할 때 쓴다.
+// 변경을 하는 주소 (/admin 뒤쪽). 관리자가 아닌 사람의 시도를 기록할 때 쓴다.
 const CHANGE_PATH = /^\/users\/(\d{1,15})\/(transfer|offboard)\/?$/i;
+const REASSIGN_PATH = /^\/approvals\/(\d{1,15})\/reassign\/?$/i;
 
 // 주소의 id 는 숫자만 받는다. 아니면 null (→ 404).
 const parseId = (v) => (/^\d{1,15}$/.test(String(v)) ? Number(v) : null);
 const len = (s) => [...s].length;
+// 기다린 시간을 큰 단위 두 개까지 (예: 3일 4시간)
+function fmtWait(seconds) {
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m}분`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)}시간 ${m % 60}분`;
+  return `${Math.floor(m / 1440)}일 ${Math.floor((m % 1440) / 60)}시간`;
+}
 const statusTag = (status) => (status === 'left' ? '<span class="tag gray">퇴사</span>' : '<span class="tag">재직</span>');
 const roleTags = (roles) => roles.map((r) => `<span class="tag amber">${esc(ROLE_LABELS[r] || r)}</span>`).join(' ');
 
@@ -24,7 +33,7 @@ export function adminRoutes(pool) {
   const r = express.Router();
 
   // /admin 아래는 전부 여기서 먼저 걸러진다. 로그인하지 않았으면 로그인 화면으로, 관리자가 아니면 404.
-  // 관리자가 아닌 사람이 부서 이동·퇴사 처리를 시도했으면 denied 로 기록한다 (그 사람이 실제로 있을 때만).
+  // 관리자가 아닌 사람이 변경을 시도했으면 denied 로 기록한다 (그 직원이나 문서가 실제로 있을 때만).
   r.use('/admin', requireLogin, async (req, res, next) => {
     if (canManageUsers(req.user)) return next();
     const m = req.method === 'POST' ? req.path.match(CHANGE_PATH) : null;
@@ -34,6 +43,13 @@ export function adminRoutes(pool) {
         await record(pool, req, {
           action: `user.${m[2].toLowerCase()}`, resourceType: 'user', resourceId: rows[0].id, result: 'denied',
         });
+      }
+    }
+    const a = req.method === 'POST' ? req.path.match(REASSIGN_PATH) : null;
+    if (a) {
+      const { rows } = await pool.query('SELECT id FROM approval_docs WHERE id = $1', [Number(a[1])]);
+      if (rows[0]) {
+        await record(pool, req, { action: 'approval.reassign', resourceType: 'approval', resourceId: rows[0].id, result: 'denied' });
       }
     }
     notFound(req, res);
@@ -115,7 +131,7 @@ ${csrfField(req)}
         ORDER BY u.status = 'left', d.id, u.id`);
     res.send(layout(req, {
       title: '관리', active: 'admin',
-      body: `<h1>직원 관리</h1>
+      body: `<div class="bar"><h1>직원 관리</h1><div class="row"><a class="btn ghost" href="/admin/approvals/stuck">멈춘 결재 넘기기</a></div></div>
 <p class="lead">부서 이동과 퇴사 처리를 한다. 이 화면을 쓸 수 있다고 다른 부서의 글이 보이지는 않는다.</p>
 <table><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>직급</th><th>상태</th><th>역할</th></tr></thead><tbody>
 ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}</a></td><td>${esc(u.username)}</td>
@@ -158,6 +174,44 @@ ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}
       return fail(req, res, user, e);
     }
     res.redirect(`/admin/users/${user.id}`);
+  });
+
+  // 멈춘 결재. 관리자는 문서를 볼 수 없으므로 제목·본문·올린 사람은 화면에 내지 않는다.
+  // 받을 사람 칸에는 재직 중인 사람을 모두 넣는다. 고를 수 없는 사람을 빼면 누가 올렸는지, 결재선에 누가 있는지 드러난다.
+  async function stuckPage(req, { error = '' } = {}) {
+    const rows = await listStuckSteps(pool);
+    const { rows: people } = await pool.query(
+      `SELECT u.id, u.display_name, u.title, d.name AS department_name
+         FROM users u JOIN departments d ON d.id = u.department_id
+        WHERE u.status = 'active' ORDER BY d.name, u.display_name`);
+    const options = people.map((u) => `<option value="${u.id}">${esc(u.display_name)} ${esc(u.title)} (${esc(u.department_name)})</option>`).join('');
+    const row = (s) => `<tr data-doc-id="${s.id}"><td>${s.id}</td><td>${esc(s.form_name)}</td><td>${s.step_no}단계</td>
+<td>${esc(s.assignee_name)}</td><td>${fmtWait(s.waited_seconds)}</td>
+<td><form class="row" method="post" action="/admin/approvals/${s.id}/reassign">${csrfField(req)}
+<select name="user_id" aria-label="받을 사람" required><option value="">고르세요</option>${options}</select><button class="primary">넘기기</button></form></td></tr>`;
+    return layout(req, {
+      title: '멈춘 결재', active: 'admin',
+      body: `<p class="meta"><a href="/admin/users">직원 목록</a></p>
+<h1>멈춘 결재</h1>
+<p class="lead">지금 단계의 담당이 퇴사한 문서입니다. 받을 사람을 골라 넘깁니다. 문서의 제목과 내용은 관리자에게 보이지 않습니다.</p>
+${error ? `<p class="error">${esc(error)}</p>` : ''}
+${rows.length ? `<table><thead><tr><th>문서 번호</th><th>양식</th><th>단계</th><th>담당이던 사람</th><th>기다린 시간</th><th>받을 사람</th></tr></thead><tbody>
+${rows.map(row).join('\n')}
+</tbody></table>` : '<div class="card"><p class="meta">퇴사한 담당에게 멈춘 결재가 없습니다.</p></div>'}`,
+    });
+  }
+
+  r.get('/admin/approvals/stuck', async (req, res) => { res.send(await stuckPage(req)); });
+
+  r.post('/admin/approvals/:id/reassign', async (req, res) => {
+    try {
+      await reassignStep(pool, { docId: parseId(req.params.id), toUserId: parseId(req.body?.user_id), req });
+    } catch (e) {
+      if (!(e instanceof ReassignError)) throw e;
+      if (e.status === 404) return notFound(req, res);
+      return res.status(e.status).send(await stuckPage(req, { error: e.message }));
+    }
+    res.redirect('/admin/approvals/stuck');
   });
 
   return r;

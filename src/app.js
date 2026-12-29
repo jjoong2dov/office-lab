@@ -11,6 +11,7 @@ import { adminRoutes } from './routes/admin.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
+import { delegationRoutes } from './routes/delegations.js';
 import { approvalRoutes } from './routes/approvals.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +52,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
+  app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다
   app.use(approvalRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));

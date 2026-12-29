@@ -4,10 +4,12 @@
 // 처리 순서: 로그인 → 문서가 있나·읽을 수 있나(404) → 끝났나·내 단계가 처리됐나(409) → 그 행동을 할 사람인가(403) → 입력(400) → 변경.
 // 변경은 조건 붙은 UPDATE 로만 한다. 문서와 단계를 한 트랜잭션에서 바꾸고, 하나라도 바뀐 행이 없으면 모두 되돌리고 409.
 // 늘 문서를 먼저, 단계를 나중에 바꾼다. 동시에 온 처리는 문서 줄에서 차례로 기다리므로 서로 엇갈려 잠기지 않는다.
+// 담당이 오늘 결재를 맡겨 두었으면 맡은 사람도 처리한다. 맡기기가 살아 있는지는 처리하는 트랜잭션 안에서 다시 본다.
 // 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·의견은 넣지 않는다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
-import { canReadApproval, canDecideStep, hasFinishedStep, canWithdrawApproval } from '../policy.js';
+import { canReadApproval, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval } from '../policy.js';
+import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
@@ -42,8 +44,8 @@ const STEP_LABELS = {
 
 // 처리 행동마다: 누가 할 수 있는지(policy), 의견을 받는지·꼭 있어야 하는지, 403 안내.
 const ACTIONS = {
-  approve: { can: canDecideStep, note: 'optional', forbidden: '지금 차례인 결재자만 승인할 수 있습니다.' },
-  reject: { can: canDecideStep, note: 'required', forbidden: '지금 차례인 결재자만 반려할 수 있습니다.' },
+  approve: { can: canDecideStep, note: 'optional', forbidden: '지금 차례인 결재자나 그 결재를 맡은 사람만 승인할 수 있습니다.' },
+  reject: { can: canDecideStep, note: 'required', forbidden: '지금 차례인 결재자나 그 결재를 맡은 사람만 반려할 수 있습니다.' },
   withdraw: { can: canWithdrawApproval, note: 'none', forbidden: '올린 사람만 회수할 수 있습니다.' },
 };
 
@@ -62,17 +64,25 @@ const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_ste
 const DOC_SQL = `
   SELECT d.id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
          d.status, d.current_step, d.created_at, d.closed_at,
-         f.name AS form_name, u.display_name AS requester_name, u.status AS requester_status, s.steps
+         f.name AS form_name, u.display_name AS requester_name, u.status AS requester_status, s.steps,
+         g.delegate_id AS current_delegate_id, g.delegate_name AS current_delegate_name
     FROM approval_docs d
     JOIN approval_forms f ON f.id = d.form_id
     JOIN users u ON u.id = d.requester_id
+    LEFT JOIN approval_steps cur ON cur.doc_id = d.id AND cur.step_no = d.current_step
+    LEFT JOIN (${LIVE_DELEGATIONS}) g ON g.delegator_id = cur.assignee_id
     CROSS JOIN LATERAL (
       SELECT json_agg(json_build_object(
                'step_no', p.step_no, 'approver_id', p.approver_id, 'approver_name', a.display_name,
-               'approver_user_status', a.status, 'approver_department_name', p.approver_department_name,
+               'assignee_id', p.assignee_id, 'assignee_name', t.display_name, 'assignee_title', t.title,
+               'assignee_user_status', t.status, 'acted_by', p.acted_by, 'acted_by_name', b.display_name,
+               'approver_department_name', p.approver_department_name,
                'approver_title', p.approver_title, 'status', p.status, 'note', p.note, 'acted_at', p.acted_at)
              ORDER BY p.step_no) AS steps
-        FROM approval_steps p JOIN users a ON a.id = p.approver_id
+        FROM approval_steps p
+        JOIN users a ON a.id = p.approver_id
+        JOIN users t ON t.id = p.assignee_id
+        LEFT JOIN users b ON b.id = p.acted_by
        WHERE p.doc_id = d.id) s`;
 
 // approver_ids 를 순서 있는 글자 목록으로. 같은 이름이 여러 번 온 배열과 쉼표로 이은 글자를 둘 다 받고, 빈 칸은 버린다.
@@ -137,11 +147,11 @@ export function approvalRoutes(pool) {
       return res.send(listPage(req, box, rows));
     }
     if (box !== 'todo') return notFound(req, res);
-    // DB 에서는 내가 결재선에 있는 진행 중 문서만 추리고, 내 차례인지는 canDecideStep 이 판단한다.
+    // DB 에서는 지금 단계를 내가 담당하거나 오늘 맡고 있는 문서만 추리고, 내 차례인지는 canDecideStep 이 판단한다.
     const { rows } = await pool.query(
       `${DOC_SQL}
         WHERE d.status = 'in_progress'
-          AND EXISTS (SELECT 1 FROM approval_steps m WHERE m.doc_id = d.id AND m.approver_id = $1)
+          AND (cur.assignee_id = $1 OR g.delegate_id = $1)
         ORDER BY d.created_at, d.id`, [req.user.id]);
     res.send(listPage(req, box, rows.filter((d) => canDecideStep(req.user, d))));
   });
@@ -189,8 +199,9 @@ export function approvalRoutes(pool) {
             WHERE u.id = $1
            RETURNING id`, [req.user.id, title, body, form.id]);
         await client.query(
-          `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title)
-           SELECT $1, l.step_no, u.id, d.id, d.name, u.title
+          `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
+                                      assignee_id)
+           SELECT $1, l.step_no, u.id, d.id, d.name, u.title, u.id
              FROM unnest($2::bigint[]) WITH ORDINALITY AS l(user_id, step_no)
              JOIN users u ON u.id = l.user_id
              JOIN departments d ON d.id = u.department_id`, [rows[0].id, approverIds]);
@@ -230,9 +241,14 @@ export function approvalRoutes(pool) {
       }
       const back = `/approvals/${doc.id}`;
       const conflict = () => message(req, res, 409, '이미 처리되었습니다',
-        '문서가 끝났거나 이 단계가 이미 처리되었습니다. 이번 요청으로 바뀐 것은 없습니다.', back);
-      if (doc.status !== 'in_progress' || hasFinishedStep(req.user, doc)) return conflict();
-      if (!spec.can(req.user, doc)) {
+        '문서가 끝났거나, 이 단계가 이미 처리되었거나, 맡은 결재가 끝났습니다. 이번 요청으로 바뀐 것은 없습니다.', back);
+      // 앞 단계를 처리한 사람이 다음 단계도 처리할 수 있다 (맡은 사람이 결재선에도 있을 때). 지금 할 수 있는 사람은 409 로 막지 않는다.
+      const can = spec.can(req.user, doc);
+      if (doc.status !== 'in_progress' || (!can && hasFinishedStep(req.user, doc))) return conflict();
+      // 폼을 연 뒤 단계가 넘어갔으면 409. 맡은 앞 단계의 승인을 두 번 눌러 자기 단계까지 승인되는 일을 막는다.
+      const seenStep = req.body?.step;
+      if (name !== 'withdraw' && can && seenStep !== undefined && String(seenStep) !== String(doc.current_step)) return conflict();
+      if (!can) {
         await record(pool, req, { ...event, result: 'denied' });
         return message(req, res, 403, '할 수 없는 일입니다', spec.forbidden, back);
       }
@@ -249,7 +265,9 @@ export function approvalRoutes(pool) {
         await withTransaction(pool, async (client) => {
           if (name === 'withdraw') await withdraw(client, doc);
           else await decideStep(client, req.user, doc, name, note || null);
-          await record(client, req, { ...event, result: 'ok' });
+          const behalf = name === 'withdraw' ? null : actsOnBehalfOf(req.user, doc);
+          const detail = behalf === null ? event.detail : { ...event.detail, on_behalf_of: behalf };
+          await record(client, req, { ...event, detail, result: 'ok' });
         });
       } catch (e) {
         if (e instanceof Conflict) return conflict();
@@ -291,7 +309,7 @@ async function lockRuleLine(client, formId, requesterId) {
   return after;
 }
 
-// 지금 단계를 승인하거나 반려한다. 승인이면 다음 단계로 넘기고(마지막 단계면 문서 완료), 반려면 문서를 끝내고 남은 단계를 skipped 로 바꾼다.
+// 지금 단계를 담당이나 맡은 사람이 승인하거나 반려한다. 승인이면 다음 단계로 넘기고(마지막 단계면 문서 완료), 반려면 문서를 끝내고 남은 단계를 skipped 로 바꾼다.
 async function decideStep(client, user, doc, name, note) {
   const step = doc.current_step;
   const stepStatus = name === 'approve' ? 'approved' : 'rejected';
@@ -301,10 +319,14 @@ async function decideStep(client, user, doc, name, note) {
         SET status = $3, current_step = $4, closed_at = CASE WHEN $5::boolean THEN NULL ELSE now() END
       WHERE id = $1 AND status = 'in_progress' AND current_step = $2`,
     [doc.id, step, goesOn ? 'in_progress' : stepStatus, goesOn ? step + 1 : null, goesOn]));
+  // 읽을 때의 담당이 그대로일 때만 바뀐다 (그사이 넘겨졌으면 409).
+  const assigneeId = currentStep(doc).assignee_id;
   mustChange(await client.query(
-    `UPDATE approval_steps SET status = $4, note = $5, acted_at = now()
-      WHERE doc_id = $1 AND step_no = $2 AND status = 'waiting' AND approver_id = $3`,
-    [doc.id, step, user.id, stepStatus, note]));
+    `UPDATE approval_steps SET status = $4, note = $5, acted_at = now(), acted_by = $6
+      WHERE doc_id = $1 AND step_no = $2 AND status = 'waiting' AND assignee_id = $3`,
+    [doc.id, step, assigneeId, stepStatus, note, user.id]));
+  // 맡은 사람이면 맡기기가 아직 살아 있는지 잠그고 다시 본다. 그사이 거뒀으면 모두 되돌린다.
+  if (actsOnBehalfOf(user, doc) !== null && await activeDelegateOf(client, assigneeId, { lock: true }) !== user.id) throw new Conflict();
   if (name === 'reject') await skipRest(client, doc);
 }
 
@@ -324,17 +346,18 @@ function listPage(req, box, docs) {
   const tab = (key, label) => `<a class="btn${key === box ? '' : ' ghost'}" href="/approvals?box=${key}">${label}</a>`;
   const row = (d) => {
     const now = currentStep(d);
-    const turn = now ? `${esc(now.approver_name)}${leftTag(now.approver_user_status)}` : '<span class="meta">-</span>';
+    const behalf = !mine && actsOnBehalfOf(req.user, d) !== null ? ` <span class="tag amber">${esc(now.assignee_name)} 대신</span>` : '';
+    const turn = now ? `${esc(now.assignee_name)}${leftTag(now.assignee_user_status)}` : '<span class="meta">-</span>';
     const who = mine ? `<td>${turn}</td>`
       : `<td>${esc(d.requester_name)}${leftTag(d.requester_status)}</td><td>${esc(d.requester_department_name)}</td>`;
     const progress = now ? ` <span class="meta">${now.step_no}/${d.steps.length}단계</span>` : '';
-    return `<tr><td><a href="/approvals/${d.id}">${esc(d.title)}</a></td><td>${esc(d.form_name)}</td>${who}
+    return `<tr data-doc-id="${d.id}"><td><a href="/approvals/${d.id}">${esc(d.title)}</a>${behalf}</td><td>${esc(d.form_name)}</td>${who}
 <td>${DOC_LABELS[d.status]}${progress}</td><td class="meta">${esc(fmtDate(d.created_at))}</td></tr>`;
   };
   return layout(req, {
     title: '결재', active: 'approvals',
-    body: `<div class="bar"><h1>결재</h1><div class="row"><a class="btn" href="/approvals/new">결재 올리기</a></div></div>
-<p class="lead">문서는 올린 사람과 결재선에 있는 사람만 볼 수 있습니다.</p>
+    body: `<div class="bar"><h1>결재</h1><div class="row"><a class="btn ghost" href="/approvals/delegations">맡기기</a><a class="btn" href="/approvals/new">결재 올리기</a></div></div>
+<p class="lead">문서는 올린 사람과 결재선에 있는 사람, 그리고 결재를 맡은 사람만 볼 수 있습니다.</p>
 <div class="row tabs">${tab('todo', '결재할 문서')}${tab('mine', '내가 올린 문서')}</div>
 ${docs.length ? `<table><thead><tr><th>제목</th><th>양식</th>${mine ? '<th>지금 차례</th>' : '<th>올린 사람</th><th>소속</th>'}<th>상태</th><th>올린 날</th></tr></thead><tbody>
 ${docs.map(row).join('\n')}
@@ -382,13 +405,25 @@ function detailPage(req, doc, { error = '', note = '' } = {}) {
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
-  const turn = now ? `<p class="notice">지금 차례: <b>${esc(now.approver_name)} ${esc(now.approver_title)}</b>${leftTag(now.approver_user_status)} (${now.step_no}/${doc.steps.length}단계)</p>` : '';
-  const stepRow = (s) => `<tr${s === now ? ' class="now" aria-current="step"' : ''}><td>${s.step_no}</td><td>${esc(s.approver_name)}${leftTag(s.approver_user_status)}</td>
+  // 넘긴 단계의 직급은 받은 사람의 지금 직급이다 (당시 직급은 원래 결재자의 것만 남긴다).
+  const moved = (s) => s.assignee_id !== s.approver_id;
+  // 맡은 사람이 있어도 처리할 수 없으면(자기가 올린 문서) 안내하지 않는다.
+  const standIn = canDecideStep({ id: doc.current_delegate_id }, doc) ? ` (대신 결재할 수 있는 사람: ${esc(doc.current_delegate_name)})` : '';
+  const turn = now ? `<p class="notice">지금 차례: <b>${esc(now.assignee_name)} ${esc(moved(now) ? now.assignee_title : now.approver_title)}</b>${leftTag(now.assignee_user_status)} (${now.step_no}/${doc.steps.length}단계)${standIn}</p>` : '';
+  const behalf = actsOnBehalfOf(req.user, doc) !== null;
+  const people = (s) => {
+    const from = moved(s) ? `${esc(s.approver_name)} → ` : '';
+    const by = s.acted_by !== null && s.acted_by !== s.assignee_id ? `<br><span class="meta">대신: ${esc(s.acted_by_name)}</span>` : '';
+    return `${from}${esc(s.assignee_name)}${leftTag(s.assignee_user_status)}${by}`;
+  };
+  const stepRow = (s) => `<tr${s === now ? ' class="now" aria-current="step"' : ''}><td>${s.step_no}</td><td>${people(s)}</td>
 <td>${esc(s.approver_department_name)} ${esc(s.approver_title)}</td><td>${s === now ? '<span class="tag amber">지금 차례</span>' : STEP_LABELS[s.status]}</td>
 <td class="meta">${s.acted_at ? esc(fmtDate(s.acted_at)) : dash}</td><td class="post-body">${s.note ? esc(s.note) : dash}</td></tr>`;
   const decideForm = canDecideStep(req.user, doc) ? `<form class="card" method="post" action="${url}/approve">
-<h2>내 결재</h2>
+<h2>${behalf ? '대신 결재' : '내 결재'}</h2>
+${behalf ? `<p class="notice">${esc(now.assignee_name)}님의 결재를 맡아 대신 처리합니다. 처리한 사람으로 내 이름이 남습니다.</p>` : ''}
 ${csrfField(req)}
+<input type="hidden" name="step" value="${now.step_no}">
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 <label>의견 <small>(반려할 때는 꼭 적어 주세요)</small> <textarea name="note" maxlength="${NOTE_MAX}">${esc(note)}</textarea></label>
 <div class="row"><button class="primary">승인</button><button class="danger" formaction="${url}/reject">반려</button></div>

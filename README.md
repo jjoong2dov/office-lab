@@ -29,7 +29,7 @@ npm run db:reset            # 주의: 연결된 DB 의 내용을 모두 지우�
 npm start                   # http://127.0.0.1:3000
 ```
 
-가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
+가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` `moon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
 `choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`)이다.
 
 ## 편마다 따라 하기
@@ -66,8 +66,9 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기), audit.js(기록), views.js(화면 틀),
-              routes/(home, boards, files, admin, audit, requests, approvals)
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
+              approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기), audit.js(기록), views.js(화면 틀),
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -90,15 +91,15 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 직원이 양식을 골라 문서를 올리고(결재자는 1~5명, 순서대로), 앞 단계가 승인해야 다음 단계 차례가 된다 (`/approvals`).
 
-- 문서는 올린 사람과 결재선의 모든 사람만 본다(차례가 오기 전에도). 같은 부서도, 시스템 관리자도, 감사 담당도 못 본다. 볼 수 없는 문서는 없는 문서와 같은 404 다.
+- 문서는 올린 사람과 결재선의 모든 사람(차례가 오기 전에도), 그리고 지금 단계를 맡은 사람만 본다. 같은 부서도, 시스템 관리자도, 감사 담당도 못 본다. 볼 수 없는 문서는 없는 문서와 같은 404 다.
 - 문서는 `in_progress` → `approved` / `rejected` / `withdrawn`, 단계는 `waiting` → `approved` / `rejected` / `skipped` 로 바뀐다. 끝난 뒤에는 다시 바뀌지 않는다.
   어느 단계든 반려하거나(의견 필수) 올린 사람이 회수하면 문서가 끝나고, 남은 단계는 `skipped` 가 된다.
 - 올린 뒤에는 제목·본문·결재선을 고칠 수 없다. 고치려면 회수하고 새로 올린다. 올린 사람과 결재자의 부서·직급은 올린 당시 값이 남는다.
 - 응답 순서는 404 → 409(끝났거나 내 단계가 이미 처리됨) → 403(그 행동을 할 사람이 아님) → 400 이다. 승인 요청(`/requests`)과 달리 409 가 403 보다 먼저다.
 - 문서와 단계는 조건 붙은 `UPDATE` 로 한 트랜잭션에서 바꾼다. 동시에 와도 하나만 반영되고 나머지는 409 다.
   DB 의 트리거도 끝난 문서·처리된 단계의 변경, 내용·결재선의 변경, `DELETE` 를 막는다.
-- 결재자가 퇴사하면 그 단계에서 멈춘다. 올린 사람이 회수하고 새로 올린다. 다른 결재자로 넘기는 기능은 없다.
-- 기록: `approval.create`, `approval.read`, `approval.approve`, `approval.reject`, `approval.withdraw`. 승인·반려에는 단계 번호만 덧붙인다.
+- 결재자가 퇴사하면 그 단계에서 멈춘다. 시스템 관리자가 다른 사람에게 넘기거나(아래 대신 결재), 올린 사람이 회수하고 새로 올린다.
+- 기록: `approval.create`, `approval.read`, `approval.approve`, `approval.reject`, `approval.withdraw`. 승인·반려에는 단계 번호를, 대신 처리했으면 담당의 번호도 덧붙인다.
 
 ### 양식과 자동 결재선
 
@@ -114,13 +115,21 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 결재선은 올리는 순간 다시 계산해 사람으로 고정한다. 그 뒤 부서장이 바뀌어도 그 문서는 적힌 사람이 처리한다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 부서장·양식·규칙을 넣는다.
 
+### 대신 결재
+
+- 단계에는 원래 결재자(`approver_id`, 바뀌지 않음), 지금 담당(`assignee_id`), 실제 처리한 사람(`acted_by`)이 따로 남는다.
+- **맡기기** (`/approvals/delegations`): 기간(마지막 날 포함, 서울 날짜)을 정해 자기 결재를 맡긴다. 맡은 사람은 그 기간에 그 결재자의 지금 차례인 문서만 읽고 처리한다. 원래 결재자도 그대로 처리할 수 있고, 먼저 처리한 쪽만 반영된다.
+  맡은 것을 또 맡길 수 없고, 자기가 올린 문서는 맡은 사람이어도 처리할 수 없다. 맡긴 사람은 언제든 거둘 수 있고, 거두면 맡았던 사람은 바로 읽지 못한다(직접 처리한 문서 등은 계속 읽는다).
+- **넘기기** (`/admin/approvals/stuck`): 지금 단계의 담당이 퇴사한 문서만 시스템 관리자가 다른 사람에게 넘긴다. 관리자에게는 문서 번호, 양식, 단계, 담당이던 사람, 기다린 시간만 보이고, 문서는 여전히 열 수 없다(404).
+- 기록: `delegation.create`, `delegation.revoke`, `approval.reassign`. 사람과 단계의 번호만 남긴다.
+
 ## 기록(감사 기록)과 그 한계
 
 누가 언제 무엇을 했는지 `audit_events` 표에 남긴다. 허용된 일뿐 아니라 거부된 시도도 남긴다. 기록 화면(`/audit`)은 `auditor` 역할만 볼 수 있다.
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

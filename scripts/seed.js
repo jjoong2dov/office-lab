@@ -17,6 +17,7 @@ export const USERS = [
   // 9편에서 더한 사람. 앞 사람들의 번호가 바뀌지 않게 늘 맨 뒤에 더한다.
   ['seo', '서민재', '팀장', '영업팀'],
   ['yoon', '윤소희', '팀장', '경영지원팀'],
+  ['moon', '문가영', '사원', '경영지원팀'],   // 11편
 ];
 
 // 역할: username, 역할 이름. 시스템 관리자는 계정·조직만 관리한다 (다른 부서 글은 못 본다).
@@ -189,8 +190,9 @@ export async function seed(pool) {
       );
       await client.query(
         `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
-                                    status, acted_at)
-         SELECT $1, l.step_no, u.id, d.id, d.name, u.title, $3, CASE WHEN $4::boolean THEN NULL ELSE now() END
+                                    status, acted_at, assignee_id, acted_by)
+         SELECT $1, l.step_no, u.id, d.id, d.name, u.title, $3, CASE WHEN $4::boolean THEN NULL ELSE now() END,
+                u.id, CASE WHEN $4::boolean THEN NULL ELSE u.id END
            FROM unnest($2::text[]) WITH ORDINALITY AS l(username, step_no)
            JOIN users u ON u.username = l.username
            JOIN departments d ON d.id = u.department_id`,
