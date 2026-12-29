@@ -61,6 +61,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 11 | 대신 결재: 휴가에는 맡기고, 퇴사자에게 멈춘 결재는 넘긴다 | `prompts/ep11.md` | `checks/ep11-delegation.test.js` | 공개 예정 |
 | 12 | 결재 양식: 칸을 더해도 지난 문서는 그대로 | `prompts/ep12.md` | `checks/ep12-form-versions.test.js` | 공개 예정 |
 | 13 | 반려·회수한 문서를 고쳐 다시 올리기, 두 번 눌러도 한 건 | `prompts/ep13.md` | `checks/ep13-resubmit.test.js` | 공개 예정 |
+| 14 | 문서함 네 개와 참조자 | `prompts/ep14.md` | `checks/ep14-cc-boxes.test.js` | 공개 예정 |
 
 ## 구조
 
