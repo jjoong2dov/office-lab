@@ -11,6 +11,7 @@ import { adminRoutes } from './routes/admin.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
+import { approvalRoutes } from './routes/approvals.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,6 +51,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
+  app.use(approvalRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

@@ -37,3 +37,5 @@ textarea { min-height:160px; resize:vertical; }
 .post-body { white-space:pre-wrap; }
 .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 form.inline { display:inline; margin:0; }
+.tabs { margin-bottom:14px; }
+tr.now td { background:var(--warn-soft); font-weight:700; }

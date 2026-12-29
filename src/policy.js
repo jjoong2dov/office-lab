@@ -48,3 +48,33 @@ export function canCancelRequest(user, request) {
   if (!user || !request) return false;
   return Number(user.id) === Number(request.requester_id);
 }
+
+// 결재 문서(doc)에는 requester_id, status, current_step, 결재선 steps(각 step_no, approver_id, status)가 들어 있다.
+
+// 결재 문서를 읽을 수 있는가. 올린 사람과 결재선의 모든 사람만 true (차례가 오기 전에도 미리 읽는다).
+// 같은 부서도, 시스템 관리자도, 감사 담당도 읽을 수 없다 (역할을 보지 않는다).
+export function canReadApproval(user, doc) {
+  if (!user || !doc) return false;
+  const me = Number(user.id);
+  return me === Number(doc.requester_id) || doc.steps.some((s) => Number(s.approver_id) === me);
+}
+
+// 지금 내 차례인가. 이 판단은 여기 하나뿐이다 (목록·상세의 폼·처리가 모두 이 함수를 부른다).
+// 문서가 진행 중이고 current_step 단계의 결재자가 나일 때만 true.
+export function canDecideStep(user, doc) {
+  if (!user || !doc || doc.status !== 'in_progress') return false;
+  const now = doc.steps.find((s) => Number(s.step_no) === Number(doc.current_step));
+  return Boolean(now) && Number(now.approver_id) === Number(user.id);
+}
+
+// 내 단계가 이미 처리됐는가. 권한이 아니라 응답을 고르는 데 쓴다 (이미 처리했으면 403 이 아니라 409).
+export function hasFinishedStep(user, doc) {
+  if (!user || !doc) return false;
+  return doc.steps.some((s) => Number(s.approver_id) === Number(user.id) && s.status !== 'waiting');
+}
+
+// 회수할 수 있는가. 올린 사람만 true. 진행 중인지는 경로가 DB 의 조건으로 막는다.
+export function canWithdrawApproval(user, doc) {
+  if (!user || !doc) return false;
+  return Number(user.id) === Number(doc.requester_id);
+}

@@ -1,6 +1,6 @@
 // 가상 회사 '예제상사'의 가상 데이터. 실제 회사·인물과 관계없다.
 import { fileURLToPath } from 'node:url';
-import { loadEnv, createPool } from '../src/db.js';
+import { loadEnv, createPool, withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
@@ -14,6 +14,9 @@ export const USERS = [
   ['jung', '정유나', '사원', '개발팀'],
   ['choi', '최지우', '과장', '경영지원팀'],
   ['han', '한지민', '사원', '경영지원팀'],   // 감사 담당
+  // 9편에서 더한 사람. 앞 사람들의 번호가 바뀌지 않게 늘 맨 뒤에 더한다.
+  ['seo', '서민재', '팀장', '영업팀'],
+  ['yoon', '윤소희', '팀장', '경영지원팀'],
 ];
 
 // 역할: username, 역할 이름. 시스템 관리자는 계정·조직만 관리한다 (다른 부서 글은 못 본다).
@@ -40,6 +43,12 @@ export const REQUESTS = [
   ['lee', 'kim', '거래처 방문 차량 이용', '다음 주 화요일 오전, 거래처 두 곳 방문에 회사 차량을 쓰려고 합니다.', 'pending', null],
   ['jung', 'park', '개발 서적 구입', '사내 스터디용 데이터베이스 책 두 권을 사려고 합니다.', 'approved', '좋습니다. 영수증은 경영지원팀에 내 주세요.'],
   ['han', 'choi', '사무용 의자 교체', '의자 등받이가 부러져 교체를 요청합니다.', 'pending', null],
+];
+
+// 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태. in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
+export const APPROVALS = [
+  ['lee', ['seo', 'yoon'], '복합기 토너 구매', '영업팀 복합기의 검정 토너가 떨어져 두 개를 사려고 합니다.', 'in_progress'],
+  ['jung', ['park'], '부산 고객사 기술 지원', '다음 주 수요일 부산 고객사에 가서 설치를 도우려고 합니다.', 'approved'],
 ];
 
 export async function seed(pool) {
@@ -105,6 +114,32 @@ export async function seed(pool) {
       );
     }
   }
+  // 결재 문서: 하나도 없을 때만 넣는다. 문서와 단계를 한 트랜잭션에 넣어 단계 없는 문서가 남지 않게 한다.
+  await withTransaction(pool, async (client) => {
+    const { rows: docs } = await client.query('SELECT count(*) AS n FROM approval_docs');
+    if (Number(docs[0].n) > 0) return;
+    for (const [requester, approvers, title, body, status] of APPROVALS) {
+      const open = status === 'in_progress';
+      const { rows: made } = await client.query(
+        `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
+                                   title, body, status, current_step, closed_at)
+         SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END
+           FROM users u JOIN departments d ON d.id = u.department_id
+          WHERE u.username = $1
+         RETURNING id`,
+        [requester, title, body, status, open ? 1 : null, open],
+      );
+      await client.query(
+        `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
+                                    status, acted_at)
+         SELECT $1, l.step_no, u.id, d.id, d.name, u.title, $3, CASE WHEN $4::boolean THEN NULL ELSE now() END
+           FROM unnest($2::text[]) WITH ORDINALITY AS l(username, step_no)
+           JOIN users u ON u.username = l.username
+           JOIN departments d ON d.id = u.department_id`,
+        [made[0].id, approvers, open ? 'waiting' : 'approved', open],
+      );
+    }
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
