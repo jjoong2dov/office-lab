@@ -80,6 +80,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 30 | 발주와 입고: 시킨 것과 온 것을 나눠 적는다 | `prompts/ep30.md` | `checks/ep30-purchase.test.js` | 공개 예정 |
 | 31 | 재고 조사: 센 수량과 화면의 차이를 기록으로 맞춘다 | `prompts/ep31.md` | `checks/ep31-counts.test.js` | 공개 예정 |
 | 32 | 원가와 권한: 볼 수 없는 값은 어디에도 넣지 않는다 | `prompts/ep32.md` | `checks/ep32-costs.test.js` | 공개 예정 |
+| 33 | 월 마감: 지난달을 잠그고 정정은 이번 달에 남긴다 | `prompts/ep33.md` | `checks/ep33-closing.test.js` | 공개 예정 |
 
 ## 구조
 
