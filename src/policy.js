@@ -99,3 +99,9 @@ export function canWithdrawApproval(user, doc) {
   if (!user || !doc) return false;
   return Number(user.id) === Number(doc.requester_id);
 }
+
+// 고쳐서 다시 올릴 수 있는가. 올린 사람만 true. 반려·회수된 문서인지, 이미 이어서 올렸는지는 경로가 따로 본다 (403 이 아니라 409).
+export function canResubmitApproval(user, doc) {
+  if (!user || !doc) return false;
+  return Number(user.id) === Number(doc.requester_id);
+}

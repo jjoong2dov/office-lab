@@ -223,9 +223,9 @@ export async function seed(pool) {
       const { rows: made } = await client.query(
         `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
                                    title, body, status, current_step, closed_at,
-                                   form_id, form_version_id, field_values)
+                                   form_id, form_version_id, field_values, submit_key)
          SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END,
-                $7, $8, $9::jsonb
+                $7, $8, $9::jsonb, gen_random_uuid()
            FROM users u JOIN departments d ON d.id = u.department_id
           WHERE u.username = $1
          RETURNING id`,
