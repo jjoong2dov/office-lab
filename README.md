@@ -1,6 +1,6 @@
 # office-lab — 가상 회사 '예제상사'의 사내 시스템
 
-영상 시리즈 **AI로 사내 시스템 만들기**의 실습 코드다. 매 편 이 시스템으로 할 수 있는 업무가 하나씩 늘어난다.
+영상 시리즈 **AI로 ERP 만들기**(사내 시스템 만들기)의 실습 코드다. 매 편 이 시스템으로 할 수 있는 업무가 하나씩 늘어난다.
 
 > ▶ **영상으로 보기: [YouTube 재생목록 「AI로 사내 시스템 만들기」](https://www.youtube.com/playlist?list=PLXDapDlSOTC8)** — 편마다 무엇을 정해야 하는지, AI에게 준 지시문, 확인 과정을 4~5분에 보여 준다. 2026-11-23부터 공개 중.
 
@@ -8,7 +8,7 @@
 
 ## 이 저장소로 할 수 있는 것
 
-- 편마다 **시작 코드**에서 출발해, **지시문**을 AI 코딩 도구에 주고, **확인 스크립트**로 맞게 만들었는지 본다.
+- 편마다 **시작 코드**에서 출발해, **지시문**을 AI 코딩 도구에 주고, **확인 스크립트**로 적어 둔 조건을 만족하는지 본다.
 - 확인 스크립트는 되는 것만이 아니라 **안 되어야 하는 것**(다른 부서 직원이 주소를 직접 칠 때, 권한 없는 저장 요청 등)을 본다. 내 시스템의 시험을 짤 때 참고할 수 있다.
 - [`docs/ai-runs.md`](docs/ai-runs.md): AI 가 지시문에 없어서 스스로 정한 것과, 스스로 밝힌 남은 약점. 예제를 그대로 운영에 쓰면 안 되는 이유도 여기에 있다.
 
@@ -16,18 +16,18 @@
 
 ## 준비
 
-- Node.js 20 이상, PostgreSQL 13 이상
-- 예제 전용 DB 를 하나 만든다. `npm run db:reset` 은 그 DB 의 내용을 모두 지우고 다시 만든다.
+- Node.js 22 또는 24, PostgreSQL 16 (직접 돌려 확인한 조합이다. 지원이 끝난 버전은 쓰지 않는다)
+- 연습 전용 DB 를 하나 만든다. 실제 회사 자료가 든 DB 를 연결하지 않는다.
 
 ```sh
 createdb office_lab
 cp .env.example .env        # DATABASE_URL 을 내 환경에 맞게 고친다
 npm install
-npm run db:reset            # 표를 만들고 가상 데이터를 넣는다
+npm run db:reset            # 주의: 연결된 DB 의 내용을 모두 지우고 가상 데이터로 다시 만든다
 npm start                   # http://127.0.0.1:3000
 ```
 
-가상 계정: `kim` `lee` (영업팀) · `park` `jung` (개발팀) · `choi` `han` (경영지원팀). 비밀번호는 모두 `pass1234`.
+가상 계정: `kim` `lee` (영업팀) · `park` `jung` (개발팀) · `choi` `han` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
 `choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`)이다.
 
 ## 편마다 따라 하기
@@ -37,10 +37,12 @@ npm start                   # http://127.0.0.1:3000
 
 ```sh
 git checkout ep01-start
-npm install && npm run db:reset
+npm install && npm run db:reset   # 연습용 DB 를 지우고 다시 만든다
 # prompts/ep01.md 를 AI 코딩 도구에 그대로 준다
-npm run check               # 확인 스크립트. 전부 통과하면 맞게 만든 것이다
+npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 항목을 만족했다"는 뜻이다
 ```
+
+9편부터는 편마다 `exercises/epNN.md` 가 있다. **규칙 하나를 내 상황에 맞게 바꾸고 다시 확인하는 연습**이다.
 
 | 편 | 만드는 것 | 지시문 | 확인 | 영상 |
 |---|---|---|---|---|
@@ -48,7 +50,7 @@ npm run check               # 확인 스크립트. 전부 통과하면 맞게 �
 | 2 | 부서 이동: 지난 글에는 쓴 당시의 소속이 남는다 | `prompts/ep02.md` | `checks/ep02-transfer.test.js` | [보기](https://youtu.be/zNabsI4rkmY) (11/27) |
 | 3 | 퇴사 처리: 열린 로그인까지 끊고, 작성 기록은 남긴다 | `prompts/ep03.md` | `checks/ep03-offboard.test.js` | [보기](https://youtu.be/UtDUzJLFAmw) (12/03) |
 | 4 | 관리 화면: 시스템 관리자와 문서 열람 권한을 나눈다 | `prompts/ep04.md` | `checks/ep04-admin.test.js` | [보기](https://youtu.be/PeOUA8QGLjw) (12/09) |
-| 5 | 첨부와 내보내기: 글을 볼 수 없으면 파일도 받을 수 없다 | `prompts/ep05.md` | `checks/ep05-files.test.js` | 12/15 공개 |
+| 5 | 첨부와 내보내기: 글을 볼 수 없으면 파일도 받을 수 없다 | `prompts/ep05.md` | `checks/ep05-files.test.js` | [보기](https://youtu.be/aTrjnf06WLo) (12/15) |
 | 6 | 열람·변경 기록: 거부된 시도까지 남기고, 내용은 남기지 않는다 | `prompts/ep06.md` | `checks/ep06-audit.test.js` | [보기](https://youtu.be/BvPBZ5By-vw) (12/21) |
 | 7 | 백업과 복원: 다른 DB 에 복원하고 원본과 대조한다 | `prompts/ep07.md` | `checks/ep07-backup.test.js` | [보기](https://youtu.be/z_oJB6PgvfQ) (12/25) |
 | 8 | 승인 요청: 요청부터 승인·반려까지, 동시에 와도 하나만 | `prompts/ep08.md` | `checks/ep08-requests.test.js` | 12/31 공개 |
@@ -63,6 +65,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               routes/(home, boards, files, admin, audit, requests)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
+exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 ```
 
 ## 승인 요청
