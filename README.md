@@ -62,6 +62,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 12 | 결재 양식: 칸을 더해도 지난 문서는 그대로 | `prompts/ep12.md` | `checks/ep12-form-versions.test.js` | 공개 예정 |
 | 13 | 반려·회수한 문서를 고쳐 다시 올리기, 두 번 눌러도 한 건 | `prompts/ep13.md` | `checks/ep13-resubmit.test.js` | 공개 예정 |
 | 14 | 문서함 네 개와 참조자 | `prompts/ep14.md` | `checks/ep14-cc-boxes.test.js` | 공개 예정 |
+| 15 | 완료될 때 붙는 문서번호와 찾기 | `prompts/ep15.md` | `checks/ep15-doc-numbers.test.js` | 공개 예정 |
 
 ## 구조
 
