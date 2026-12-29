@@ -4,6 +4,7 @@ import { loadEnv, createPool, withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
+import { leaveDays } from '../src/leave-days.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -43,6 +44,15 @@ export const LEAVE_RULES = [
   ['2000-01-01', 0, 12],
   ['2000-01-01', 3, 14],
 ];
+
+// 회사 쉬는 날 (18편). 보기로 둘만 넣는다. 나머지 공휴일은 회사가 채운다.
+export const HOLIDAYS = [
+  ['2027-03-01', '삼일절'],
+  ['2027-05-10', '창립 기념일(가상)'],
+];
+
+// 아래 APPROVALS 의 승인된 휴가 신청: 누구, 시작하는 날, 마지막 날. 이 기간에 든 사용 기록이 이 신청에 이어진다.
+export const APPROVED_LEAVE = ['lee', '2026-11-19', '2026-11-20'];
 
 // 연차 기록: 누구, 구분, 날짜, 일수, 이유, 넣은 사람(null = 화면을 거치지 않음)
 export const LEAVE_ENTRIES = [
@@ -87,6 +97,7 @@ export const FORMS = [
   ['PUR', '구매 요청', 'rule'],
   ['TRIP', '출장 신청', 'rule'],
   ['LEAVE', '휴가 신청', 'rule'],   // 12편. 양식도 늘 맨 뒤에 더한다.
+  ['LEAVE_CANCEL', '휴가 취소', 'rule'],   // 18편
 ];
 
 // 양식마다 1버전의 칸. 앞 편의 확인이 칸 없이 올리므로 PUR, TRIP 의 칸은 모두 선택이다.
@@ -105,6 +116,10 @@ export const FORM_FIELDS = {
     { key: 'last_on', label: '마지막 날', type: 'date', required: true },
     { key: 'reason', label: '사유', type: 'text', required: false },
   ],
+  LEAVE_CANCEL: [
+    { key: 'leave_no', label: '휴가 번호', type: 'number', required: true },
+    { key: 'reason', label: '사유', type: 'text', required: false },
+  ],
 };
 
 // 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서.
@@ -116,6 +131,7 @@ export const LINE_RULES = [
   ['TRIP', '영업팀', 1, 'requester_head', null],
   ['TRIP', '영업팀', 2, 'dept_head', '경영지원팀'],
   ['LEAVE', null, 1, 'requester_head', null],
+  ['LEAVE_CANCEL', null, 1, 'requester_head', null],
 ];
 
 // 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태, 양식 코드, 입력값(그 양식 1버전의 칸). in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
@@ -283,11 +299,27 @@ export async function seed(pool) {
         await client.query('INSERT INTO leave_rules(effective_from, min_years, days) VALUES ($1, $2, $3)', row);
       }
     }
+    if (await isEmpty('company_holidays')) {
+      for (const row of HOLIDAYS) await client.query('INSERT INTO company_holidays(on_day, name) VALUES ($1, $2)', row);
+    }
     if (await isEmpty('leave_entries')) {
+      // 승인된 휴가 신청을 먼저 넣고, 그 기간의 사용 기록을 잇는다. 그 문서가 없는 DB 면 잇지 않고 넣는다.
+      const [who, startOn, lastOn] = APPROVED_LEAVE;
+      const { rows: [request] } = await client.query(
+        `INSERT INTO leave_requests(doc_id, user_id, start_on, last_on, days, status)
+         SELECT d.id, d.requester_id, $2::date, $3::date, $4, 'approved'
+           FROM approval_docs d JOIN approval_forms f ON f.id = d.form_id JOIN users u ON u.id = d.requester_id
+          WHERE f.code = 'LEAVE' AND u.username = $1 AND d.status = 'approved'
+            AND (d.field_values->>'start_on')::date = $2::date AND (d.field_values->>'last_on')::date = $3::date
+          ORDER BY d.id LIMIT 1
+         RETURNING id`, [who, startOn, lastOn, leaveDays(startOn, lastOn, HOLIDAYS.map(([day]) => day)).length]);
       for (const row of LEAVE_ENTRIES) {
+        const [username, kind, day] = row;
+        const linked = username === who && kind === 'use' && day >= startOn && day <= lastOn;
         await client.query(
-          `INSERT INTO leave_entries(user_id, kind, on_day, days, reason, created_by)
-           VALUES ((SELECT id FROM users WHERE username = $1), $2, $3, $4, $5, (SELECT id FROM users WHERE username = $6))`, row);
+          `INSERT INTO leave_entries(user_id, kind, on_day, days, reason, created_by, request_id)
+           VALUES ((SELECT id FROM users WHERE username = $1), $2, $3, $4, $5, (SELECT id FROM users WHERE username = $6), $7)`,
+          [...row, linked ? request?.id ?? null : null]);
       }
     }
   });

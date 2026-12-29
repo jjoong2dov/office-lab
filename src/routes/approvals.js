@@ -12,6 +12,7 @@
 // 문서번호는 마지막 단계가 승인되어 완료될 때만, 완료로 바꾸는 그 UPDATE 에서 붙인다. 번호를 정하는 일은 approval-number.js 에 있다.
 // 제목·본문·첨부를 누가 보는지는 policy.js 의 표(canDoApproval)가 등급마다 정한다. 목록과 링크의 제목은 displayTitle 만 거친다.
 // 보안 문서에는 참조자를 넣을 수 없다. 첨부는 올린 사람이 진행 중일 때만 붙이고, 파일을 받고 보내는 일은 file-store.js 에 있다.
+// 결재와 함께 일어나야 하는 다른 일은 approval-effects.js 에 양식마다 등록되어 있다. 여기서는 무슨 일인지 모르고, 결재를 바꾸는 트랜잭션에서 부르기만 한다.
 // 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견·찾은 글자·파일 이름은 넣지 않는다.
 import crypto from 'node:crypto';
 import express from 'express';
@@ -24,6 +25,7 @@ import { isBox, listBox, countBoxes, searchDocs } from '../approval-boxes.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
+import { runEffect, effectDetail, effectPrefill, EffectRefused } from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
 import { withTransaction } from '../db.js';
@@ -97,7 +99,7 @@ const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_ste
 const DOC_SQL = `
   SELECT d.id, d.doc_no, d.form_id, d.previous_doc_id, nx.id AS next_doc_id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body, d.security_level,
          d.status, d.current_step, d.created_at, d.closed_at,
-         f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
+         f.code AS form_code, f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
          u.display_name AS requester_name, u.status AS requester_status, s.steps, c.cc,
          g.delegate_id AS current_delegate_id, g.delegate_name AS current_delegate_name
     FROM approval_docs d
@@ -214,7 +216,10 @@ export function approvalRoutes(pool, filesDir) {
   }
 
   // 상세 화면에 문서 말고 더 필요한 것
-  const detailExtras = async (user, doc) => ({ links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc) });
+  const detailExtras = async (user, doc) => ({
+    links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc),
+    effect: await effectDetail(pool, doc.form_code, { docId: doc.id }),
+  });
 
   // 쓰기 화면. manual 이면 고를 수 있는 사람을, rule 이면 지금 규칙으로 푼 결재선을 보여 준다.
   // 다시 올리기를 처음 열었으면(first) 원래 결재자와 참조자를 골라 두고, 이제 고를 수 없는 사람은 빼고 알려 준다.
@@ -291,7 +296,8 @@ export function approvalRoutes(pool, filesDir) {
     }
     const form = req.query.form === undefined ? forms.find((f) => f.code === DEFAULT_FORM) : findForm(forms, req.query.form);
     if (!form) return notFound(req, res);
-    res.send(await renderNew(req, forms, form));
+    const filled = await effectPrefill(pool, form.code, { userId: req.user.id, query: req.query });
+    res.send(await renderNew(req, forms, form, filled ? { title: filled.title, raw: new Map(Object.entries(filled.values)) } : {}));
   });
 
   // 올리기. 옛 버전으로 왔으면 409, 입력이 하나라도 맞지 않으면 400. 어느 경우든 아무것도 저장하지 않는다.
@@ -416,6 +422,8 @@ export function approvalRoutes(pool, filesDir) {
            SELECT $1, u.id, d.id, d.name, u.title
              FROM users u JOIN departments d ON d.id = u.department_id
             WHERE u.id = ANY($2::bigint[])`, [rows[0].id, ccIds]);
+        // 다시 보낸 요청은 위에서 돌아갔으므로 문서 하나에 한 번만 부른다.
+        await runEffect('submitted', client, form.code, { docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id });
         await record(client, req, {
           action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok',
           detail: {
@@ -428,7 +436,7 @@ export function approvalRoutes(pool, filesDir) {
       });
     } catch (e) {
       if (e instanceof StaleForm) return stale();
-      if (e instanceof BadLine) return fail(e.message);
+      if (e instanceof BadLine || e instanceof EffectRefused) return fail(e.message);
       if (e instanceof BadPrevious) return refusePrevious(req, res, e);
       // 다른 키로 이미 이어서 올렸다. 같은 키였다면 ON CONFLICT 가 먼저 받아 여기까지 오지 않는다.
       if (e.code === '23505' && e.constraint === 'approval_docs_previous_doc_key') {
@@ -495,12 +503,20 @@ export function approvalRoutes(pool, filesDir) {
         await withTransaction(pool, async (client) => {
           if (name === 'withdraw') await withdraw(client, doc);
           else await decideStep(client, req.user, doc, name, note || null);
+          // 중간 단계의 승인에는 할 일이 없다. 위의 변경이 성공했으므로 doc 의 단계는 읽을 때 그대로였다.
+          const effect = name !== 'approve' ? 'released' : doc.current_step === doc.steps.length ? 'approved' : null;
+          if (effect) {
+            await runEffect(effect, client, doc.form_code, {
+              docId: doc.id, requesterId: doc.requester_id, values: doc.field_values, actorId: req.user.id,
+            });
+          }
           const behalf = name === 'withdraw' ? null : actsOnBehalfOf(req.user, doc);
           const detail = behalf === null ? event.detail : { ...event.detail, on_behalf_of: behalf };
           await record(client, req, { ...event, detail, result: 'ok' });
         });
       } catch (e) {
         if (e instanceof Conflict) return conflict();
+        if (e instanceof EffectRefused) return message(req, res, 409, '처리할 수 없습니다', e.message, back);
         throw e;
       }
       res.redirect(back);
@@ -861,7 +877,15 @@ ${csrfField(req)}
 </form>` : ''}</div>`;
 }
 
-function detailPage(req, doc, { error = '', note = '', links, attachments }) {
+// 양식에 등록된 일이 상세에 덧붙이는 칸 (approval-effects.js 의 detail)
+function effectCard(effect) {
+  if (!effect) return '';
+  return `<div class="card"><h2>${esc(effect.title)}</h2>
+${effect.notice ? `<p class="notice">${esc(effect.notice)}</p>` : ''}
+<dl class="fields">${effect.rows.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl></div>`;
+}
+
+function detailPage(req, doc, { error = '', note = '', links, attachments, effect }) {
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
@@ -916,6 +940,7 @@ ${linksCard(req.user, links)}
 ${doc.form_fields.length ? `<div class="card"><dl class="fields">
 ${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${showValue(f, doc.field_values)}</dd>`).join('\n')}
 </dl></div>` : ''}
+${effectCard(effect)}
 <div class="card post-body">${esc(doc.body)}</div>
 ${attachmentsCard(req, doc, attachments)}
 <h2>결재선</h2>

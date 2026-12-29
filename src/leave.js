@@ -3,7 +3,7 @@
 import { isDay, seoulToday } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
-import { leaveBalance } from './leave-calc.js';
+import { leaveBalance, leavePeriod } from './leave-calc.js';
 
 export const REASON_MAX = 200;
 export const ADJUST_MAX = 30;
@@ -39,8 +39,19 @@ export async function balancesOf(db, users, on) {
   const { rows: entries } = await db.query(
     `SELECT user_id, kind, to_char(on_day, 'YYYY-MM-DD') AS on_day, days::float8 AS days, reason
        FROM leave_entries WHERE user_id = ANY($1::bigint[]) ORDER BY on_day, id`, [users.map((u) => u.id)]);
+  const { rows: requests } = await db.query(
+    `SELECT user_id, to_char(start_on, 'YYYY-MM-DD') AS start_on, days::float8 AS days
+       FROM leave_requests WHERE user_id = ANY($1::bigint[]) AND status = 'pending'`, [users.map((u) => u.id)]);
   const byUser = Map.groupBy(entries, (e) => e.user_id);
-  return users.map((u) => leaveBalance({ hiredOn: u.hired_on, rules, entries: byUser.get(u.id) ?? [], on }));
+  const pendingByUser = Map.groupBy(requests, (r) => r.user_id);
+  return users.map((u) => {
+    // 어느 해의 연차인지는 시작하는 날로 정한다.
+    const period = leavePeriod(u.hired_on, on);
+    const pending = (pendingByUser.get(u.id) ?? [])
+      .filter((r) => period && r.start_on >= period.periodStart && r.start_on <= period.periodEnd)
+      .reduce((n, r) => n + r.days, 0);
+    return leaveBalance({ hiredOn: u.hired_on, rules, entries: byUser.get(u.id) ?? [], on, pending });
+  });
 }
 
 // 조정 한 줄을 더한다. days 와 onDay, reason 은 화면에서 온 글자 그대로 받는다. 할 수 있는 사람인지는 경로가 먼저 본다.

@@ -28,15 +28,22 @@ function grantOn(rules, day, years) {
   return row ? { days: Number(row.days), from } : { days: 0, from: null };
 }
 
-// on 이 든 해(기념일 ~ 다음 기념일 전날)의 남은 연차와 그 근거. 입사일이 없거나 입사 전이면 null.
-// 그 해의 기록은 on 보다 뒤의 것도 모두 더한다. 같은 날의 기록은 entries 에 든 순서를 지킨다.
-export function leaveBalance({ hiredOn, rules, entries, on }) {
+// on 이 든 연차의 한 해: 기념일(periodStart)부터 다음 기념일(nextStart) 전날(periodEnd)까지. 입사일이 없거나 입사 전이면 null.
+export function leavePeriod(hiredOn, on) {
   if (!hiredOn || on < hiredOn) return null;
   let years = yearOf(on) - yearOf(hiredOn);
   if (anniversary(hiredOn, years) > on) years -= 1;
-  const periodStart = anniversary(hiredOn, years);
   const nextStart = anniversary(hiredOn, years + 1);
-  const periodEnd = dayBefore(nextStart);
+  return { years, periodStart: anniversary(hiredOn, years), periodEnd: dayBefore(nextStart), nextStart };
+}
+
+// on 이 든 해의 남은 연차와 그 근거. 입사일이 없거나 입사 전이면 null.
+// 그 해의 기록은 on 보다 뒤의 것도 모두 더한다. 같은 날의 기록은 entries 에 든 순서를 지킨다.
+// pending 은 그 해에 신청 중인(결재가 안 끝난) 일수의 합이다. 남은 연차에서는 빼지 않고, 더 신청할 수 있는 만큼(available)에서만 뺀다.
+export function leaveBalance({ hiredOn, rules, entries, on, pending = 0 }) {
+  const period = leavePeriod(hiredOn, on);
+  if (!period) return null;
+  const { years, periodStart, periodEnd, nextStart } = period;
 
   const grant = grantOn(rules, periodStart, years);
   const inPeriod = entries
@@ -55,7 +62,8 @@ export function leaveBalance({ hiredOn, rules, entries, on }) {
   const sum = (kind) => lines.reduce((n, l) => (l.kind === kind ? n + l.days : n), 0);
   return {
     periodStart, periodEnd, years,
-    granted: grant.days, used: 0 - sum('use'), adjusted: sum('adjust'), remaining: total,
+    granted: grant.days, used: 0 - sum('use') - sum('cancel'), adjusted: sum('adjust'), remaining: total,
+    pending, available: total - pending,
     lines,
     next: { on_day: nextStart, days: grantOn(rules, nextStart, years + 1).days },
   };
