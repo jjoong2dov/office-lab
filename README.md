@@ -73,6 +73,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 23 | 알림함: 내 차례와 결과를 그 사람에게만 | `prompts/ep23.md` | `checks/ep23-notifications.test.js` | 공개 예정 |
 | 24 | 휴대폰에서 결재: 다 읽고, 무엇을 승인하는지 보고 누르게 | `prompts/ep24.md` | `checks/ep24-mobile.test.js` | 공개 예정 |
 | 25 | 품목·창고·거래처: 거래가 있으면 지우지 않고 사용 중지 | `prompts/ep25.md` | `checks/ep25-items.test.js` | 공개 예정 |
+| 26 | 재고 기록: 수량을 고치지 않고 들어오고 나간 줄로 센다 | `prompts/ep26.md` | `checks/ep26-stock.test.js` | 공개 예정 |
 
 ## 구조
 
