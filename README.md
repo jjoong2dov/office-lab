@@ -60,6 +60,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 10 | 자동 결재선: 양식만 고르면 결재자가 채워진다 | `prompts/ep10.md` | `checks/ep10-line-rules.test.js` | 공개 예정 |
 | 11 | 대신 결재: 휴가에는 맡기고, 퇴사자에게 멈춘 결재는 넘긴다 | `prompts/ep11.md` | `checks/ep11-delegation.test.js` | 공개 예정 |
 | 12 | 결재 양식: 칸을 더해도 지난 문서는 그대로 | `prompts/ep12.md` | `checks/ep12-form-versions.test.js` | 공개 예정 |
+| 13 | 반려·회수한 문서를 고쳐 다시 올리기, 두 번 눌러도 한 건 | `prompts/ep13.md` | `checks/ep13-resubmit.test.js` | 공개 예정 |
 
 ## 구조
 
