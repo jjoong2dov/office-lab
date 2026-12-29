@@ -30,7 +30,7 @@ npm start                   # http://127.0.0.1:3000
 ```
 
 가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` `moon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
-`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)이면서 카드 담당(`card_admin`)이자 재고 담당(`stock_admin`), `yoon` 은 연차 담당(`leave_admin`)이다.
+`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)이면서 카드 담당(`card_admin`)이자 재고 담당(`stock_admin`), `yoon` 은 연차 담당(`leave_admin`)이자 재고 조사 승인자(`count_approver`)다.
 
 ## 편마다 따라 하기
 
@@ -95,9 +95,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               csv-read.js(CSV 읽기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
-              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), purchase.js(발주·입고), audit.js(기록), views.js(화면 틀),
+              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), purchase.js(발주·입고), counts.js(재고 조사), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, purchases, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, purchases, counts, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -334,7 +334,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 처음 재고(`/items/opening`)는 품목·창고마다 한 번이다. 부분 UNIQUE 가 막으므로 동시에 와도 하나만 들어간다. 넣은 뒤에는 고칠 수 없다.
 - 기록: `item.*`, `partner.*` 의 `create` `update` `stop` `resume` `delete` 와 `stock.opening`. 번호와 바뀐 칸 이름만 남긴다. 403 은 `denied` 로 남는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 역할과 처음 자료를 넣는다.
-- 거래처의 거래는 주문과 발주다. 주문이 있는 거래처는 취소한 것뿐이어도 지울 수 없다(409). 품목은 재고 기록이나 주문, 발주가 있으면 거래가 있는 것이다.
+- 거래처의 거래는 주문과 발주다. 주문이 있는 거래처는 취소한 것뿐이어도 지울 수 없다(409). 품목은 재고 기록이나 주문, 발주, 재고 조사의 줄이 있으면 거래가 있는 것이다.
 - 한계: 재고가 남은 품목도 알림 없이 사용 중지된다. 이름을 전혀 다른 물건으로 바꾸는 것은 막지 않는다. 창고를 더하는 화면과 쪽 나누기가 없다.
 
 ## 재고 기록
@@ -410,6 +410,22 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 양식과 처음 발주를 넣는다.
 - 한계: 승인된 발주의 수량·단가는 고칠 수 없다. 경영지원팀 부서장은 결재선이 비어 발주를 올릴 수 없다. 올린 사람과 받는 사람이 같은 것은 막지 않는다. 받은 날은 적는 사람의 말을 믿는다. 품목 코드와 거래처 이름을 손으로 적는다. 오래 안 온 발주를 알리지 않고, 목록에 쪽 나누기와 찾기가 없다. 물건값을 내는 일은 다루지 않는다.
 
+## 재고 조사
+
+창고에서 직접 센 수량을 적으면 화면의 수량과 다른 것을 골라내고, 다른 사람이 승인한 다음에 **차이만큼** 재고에 반영한다(`/counts`). 재고 담당과 재고 조사 승인자만 본다(아니면 403).
+
+- 한 창고에 끝나지 않은 조사는 하나다(부분 UNIQUE, 409). 상태는 `세는 중` → `승인 요청` → `승인됨` 이고, 반려하면 `세는 중` 으로 돌아간다. `그만하기` 는 세는 중에만 된다.
+- 들어가는 품목은 그 창고에 재고 기록이 한 번이라도 있는 것이다(사용 중지한 것도). 나머지는 `품목 더하기` 로 넣는다.
+- 안 센 줄에는 화면 수량을 보여 주지 않고, 이 표에도 적어 두지 않는다. 줄을 적는 순간에 세어 `book_qty` 에 남긴다. 다시 적으면 그 순간의 것으로 바뀐다.
+- 승인하면 `센 수량 - book_qty` 가 승인한 날의 줄(`count`)로 들어간다. 센 뒤에 나간 물건은 되살아나지 않는다. 안 센 품목과 차이가 0 인 품목에는 줄이 없다.
+- 한 품목이라도 0 아래가 되면 승인 전체가 막히고(409) 그 품목을 모두 알려 준다.
+- 승인과 반려는 재고 조사 승인자만 한다. 자기가 시작했거나 한 줄이라도 센 조사는 못 한다(403).
+- 반려해도 적은 줄은 남는다. 다시 센 것만 고쳐 적는다.
+- 잠그는 순서는 조사 → 품목 번호 순서다. 상태가 바뀌는 길, 세는 중이 아닌 조사의 줄이 바뀌지 않는 것, 자기 조사를 승인하지 않는 것, 차이와 재고 줄의 짝은 DB 도 본다. 0 아래인지는 DB 가 보지 않는다.
+- 기록: `count.start`, `count.submit`, `count.approve`, `count.reject`, `count.cancel`. 이유는 남기지 않고, 줄을 적은 것도 기록하지 않는다. 거부된 시도는 `count.read`(보기)와 `count.write`(줄 적기)로도 남는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 역할을 넣는다.
+- 한계: 세는 사람도 `/stock` 에서 화면 수량을 볼 수 있다. 차이를 본 뒤 화면 수량에 맞춰 다시 적어도 처음 센 수량은 남지 않는다. 세고 나서 적기 전에 들어오고 나간 것은 거짓 차이가 된다. 조사 중에 같은 차이를 들어옴·나감으로도 바로잡으면 두 번 반영된다. 승인을 요청해도 승인자에게 알림이 가지 않는다. 목록에 쪽 나누기가 없다.
+
 ## 알림함
 
 결재 차례가 되면 그 사람에게, 결재가 끝나면 올린 사람에게 앱 안에서 알린다 (`/notifications`). 휴대폰이나 메일로 보내지 않는다. 화면을 열거나 새로 고칠 때 숫자가 바뀐다.
@@ -439,7 +455,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

@@ -8,9 +8,9 @@ import { runningBalance } from './stock-balance.js';
 export const QTY_MAX = 9_999_999;   // 한 번에 넣을 수 있는 수량
 export const NOTE_MAX = 200;
 export const MOVE_KINDS = { in: '들어옴', out: '나감' };   // 손으로 적을 수 있는 종류
-// 출하는 orders.js 의 출하 확정에서만, 출하 취소와 반품은 returns.js 에서만, 입고와 입고 취소는 purchase.js 에서만 생긴다.
+// 출하는 orders.js 의 출하 확정에서만, 출하 취소와 반품은 returns.js 에서만, 입고와 입고 취소는 purchase.js 에서만, 재고 조사는 counts.js 의 승인에서만 생긴다.
 export const ENTRY_KINDS = {
-  opening: '처음 재고', ...MOVE_KINDS, ship: '출하', ship_cancel: '출하 취소', return: '반품 (재고로)', receive: '입고', receive_cancel: '입고 취소',
+  opening: '처음 재고', ...MOVE_KINDS, ship: '출하', ship_cancel: '출하 취소', return: '반품 (재고로)', receive: '입고', receive_cancel: '입고 취소', count: '재고 조사',
 };
 const DEFAULT_REVERSE_NOTE = '되돌리기';   // 되돌리는 이유를 적지 않았을 때
 
@@ -34,7 +34,8 @@ export async function itemHasHistory(db, itemId) {
   return (await db.query(
     `SELECT EXISTS (SELECT 1 FROM stock_entries WHERE item_id = $1)
          OR EXISTS (SELECT 1 FROM sales_order_lines WHERE item_id = $1)
-         OR EXISTS (SELECT 1 FROM purchase_orders WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
+         OR EXISTS (SELECT 1 FROM purchase_orders WHERE item_id = $1)
+         OR EXISTS (SELECT 1 FROM stock_count_lines WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
 }
 
 // 품목마다 { 창고 번호: 수량 }. 기록이 없는 품목과 창고는 없다.
@@ -55,7 +56,7 @@ export async function itemEntries(db, itemId, warehouseId = null) {
     `SELECT e.id, to_char(e.on_day, 'YYYY-MM-DD') AS on_day, e.warehouse_id, w.name AS warehouse, e.kind, e.qty, e.item_name, e.note,
             to_char(e.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on, u.display_name AS actor,
             e.reverses_id, back.id AS reversed_by, o.id AS order_id, o.order_no,
-            p.id AS purchase_id, p.po_no
+            p.id AS purchase_id, p.po_no, e.count_id
        FROM stock_entries e
        JOIN warehouses w ON w.id = e.warehouse_id
        LEFT JOIN users u ON u.id = e.actor_id
@@ -92,6 +93,11 @@ export async function movableItems(db) {
       WHERE i.stopped_at IS NULL
          OR EXISTS (SELECT 1 FROM stock_entries WHERE item_id = i.id GROUP BY warehouse_id HAVING sum(qty) > 0)
       ORDER BY i.stopped_at IS NOT NULL, i.code`)).rows;
+}
+
+// 이 창고에 재고 기록이 한 번이라도 있는 품목의 번호. 지금 0 이거나 사용 중지한 것도 들어 있다.
+export async function itemsWithEntries(db, warehouseId) {
+  return (await db.query('SELECT DISTINCT item_id FROM stock_entries WHERE warehouse_id = $1', [warehouseId])).rows.map((r) => r.item_id);
 }
 
 // ── 쓰기: 안쪽 ─────────────────────────────────
@@ -147,11 +153,11 @@ async function refuseNegative(client, line) {
   fail(409, `지금은 ${amount(now)} 있지만 ${short.on} 에는 ${amount(short.had)}뿐이었습니다. ${onDay} 날짜로 ${amount(-qty)} 빼면 그날 0 아래가 됩니다.`);
 }
 
-async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null, shipmentId = null, returnLineId = null, receiptId = null }) {
+async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null, shipmentId = null, returnLineId = null, receiptId = null, countId = null }) {
   const { rows: [made] } = await client.query(
-    `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name, note, actor_id, reverses_id, shipment_id, return_line_id, receipt_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-    [item.id, warehouseId, kind, qty, onDay, item.name, note, actorId, reversesId, shipmentId, returnLineId, receiptId]);
+    `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name, note, actor_id, reverses_id, shipment_id, return_line_id, receipt_id, count_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+    [item.id, warehouseId, kind, qty, onDay, item.name, note, actorId, reversesId, shipmentId, returnLineId, receiptId, countId]);
   return made.id;
 }
 
@@ -235,6 +241,33 @@ export async function addReceiptCancelEntry(client, { receiptId, itemId, warehou
   return insertEntry(client, { ...line, kind: 'receive_cancel', actorId, receiptId });
 }
 
+// 품목을 잠그고 그 창고의 지금 수량을 센다. 재고 조사가 줄을 적는 순간의 화면 수량으로 쓴다.
+export async function lockItemStock(client, { itemId, warehouseId }) {
+  const item = await lockItem(client, itemId);
+  const { rows: [{ qty }] } = await client.query(
+    'SELECT coalesce(sum(qty), 0) AS qty FROM stock_entries WHERE item_id = $1 AND warehouse_id = $2', [item.id, warehouseId]);
+  return { item, qty: Number(qty) };
+}
+
+// 승인된 재고 조사의 차이. counts.js 가 같은 트랜잭션에서만 부른다. lines: [{ itemId, qty, note }], qty 는 0 이 아닌 정수(모자라면 음수).
+// 품목은 번호순으로 잠근다. 하나라도 0 아래가 되면 그 품목을 모두 알리고 아무것도 넣지 않는다. 사용 중지한 품목도 받는다.
+export async function addCountEntries(client, { countId, warehouseId, onDay, actorId, lines }) {
+  const lineOf = new Map(lines.map((l) => [l.itemId, l]));
+  const entries = (await lockItems(client, [...lineOf.keys()])).map((item) => {
+    const { qty, note } = lineOf.get(item.id);
+    return { item, warehouseId, qty, note, onDay };
+  });
+  const problems = [];
+  for (const entry of entries) {
+    const short = await findShortage(client, entry);
+    if (!short) continue;
+    const amount = (n) => `${num(n)}${entry.item.unit}`;
+    problems.push(`${entry.item.name}: 지금 ${amount(short.now)} 있는데 차이가 ${amount(entry.qty)}라서 ${amount(short.lack)} 모자랍니다.`);
+  }
+  if (problems.length > 0) fail(409, `${problems.join(' ')} 이 조사는 하나도 반영하지 않았습니다. 반려하고 다시 세게 해 주세요.`);
+  for (const entry of entries) await insertEntry(client, { ...entry, kind: 'count', actorId, countId });
+}
+
 // ── 쓰기: 화면에서 부르는 것 ──────────────────────
 // 화면에서 온 글자를 수로. 숫자만 있는 글자가 아니면 NaN 이고, 위의 두 함수가 400 으로 막는다.
 export const toQty = (v) => (/^\d{1,10}$/.test(v.trim()) ? Number(v.trim()) : NaN);
@@ -267,6 +300,7 @@ export async function reverseEntry(pool, { entry, note, req }) {
   if (entry.kind === 'opening') fail(409, '처음 재고는 되돌릴 수 없습니다. 들어옴·나감으로 바로잡고 이유를 적어 주세요.');
   if (entry.kind === 'ship') fail(409, '출하로 나간 줄은 여기서 되돌릴 수 없습니다. 주문 화면에서 출하를 취소하거나 반품을 받아 주세요.');
   if (entry.kind === 'receive') fail(409, '입고로 들어온 줄은 여기서 되돌릴 수 없습니다. 발주 화면에서 입고를 취소해 주세요.');
+  if (entry.kind === 'count') fail(409, '재고 조사로 맞춘 줄은 되돌릴 수 없습니다. 다시 조사하거나 들어옴·나감으로 바로잡아 주세요.');
   if (!Object.hasOwn(MOVE_KINDS, entry.kind)) fail(409, '출하 취소, 반품, 입고 취소로 생긴 줄은 되돌릴 수 없습니다.');
   if (entry.reverses_id !== null) fail(409, '되돌리는 줄은 다시 되돌릴 수 없습니다. 필요하면 새로 적어 주세요.');
   const reason = checkNote(note.trim() === '' ? DEFAULT_REVERSE_NOTE : note);

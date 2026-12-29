@@ -196,6 +196,25 @@ export function canReceive(user) {
   return canManageItems(user);
 }
 
+// 재고 조사를 시작하고, 세고, 승인을 요청하고, 그만둘 수 있는가. 재고 담당만 true.
+export function canCountStock(user) {
+  return canManageItems(user);
+}
+
+const isCountApprover = (user) => Boolean(user && Array.isArray(user.roles) && user.roles.includes('count_approver'));
+
+// 재고 조사를 볼 수 있는가. 재고 담당과 재고 조사 승인자만 true.
+export function canReadCounts(user) {
+  return canCountStock(user) || isCountApprover(user);
+}
+
+// 이 조사를 승인·반려할 수 있는가. 승인자만 true 이고, 자기가 시작했거나 한 줄이라도 센 조사는 false.
+// 승인을 기다리는 조사인지는 counts.js 가 따로 본다 (403 이 아니라 409).
+export function canApproveCount(user, count) {
+  if (!count || !isCountApprover(user)) return false;
+  return ![count.started_by, ...count.counter_ids].some((id) => same(id, user.id));
+}
+
 // 단가와 금액을 볼 수 있는가. 영업팀과 경영지원팀만 true.
 export function canSeePrice(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
