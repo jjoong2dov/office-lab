@@ -5,6 +5,7 @@ import express from 'express';
 import { docsByIds } from '../approval-boxes.js';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { ClosedMonthError } from '../db.js';
 import { listWarehouses } from '../items.js';
 import { isKey } from '../orders.js';
 import { canReadApproval, canReceive, canSeeCost } from '../policy.js';
@@ -45,7 +46,7 @@ export function purchaseRoutes(pool) {
     try {
       await work();
     } catch (e) {
-      if (!(e instanceof PurchaseError || e instanceof StockError)) throw e;
+      if (!(e instanceof PurchaseError || e instanceof StockError || e instanceof ClosedMonthError)) throw e;
       return res.status(e.status).send(await page(e));
     }
     return res.redirect(to);

@@ -8,7 +8,7 @@ import { withTransaction } from './db.js';
 import { canReadSales } from './policy.js';
 import { todayInSeoul } from './stock.js';
 
-export const SALE_KINDS = { sale: '판매', cancel: '출하 취소', return: '반품' };
+export const SALE_KINDS = { sale: '판매', cancel: '출하 취소', return: '반품', correction: '정정' };
 
 // 업무 오류. status 는 응답 코드, message 는 화면에 보여 줄 말이다.
 export class SaleError extends Error {
@@ -45,12 +45,12 @@ export function withUnrecorded(pool) {
 // 있는 달의 YYYY-MM 인가
 export const isMonth = (v) => typeof v === 'string' && isDay(`${v}-01`);
 
-// 그 달(판매 날짜)의 판매와 반대 기록. 최근 것부터. month 는 isMonth 를 통과한 글자다.
+// 그 달(판매 날짜)의 판매와 반대 기록과 정정. 정정에는 주문이 없다. 최근 것부터. month 는 isMonth 를 통과한 글자다.
 export async function listSales(db, month) {
   return (await db.query(
     `SELECT a.id, a.kind, a.reverses_sale_id, to_char(a.sold_on, 'YYYY-MM-DD') AS sold_on, a.partner_name, a.order_id, o.order_no, a.amount,
-            to_char(a.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on
-       FROM sales a JOIN sales_orders o ON o.id = a.order_id
+            to_char(a.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on, a.correction_id, to_char(c.original_on, 'YYYY-MM-DD') AS original_on
+       FROM sales a LEFT JOIN sales_orders o ON o.id = a.order_id LEFT JOIN corrections c ON c.id = a.correction_id
       WHERE a.sold_on >= $1::date AND a.sold_on < $1::date + interval '1 month'
       ORDER BY a.sold_on DESC, a.id DESC`, [`${month}-01`])).rows;
 }
@@ -60,8 +60,9 @@ export async function findSale(db, id) {
   if (toId(id) === null) return null;
   const { rows: [sale] } = await db.query(
     `SELECT a.id, a.kind, a.reverses_sale_id, a.shipment_id, a.order_id, o.order_no, a.partner_name, to_char(a.sold_on, 'YYYY-MM-DD') AS sold_on, a.amount,
-            a.created_at, u.display_name AS creator
-       FROM sales a JOIN sales_orders o ON o.id = a.order_id JOIN users u ON u.id = a.created_by WHERE a.id = $1`, [id]);
+            a.created_at, u.display_name AS creator, a.correction_id, to_char(c.original_on, 'YYYY-MM-DD') AS original_on
+       FROM sales a LEFT JOIN sales_orders o ON o.id = a.order_id LEFT JOIN corrections c ON c.id = a.correction_id
+       JOIN users u ON u.id = a.created_by WHERE a.id = $1`, [id]);
   if (!sale) return null;
   const { rows: lines } = await db.query(
     `SELECT s.item_name, s.unit, s.qty, s.unit_price, s.amount
@@ -140,6 +141,13 @@ export async function reverseSale(client, { shipmentId, returnId = null, onDay, 
       [id, l.order_line_id, l.item_id, l.item_name, l.unit, l.qty, l.unit_price, String(amountOf(l))]);
   }
   return id;
+}
+
+// 정정 한 줄. closing.js 가 같은 트랜잭션에서만 부른다. 출하도 품목 줄도 없고 금액만 있다. 음수일 수 있다.
+export async function addCorrectionSale(client, { correctionId, partner, amount, onDay, actorId }) {
+  await client.query(
+    `INSERT INTO sales(kind, correction_id, partner_id, partner_name, sold_on, amount, created_by) VALUES ('correction', $1, $2, $3, $4, $5, $6)`,
+    [correctionId, partner.id, partner.name, onDay, amount, actorId]);
 }
 
 // 화면에서 온 것. 판매와 감사 기록을 한 트랜잭션에 넣는다.

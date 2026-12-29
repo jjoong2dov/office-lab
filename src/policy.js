@@ -248,6 +248,21 @@ export function canReadSales(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
 }
 
+// 달을 마감할 수 있는가. roles 에 closer 가 있을 때만 true. 부서장이라고, 시스템 관리자라고 되지 않는다.
+export function canCloseMonth(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('closer'));
+}
+
+// 마감한 달에서 빠진 것을 정정으로 적을 수 있는가. 경영지원팀만 true.
+export function canCorrect(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 마감과 정정을 볼 수 있는가. 경영지원팀과 마감 담당만 true.
+export function canReadClosing(user) {
+  return canCorrect(user) || canCloseMonth(user);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

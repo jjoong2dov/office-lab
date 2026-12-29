@@ -102,7 +102,7 @@ export async function cancelShipment(pool, { shipmentId, reason, req }) {
     await client.query('INSERT INTO shipment_cancels(shipment_id, reason, cancelled_by, cancelled_on) VALUES ($1, $2, $3, $4)',
       [shipment.id, text, actorId, today]);
     await addShipmentCancelEntries(client, {
-      shipmentId: shipment.id, warehouseId: shipment.warehouse_id, onDay: shipment.shipped_on, actorId,
+      shipmentId: shipment.id, warehouseId: shipment.warehouse_id, shippedOn: shipment.shipped_on, today, actorId,
       lines: shipment.lines.map((l) => ({ itemId: l.item_id, qty: l.qty })),
     });
     await reverseSale(client, { shipmentId: shipment.id, onDay: today, actorId });

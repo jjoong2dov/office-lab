@@ -3,6 +3,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { ClosedMonthError } from '../db.js';
 import {
   CODE_PATTERN, ItemError, NAME_MAX, PARTNER_KINDS, UNIT_MAX, create, findItem, findPartner,
   listItems, listPartners, listWarehouses, remove, selectableItems, setStopped, update,
@@ -49,7 +50,7 @@ export function itemRoutes(pool) {
     try {
       out = await work();
     } catch (e) {
-      if (!(e instanceof ItemError || e instanceof StockError)) throw e;
+      if (!(e instanceof ItemError || e instanceof StockError || e instanceof ClosedMonthError)) throw e;
       if (e.status === 404) return notFound(req, res);
       return res.status(e.status).send(await page(e.message));
     }

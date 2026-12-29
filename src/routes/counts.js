@@ -8,6 +8,7 @@ import {
   COUNT_STATUS, CountError, addItem, addableItems, approveCount, cancelCount, findCount, listCounts, rejectCount, startCount, submitCount,
   writeLine, writeReason,
 } from '../counts.js';
+import { ClosedMonthError } from '../db.js';
 import { listWarehouses } from '../items.js';
 import { canApproveCount, canCountStock, canReadCounts } from '../policy.js';
 import { NOTE_MAX, QTY_MAX, StockError } from '../stock.js';
@@ -55,7 +56,7 @@ export function countRoutes(pool) {
     try {
       result = await work();
     } catch (e) {
-      if (!(e instanceof CountError || e instanceof StockError)) throw e;
+      if (!(e instanceof CountError || e instanceof StockError || e instanceof ClosedMonthError)) throw e;
       if (e.status === 403) return deny(req, res, e.message, req.params.id);
       return res.status(e.status).send(await page(e.message));
     }

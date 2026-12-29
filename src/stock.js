@@ -8,9 +8,10 @@ import { runningBalance } from './stock-balance.js';
 export const QTY_MAX = 9_999_999;   // 한 번에 넣을 수 있는 수량
 export const NOTE_MAX = 200;
 export const MOVE_KINDS = { in: '들어옴', out: '나감' };   // 손으로 적을 수 있는 종류
-// 출하는 orders.js 의 출하 확정에서만, 출하 취소와 반품은 returns.js 에서만, 입고와 입고 취소는 purchase.js 에서만, 재고 조사는 counts.js 의 승인에서만 생긴다.
+// 출하는 orders.js 의 출하 확정에서만, 출하 취소와 반품은 returns.js 에서만, 입고와 입고 취소는 purchase.js 에서만, 재고 조사는 counts.js 의 승인에서만, 정정은 closing.js 에서만 생긴다.
 export const ENTRY_KINDS = {
   opening: '처음 재고', ...MOVE_KINDS, ship: '출하', ship_cancel: '출하 취소', return: '반품 (재고로)', receive: '입고', receive_cancel: '입고 취소', count: '재고 조사',
+  correction: '정정',
 };
 const DEFAULT_REVERSE_NOTE = '되돌리기';   // 되돌리는 이유를 적지 않았을 때
 
@@ -59,7 +60,7 @@ export async function itemEntries(db, itemId, warehouseId = null) {
     `SELECT e.id, to_char(e.on_day, 'YYYY-MM-DD') AS on_day, e.warehouse_id, w.name AS warehouse, e.kind, e.qty, e.item_name, e.note,
             to_char(e.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on, u.display_name AS actor,
             e.reverses_id, back.id AS reversed_by, o.id AS order_id, o.order_no,
-            p.id AS purchase_id, p.po_no, e.count_id
+            p.id AS purchase_id, p.po_no, e.count_id, e.correction_id, to_char(c.original_on, 'YYYY-MM-DD') AS original_on
        FROM stock_entries e
        JOIN warehouses w ON w.id = e.warehouse_id
        LEFT JOIN users u ON u.id = e.actor_id
@@ -70,6 +71,7 @@ export async function itemEntries(db, itemId, warehouseId = null) {
        LEFT JOIN sales_orders o ON o.id = s.order_id
        LEFT JOIN receipts rc ON rc.id = e.receipt_id
        LEFT JOIN purchase_orders p ON p.id = rc.purchase_order_id
+       LEFT JOIN corrections c ON c.id = e.correction_id
       WHERE e.item_id = $1 AND ($2::bigint IS NULL OR e.warehouse_id = $2)
       ORDER BY e.on_day DESC, e.id DESC`, [itemId, warehouseId]);
   return rows;
@@ -156,12 +158,18 @@ async function refuseNegative(client, line) {
   fail(409, `지금은 ${amount(now)} 있지만 ${short.on} 에는 ${amount(short.had)}뿐이었습니다. ${onDay} 날짜로 ${amount(-qty)} 빼면 그날 0 아래가 됩니다.`);
 }
 
-async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null, shipmentId = null, returnLineId = null, receiptId = null, countId = null }) {
+async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null, shipmentId = null, returnLineId = null, receiptId = null, countId = null, correctionId = null }) {
   const { rows: [made] } = await client.query(
-    `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name, note, actor_id, reverses_id, shipment_id, return_line_id, receipt_id, count_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-    [item.id, warehouseId, kind, qty, onDay, item.name, note, actorId, reversesId, shipmentId, returnLineId, receiptId, countId]);
+    `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name, note, actor_id, reverses_id, shipment_id, return_line_id, receipt_id, count_id, correction_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+    [item.id, warehouseId, kind, qty, onDay, item.name, note, actorId, reversesId, shipmentId, returnLineId, receiptId, countId, correctionId]);
   return made.id;
+}
+
+// 취소의 반대 줄이 들어갈 날. 원래 날짜(onDay)로 넣지만, 그 달을 마감했으면 취소한 날(today)이다. DB 의 짝 확인도 같은 함수(month_closed)로 정한다.
+// month_closed 는 공유 잠금을 잡으므로, 답을 들은 다음 이 트랜잭션이 끝나기 전에 마감되는 일은 없다.
+async function cancelDay(client, onDay, today) {
+  return (await client.query('SELECT month_closed($1::date) AS yes', [onDay])).rows[0].yes ? today : onDay;
 }
 
 // ── 쓰기: 트랜잭션 안에서 부르는 것 ────────────────
@@ -211,8 +219,9 @@ export async function addShipmentEntries(client, { shipmentId, warehouseId, onDa
 }
 
 // 취소한 출하의 재고 줄. 되돌리기(reverseEntry)처럼 원래 줄과 같은 창고·같은 날짜(보낸 날)에 반대 줄을 더한다. 물건은 나간 적이 없기 때문이다.
-// 더하기만 하므로 0 아래가 될 수 없고, 사용 중지한 품목도 받는다. lines: [{ itemId, qty }], qty 는 양의 정수.
-export async function addShipmentCancelEntries(client, { shipmentId, warehouseId, onDay, actorId, lines }) {
+// 보낸 달을 마감했으면 오늘 날짜로 더한다. 더하기만 하므로 0 아래가 될 수 없고, 사용 중지한 품목도 받는다. lines: [{ itemId, qty }], qty 는 양의 정수.
+export async function addShipmentCancelEntries(client, { shipmentId, warehouseId, shippedOn, today, actorId, lines }) {
+  const onDay = await cancelDay(client, shippedOn, today);
   const qtyOf = new Map(lines.map((l) => [l.itemId, l.qty]));
   for (const item of await lockItems(client, [...qtyOf.keys()])) {
     await insertEntry(client, { item, warehouseId, kind: 'ship_cancel', qty: qtyOf.get(item.id), onDay, actorId, shipmentId });
@@ -232,8 +241,9 @@ export async function addReceiptEntry(client, { receiptId, itemId, warehouseId, 
   return insertEntry(client, { item, warehouseId, kind: 'receive', qty, onDay, actorId, receiptId });
 }
 
-// 취소한 입고의 반대 줄. 출하 취소처럼 원래 줄의 날짜(받은 날)로 뺀다. 그사이 나가서 어느 날이든 0 아래가 되면 409.
-export async function addReceiptCancelEntry(client, { receiptId, itemId, warehouseId, qty, onDay, actorId }) {
+// 취소한 입고의 반대 줄. 출하 취소처럼 원래 줄의 날짜(받은 날)로, 그 달을 마감했으면 오늘 날짜로 뺀다. 그사이 나가서 어느 날이든 0 아래가 되면 409.
+export async function addReceiptCancelEntry(client, { receiptId, itemId, warehouseId, qty, receivedOn, today, actorId }) {
+  const onDay = await cancelDay(client, receivedOn, today);
   const item = await lockItem(client, itemId);
   const line = { item, warehouseId, qty: -qty, onDay };
   const short = await findShortage(client, line);
@@ -271,6 +281,14 @@ export async function addCountEntries(client, { countId, warehouseId, onDay, act
   for (const entry of entries) await insertEntry(client, { ...entry, kind: 'count', actorId, countId });
 }
 
+// 정정 한 줄. closing.js 가 같은 트랜잭션에서만 부른다. qty 는 들어옴이면 양수, 나감이면 음수. 창고는 부르는 쪽이 이미 봤다.
+// 이미 있었던 거래라 사용 중지한 품목도 받는다.
+export async function addCorrectionEntry(client, { correctionId, itemId, warehouseId, qty, onDay, note, actorId }) {
+  const line = { item: await lockItem(client, itemId), warehouseId, qty, onDay };
+  if (qty < 0) await refuseNegative(client, line);
+  return insertEntry(client, { ...line, kind: 'correction', note, actorId, correctionId });
+}
+
 // ── 쓰기: 화면에서 부르는 것 ──────────────────────
 // 화면에서 온 글자를 수로. 숫자만 있는 글자가 아니면 NaN 이고, 위의 두 함수가 400 으로 막는다.
 export const toQty = (v) => (/^\d{1,10}$/.test(v.trim()) ? Number(v.trim()) : NaN);
@@ -304,6 +322,7 @@ export async function reverseEntry(pool, { entry, note, req }) {
   if (entry.kind === 'ship') fail(409, '출하로 나간 줄은 여기서 되돌릴 수 없습니다. 주문 화면에서 출하를 취소하거나 반품을 받아 주세요.');
   if (entry.kind === 'receive') fail(409, '입고로 들어온 줄은 여기서 되돌릴 수 없습니다. 발주 화면에서 입고를 취소해 주세요.');
   if (entry.kind === 'count') fail(409, '재고 조사로 맞춘 줄은 되돌릴 수 없습니다. 다시 조사하거나 들어옴·나감으로 바로잡아 주세요.');
+  if (entry.kind === 'correction') fail(409, '정정으로 생긴 줄은 되돌릴 수 없습니다. 잘못 넣었으면 반대 정정을 새로 적어 주세요.');
   if (!Object.hasOwn(MOVE_KINDS, entry.kind)) fail(409, '출하 취소, 반품, 입고 취소로 생긴 줄은 되돌릴 수 없습니다.');
   if (entry.reverses_id !== null) fail(409, '되돌리는 줄은 다시 되돌릴 수 없습니다. 필요하면 새로 적어 주세요.');
   const reason = checkNote(note.trim() === '' ? DEFAULT_REVERSE_NOTE : note);

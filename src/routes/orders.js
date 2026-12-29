@@ -5,6 +5,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { currentPrices } from '../costs.js';
+import { ClosedMonthError } from '../db.js';
 import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
@@ -56,7 +57,7 @@ export function orderRoutes(pool) {
     try {
       out = await work();
     } catch (e) {
-      if (!(e instanceof OrderError || e instanceof StockError || e instanceof ReturnError)) throw e;
+      if (!(e instanceof OrderError || e instanceof StockError || e instanceof ReturnError || e instanceof ClosedMonthError)) throw e;
       return res.status(e.status).send(await page(e));
     }
     return res.redirect(to(out));

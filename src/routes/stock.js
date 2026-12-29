@@ -3,6 +3,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { ClosedMonthError } from '../db.js';
 import { findItem, listItems, listWarehouses } from '../items.js';
 import { canManageItems, canReadCounts } from '../policy.js';
 import { waitingByItem } from '../returns.js';
@@ -11,6 +12,7 @@ import {
   todayInSeoul, totalOf, writeEntry,
 } from '../stock.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
+import { correctionMark } from './closing.js';
 
 const FIELDS = ['item', 'warehouse', 'kind', 'qty', 'on', 'note'];
 // 요청에서 쓰는 칸만, 글자 하나인 것만 읽는다.
@@ -46,7 +48,7 @@ export function stockRoutes(pool) {
     try {
       await work();
     } catch (e) {
-      if (!(e instanceof StockError)) throw e;
+      if (!(e instanceof StockError || e instanceof ClosedMonthError)) throw e;
       return res.status(e.status).send(await page(e.message));
     }
     return res.redirect(to);
@@ -129,12 +131,13 @@ ${errorLine(error)}
 <label>이유 (비워도 됩니다) <input name="note" value="${esc(mine ? undo.note : '')}" maxlength="${NOTE_MAX}"></label>
 <button class="btn danger">반대 줄 더하기</button></form></details></td>`;
     };
-    // 주문이나 발주에서 생긴 줄은 이유 대신 그 번호로 가는 링크를, 재고 조사의 줄은 이유와 링크를 같이 보여 준다.
+    // 주문이나 발주에서 생긴 줄은 이유 대신 그 번호로 가는 링크를, 재고 조사와 정정의 줄은 이유와 링크를 같이 보여 준다.
     // 재고 조사를 볼 수 없는 사람에게는 링크 없이 번호만 보인다.
     const countMark = (id) => (canReadCounts(req.user) ? `<a href="/counts/${id}">재고 조사 ${id}번</a>` : `<span class="meta">재고 조사 ${id}번</span>`);
     const why = (e) => (e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>`
       : e.purchase_id ? `<a href="/purchases/${e.purchase_id}">${esc(e.po_no)}</a>`
-        : e.count_id ? `${esc(e.note)}<br>${countMark(e.count_id)}` : esc(e.note));
+        : e.count_id ? `${esc(e.note)}<br>${countMark(e.count_id)}`
+          : e.correction_id ? `${esc(e.note)}<br>${correctionMark(req.user, e.correction_id, e.original_on)}` : esc(e.note));
     const row = (e) => `<tr data-entry="${e.id}" data-balance="${e.balance}" id="entry-${e.id}"><td class="day" data-label="날짜">${e.on_day}${e.written_on === e.on_day ? '' : `<br><span class="meta">${e.written_on} 적음</span>`}</td>
 <td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ` 되돌림${jump(e.reverses_id, '원래 줄')}` : ''}${e.reversed_by ? jump(e.reversed_by, '되돌린 줄') : ''}</td>
 <td class="num" data-label="수량">${signed(e.qty)}</td><td class="reason" data-label="이유">${why(e)}</td><td data-label="적은 사람">${esc(e.actor)}</td><td class="num" data-label="남은 수량"><b>${num(e.balance)}</b></td>${manage ? undoCell(e) : ''}</tr>`;

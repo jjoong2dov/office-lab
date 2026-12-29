@@ -40,6 +40,7 @@ export const ROLES = [
   ['moon', 'stock_admin'],   // 25편. 품목·거래처·재고 기록을 넣고 바꾼다.
   ['yoon', 'count_approver'],   // 31편. 재고 조사를 승인한다. 자기가 센 조사는 승인하지 못한다.
   ['yoon', 'cost_viewer'],   // 32편. 원가와 그것을 짐작할 수 있는 값을 보고, 원가를 넣는다.
+  ['yoon', 'closer'],   // 33편. 달을 마감한다.
 ];
 
 // 입사일 (17편)
@@ -115,7 +116,7 @@ export const ITEMS = [
   ['STAPLER', '스테이플러', '개'],   // 재고 기록이 없어 지울 수 있는 품목이다
 ];
 
-// 처음 재고 (25편): 품목 코드, 창고, 수량. 날짜는 오늘(한국 날짜)에서 30일 전이다.
+// 처음 재고 (25편): 품목 코드, 창고, 수량. 날짜는 지지난달(한국 날짜) 1일이다 (33편에서 옮겼다. 두 달을 차례로 마감해 볼 수 있다).
 export const OPENING_STOCK = [
   ['PAPER-A4', '본사 창고', 40],
   ['PEN-BK', '본사 창고', 300],
@@ -131,6 +132,9 @@ export const STOCK_MOVES = [
   ['TONER-01', '본사 창고', 6, 'in', 5, '다온종이에서 들어옴'],
   ['TONER-01', '본사 창고', 2, 'out', 4, '2층 복합기 두 대'],
 ];
+
+// 지난달의 거래 (33편): 품목 코드, 창고, 종류, 수량, 이유. 날짜는 지난달(한국 날짜) 10일이다.
+export const LAST_MONTH_MOVE = ['PEN-BK', '본사 창고', 'in', 20, '다온종이에서 들어옴'];
 
 // 부족 기준 (26편): 품목 코드, 수량
 export const LOW_AT = [['TONER-01', 6], ['PAPER-A4', 20]];
@@ -262,6 +266,13 @@ async function stockPlace(client, code, warehouse, daysAgo) {
   return (await client.query(
     `SELECT i.id AS "itemId", w.id AS "warehouseId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, 'YYYY-MM-DD') AS "onDay"
        FROM items i, warehouses w WHERE i.code = $1 AND w.name = $2 AND i.stopped_at IS NULL`, [code, warehouse, daysAgo])).rows[0];
+}
+
+// months 달 앞(한국 날짜)의 day 일이 오늘에서 며칠 전인가
+async function daysSince(client, months, day) {
+  return (await client.query(
+    `SELECT today - ((date_trunc('month', today) - $1::int * interval '1 month')::date + $2::int - 1) AS n
+       FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) t`, [months, day])).rows[0].n;
 }
 
 // 들어옴·나감 여러 줄. 적은 사람은 moon. 품목이 없거나 사용 중지됐으면 그 줄은 건너뛴다.
@@ -509,8 +520,9 @@ export async function seed(pool) {
     }
     if ((await client.query('SELECT 1 FROM items LIMIT 1')).rowCount === 0) {
       for (const row of ITEMS) await client.query('INSERT INTO items(code, name, unit) VALUES ($1, $2, $3)', row);
+      const openedAgo = await daysSince(client, 2, 1);
       for (const [code, warehouse, qty] of OPENING_STOCK) {
-        await addOpeningEntry(client, { ...await stockPlace(client, code, warehouse, 30), qty, actorId: null });
+        await addOpeningEntry(client, { ...await stockPlace(client, code, warehouse, openedAgo), qty, actorId: null });
       }
     }
     // 들어옴·나감과 부족 기준은 들어옴·나감이 하나도 없을 때만. 앞 편의 DB 를 이어 쓰면 품목이 이미 있어서 따로 본다.
@@ -521,6 +533,17 @@ export async function seed(pool) {
     if ((await client.query('SELECT 1 FROM partners LIMIT 1')).rowCount === 0) {
       for (const row of PARTNERS) await client.query('INSERT INTO partners(name, kind) VALUES ($1, $2)', row);
     }
+  });
+  // 지난달의 거래. 그 품목에 들어옴이 하나도 없을 때만. 앞 편의 DB 를 이어 쓰다가 처음 재고가 그날보다 늦거나 이미 마감한 달이 있으면 넣지 않는다.
+  await withTransaction(pool, async (client) => {
+    const [code, warehouse, kind, qty, note] = LAST_MONTH_MOVE;
+    const daysAgo = await daysSince(client, 1, 10);
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM stock_entries o JOIN items i ON i.id = o.item_id JOIN warehouses w ON w.id = o.warehouse_id
+        WHERE o.kind = 'opening' AND i.code = $1 AND w.name = $2 AND o.on_day <= (now() AT TIME ZONE 'Asia/Seoul')::date - $3::int
+          AND NOT EXISTS (SELECT 1 FROM stock_entries e WHERE e.item_id = i.id AND e.kind = 'in')
+          AND NOT EXISTS (SELECT 1 FROM month_closes)`, [code, warehouse, daysAgo]);
+    if (rowCount > 0) await addMoves(client, [[code, warehouse, daysAgo, kind, qty, note]]);
   });
   // 주문과 그때 더 들어온 재고. 주문이 하나도 없을 때만. 거래처나 품목이 없거나 사용 중지됐으면 둘 다 넣지 않는다.
   await withTransaction(pool, async (client) => {

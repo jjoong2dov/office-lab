@@ -26,6 +26,14 @@ export async function listCounts(db) {
       GROUP BY c.id, w.name, u.display_name ORDER BY c.id DESC`)).rows;
 }
 
+// 그날까지 시작했는데 아직 끝나지 않은 조사. 마감 전의 확인 목록이 쓴다.
+export async function openCounts(db, day) {
+  return (await db.query(
+    `SELECT c.id, w.name AS warehouse, c.status, to_char(c.started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS started_on
+       FROM stock_counts c JOIN warehouses w ON w.id = c.warehouse_id
+      WHERE c.status IN ('counting', 'submitted') AND (c.started_at AT TIME ZONE 'Asia/Seoul')::date <= $1::date ORDER BY c.id`, [day])).rows;
+}
+
 // 조사 하나와 그 줄. 없으면 null. diff 는 안 센 줄이면 null 이다. counter_ids 는 줄을 적은 사람들.
 export async function findCount(db, id) {
   if (toId(id) === null) return null;

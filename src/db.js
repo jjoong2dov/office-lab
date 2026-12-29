@@ -15,7 +15,12 @@ export function createPool(url = process.env.DATABASE_URL) {
   return new pg.Pool({ connectionString: url, max: 5 });
 }
 
-// 한 트랜잭션으로 묶어 실행한다. fn 이 오류를 던지면 전부 되돌리고 그 오류를 다시 던진다.
+// 마감한 달의 날짜로 넣으려 했다 (33편). 넣는 길이 여럿이라 DB 트리거가 오류 코드 MC001 로 막고, 여기서 한 번에 바꾼다.
+export class ClosedMonthError extends Error {
+  constructor() { super('마감한 달입니다. 정정으로 적어 주세요'); this.status = 409; }
+}
+
+// 한 트랜잭션으로 묶어 실행한다. fn 이 오류를 던지면 전부 되돌리고 그 오류를 다시 던진다 (MC001 은 ClosedMonthError 로).
 export async function withTransaction(pool, fn) {
   const client = await pool.connect();
   try {
@@ -25,7 +30,7 @@ export async function withTransaction(pool, fn) {
     return out;
   } catch (e) {
     await client.query('ROLLBACK');
-    throw e;
+    throw e.code === 'MC001' ? new ClosedMonthError() : e;
   } finally {
     client.release();
   }

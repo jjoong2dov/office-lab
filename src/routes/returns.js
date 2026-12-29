@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { ClosedMonthError } from '../db.js';
 import { isKey } from '../orders.js';
 import { canShip } from '../policy.js';
 import { RETURN_DAYS, canReturn, lastReturnDay } from '../return-rules.js';
@@ -37,7 +38,7 @@ export function returnRoutes(pool) {
     try {
       await work();
     } catch (e) {
-      if (!(e instanceof ReturnError || e instanceof StockError)) throw e;
+      if (!(e instanceof ReturnError || e instanceof StockError || e instanceof ClosedMonthError)) throw e;
       return res.status(e.status).send(await page(e));
     }
     return res.redirect(to);

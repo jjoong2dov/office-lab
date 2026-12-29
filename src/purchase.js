@@ -235,7 +235,7 @@ export async function cancelReceipt(pool, { receipt, reason, req }) {
     await client.query('INSERT INTO receipt_cancels(receipt_id, reason, cancelled_by, cancelled_on) VALUES ($1, $2, $3, $4)', [receipt.id, text, actorId, today]);
     if (receipt.qty > 0) {
       await addReceiptCancelEntry(client, {
-        receiptId: receipt.id, itemId: purchase.item_id, warehouseId: receipt.warehouse_id, qty: receipt.qty, onDay: receipt.received_on, actorId,
+        receiptId: receipt.id, itemId: purchase.item_id, warehouseId: receipt.warehouse_id, qty: receipt.qty, receivedOn: receipt.received_on, today, actorId,
       });
       if (purchase.status === 'done') await client.query(`UPDATE purchase_orders SET status = 'open', closed_at = NULL WHERE id = $1`, [purchase.id]);
     }

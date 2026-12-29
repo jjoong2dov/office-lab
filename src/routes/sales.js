@@ -3,10 +3,12 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { ClosedMonthError } from '../db.js';
 import { canReadSales, canRecordSales } from '../policy.js';
 import { SALE_KINDS, SaleError, findSale, isMonth, listSales, submitSales, unrecordedShipments } from '../sales.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
+import { correctionMark } from './closing.js';
 
 const won = (v) => `${BigInt(v).toLocaleString('ko-KR')}원`;
 const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error)}</p>` : '');
@@ -34,9 +36,9 @@ export function saleRoutes(pool) {
     const pickCell = (s) => (can
       ? `<td data-label="고르기"><input type="checkbox" name="shipment" value="${s.id}"${picked.includes(s.id) ? ' checked' : ''} aria-label="${esc(s.order_no)} ${s.shipped_on} 출하"></td>` : '');
     const waitingRow = (s) => `<tr data-unrecorded="${s.id}">${pickCell(s)}<td class="day" data-label="보낸 날">${s.shipped_on}</td><td data-label="거래처">${esc(s.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${s.order_id}#shipment-${s.id}">${esc(s.order_no)}</a>${s.returned ? '<br><span class="meta">반품 있음</span>' : ''}</td><td class="num" data-label="금액">${won(s.amount)}</td><td data-label="지난 날">${s.days > 0 ? `${s.days}일 지남` : '오늘'}</td></tr>`;
-    const kindCell = (a) => (a.kind === 'sale' ? SALE_KINDS.sale
+    const kindCell = (a) => (a.kind === 'sale' ? SALE_KINDS.sale : a.kind === 'correction' ? correctionMark(req.user, a.correction_id, a.original_on)
       : `<span class="tag gray">${SALE_KINDS[a.kind]}</span><br><a href="/sales/${a.reverses_sale_id}">원래 판매 (${a.reverses_sale_id}번)</a>`);
-    const saleRow = (a) => `<tr data-sale="${a.id}"><td class="day" data-label="판매 날짜"><a href="/sales/${a.id}">${a.sold_on}</a></td><td data-label="종류">${kindCell(a)}</td><td data-label="거래처">${esc(a.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${a.order_id}">${esc(a.order_no)}</a></td><td class="num" data-label="금액">${won(a.amount)}</td><td class="day" data-label="적은 날">${a.written_on}</td></tr>`;
+    const saleRow = (a) => `<tr data-sale="${a.id}"><td class="day" data-label="판매 날짜"><a href="/sales/${a.id}">${a.sold_on}</a></td><td data-label="종류">${kindCell(a)}</td><td data-label="거래처">${esc(a.partner_name)}</td><td class="doc-no" data-label="주문 번호">${a.order_id ? `<a href="/orders/${a.order_id}">${esc(a.order_no)}</a>` : ''}</td><td class="num" data-label="금액">${won(a.amount)}</td><td class="day" data-label="적은 날">${a.written_on}</td></tr>`;
     const waitingTable = `<table class="cards"><thead><tr>${can ? '<th>고르기</th>' : ''}<th>보낸 날</th><th>거래처</th><th>주문 번호</th><th class="num">금액</th><th>지난 날</th></tr></thead><tbody>
 ${waiting.map(waitingRow).join('\n')}
 </tbody></table>`;
@@ -83,7 +85,7 @@ ${sales.map(saleRow).join('\n')}
     try {
       made = await submitSales(pool, { shipmentIds, req });
     } catch (e) {
-      if (!(e instanceof SaleError)) throw e;
+      if (!(e instanceof SaleError || e instanceof ClosedMonthError)) throw e;
       return res.status(e.status).send(await listPage(req, { month: await thisMonth(), error: e.message, picked: shipmentIds }));
     }
     // 방금 적은 것이 보이는 달로 간다. 여러 달이면 가장 최근 달.
@@ -98,8 +100,16 @@ ${sales.map(saleRow).join('\n')}
       return;
     }
     const row = (l) => `<tr><td data-label="품목">${esc(l.item_name)}</td><td class="num" data-label="수량">${l.qty.toLocaleString('ko-KR')}${esc(l.unit)}</td><td class="num" data-label="단가">${won(l.unit_price)}</td><td class="num" data-label="금액">${won(l.amount)}</td></tr>`;
-    const reversal = sale.kind !== 'sale';
-    const title = `판매 ${sale.id}${reversal ? ` (${SALE_KINDS[sale.kind]})` : ''}`;
+    const correction = sale.kind === 'correction';
+    const reversal = sale.kind !== 'sale' && !correction;
+    const title = `판매 ${sale.id}${sale.kind === 'sale' ? '' : ` (${SALE_KINDS[sale.kind]})`}`;
+    const source = correction
+      ? `<dt>정정</dt><dd>${correctionMark(req.user, sale.correction_id, sale.original_on)} <span class="meta">원래 날짜 ${sale.original_on}</span></dd>`
+      : `<dt>주문</dt><dd><a href="/orders/${sale.order_id}">${esc(sale.order_no)}</a></dd><dt>출하</dt><dd><a href="/orders/${sale.order_id}#shipment-${sale.shipment_id}">${sale.shipment_id}번 출하</a></dd>`;
+    const lines = correction ? '<p class="meta">정정에는 품목 줄이 없고 금액만 있습니다.</p>'
+      : `<table class="cards"><thead><tr><th>품목</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th></tr></thead><tbody>
+${sale.lines.map(row).join('\n')}
+</tbody></table>`;
     const original = reversal ? `<dt>원래 판매</dt><dd><a href="/sales/${sale.reverses_sale_id}">판매 ${sale.reverses_sale_id}</a></dd>` : '';
     const reversed = sale.reversals.length === 0 ? '' : `<section class="card"><h2>반대 기록</h2>
 <ul class="ships">${sale.reversals.map((b) => `<li><a href="/sales/${b.id}">판매 ${b.id}</a> · ${SALE_KINDS[b.kind]} · ${b.sold_on} · ${won(b.amount)}</li>`).join('')}</ul>
@@ -109,12 +119,10 @@ ${sales.map(saleRow).join('\n')}
       body: `<p class="meta"><a href="/sales?month=${sale.sold_on.slice(0, 7)}">판매</a></p>
 <h1>${title}</h1>
 ${NOTICE}
-<section class="card"><dl class="fields"><dt>판매 날짜</dt><dd>${sale.sold_on} <span class="meta">${reversal ? '반대 기록이 생긴 날' : '보낸 날'}</span></dd>${original}<dt>거래처</dt><dd>${esc(sale.partner_name)}</dd>
-<dt>주문</dt><dd><a href="/orders/${sale.order_id}">${esc(sale.order_no)}</a></dd><dt>출하</dt><dd><a href="/orders/${sale.order_id}#shipment-${sale.shipment_id}">${sale.shipment_id}번 출하</a></dd>
+<section class="card"><dl class="fields"><dt>판매 날짜</dt><dd>${sale.sold_on} <span class="meta">${correction ? '정정을 적은 날' : reversal ? '반대 기록이 생긴 날' : '보낸 날'}</span></dd>${original}<dt>거래처</dt><dd>${esc(sale.partner_name)}</dd>
+${source}
 <dt>적은 사람</dt><dd>${esc(sale.creator)}</dd><dt>적은 때</dt><dd>${fmtDate(sale.created_at)}</dd></dl></section>
-<table class="cards"><thead><tr><th>품목</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th></tr></thead><tbody>
-${sale.lines.map(row).join('\n')}
-</tbody></table>
+${lines}
 <p>판매 금액 <b>${won(sale.amount)}</b> <span class="meta">세금은 넣지 않은 금액</span></p>
 ${reversed}`,
     }));
