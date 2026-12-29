@@ -32,6 +32,7 @@ export const ROLES = [
   ['moon', 'form_admin'],
   ['yoon', 'leave_admin'],   // 17편. 모두의 연차를 보고 조정한다. 자기 연차는 조정하지 못한다.
   ['moon', 'card_admin'],   // 21편. 카드 파일을 가져온다. 다른 사람의 카드 내역을 보지는 못한다.
+  ['moon', 'stock_admin'],   // 25편. 품목·거래처·처음 재고를 넣고 바꾼다.
 ];
 
 // 입사일 (17편)
@@ -94,6 +95,30 @@ export const ROOM_BOOKINGS = [
   ['큰 회의실', 'park', '14:00', '16:00', '신제품 자료 검토'],
   ['작은 회의실', 'yoon', '11:00', '12:00', '면담'],
 ];
+
+// 창고 (25편)
+export const WAREHOUSES = ['본사 창고', '안양 창고'];
+
+// 품목 (25편): 코드, 이름, 단위
+export const ITEMS = [
+  ['PAPER-A4', '복사용지 A4', '상자'],
+  ['PEN-BK', '검정 볼펜', '자루'],
+  ['FILE-CL', '클리어 파일', '개'],
+  ['TONER-01', '토너 카트리지', '개'],
+  ['STAPLER', '스테이플러', '개'],   // 재고 기록이 없어 지울 수 있는 품목이다
+];
+
+// 처음 재고 (25편): 품목 코드, 창고, 수량. 날짜는 오늘(한국 날짜)에서 30일 전이다.
+export const OPENING_STOCK = [
+  ['PAPER-A4', '본사 창고', 40],
+  ['PEN-BK', '본사 창고', 300],
+  ['FILE-CL', '본사 창고', 120],
+  ['TONER-01', '본사 창고', 8],
+  ['PAPER-A4', '안양 창고', 25],
+];
+
+// 거래처 (25편): 이름, 종류. 모두 지어낸 이름이다.
+export const PARTNERS = [['가람문구', 'customer'], ['나래디자인', 'customer'], ['다온종이', 'supplier']];
 
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -416,6 +441,24 @@ export async function seed(pool) {
                 (SELECT min(day) AS day FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date + n AS day FROM generate_series(1, 7) AS n) x
                   WHERE extract(isodow FROM day) < 6) d
           WHERE r.name = $1 AND u.username = $2`, row);
+    }
+  });
+  // 창고, 품목, 처음 재고, 거래처. 품목과 거래처는 하나도 없을 때만 넣는다 (지운 것이 다시 생기지 않게).
+  await withTransaction(pool, async (client) => {
+    for (const name of WAREHOUSES) {
+      await client.query('INSERT INTO warehouses(name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name]);
+    }
+    if ((await client.query('SELECT 1 FROM items LIMIT 1')).rowCount === 0) {
+      for (const row of ITEMS) await client.query('INSERT INTO items(code, name, unit) VALUES ($1, $2, $3)', row);
+      for (const row of OPENING_STOCK) {
+        await client.query(
+          `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name)
+           SELECT i.id, w.id, 'opening', $3::int, (now() AT TIME ZONE 'Asia/Seoul')::date - 30, i.name
+             FROM items i, warehouses w WHERE i.code = $1 AND w.name = $2`, row);
+      }
+    }
+    if ((await client.query('SELECT 1 FROM partners LIMIT 1')).rowCount === 0) {
+      for (const row of PARTNERS) await client.query('INSERT INTO partners(name, kind) VALUES ($1, $2)', row);
     }
   });
 }

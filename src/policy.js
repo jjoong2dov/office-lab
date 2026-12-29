@@ -171,6 +171,12 @@ export function canImportCards(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('card_admin'));
 }
 
+// 품목·거래처·처음 재고를 넣고 바꿀 수 있는가. roles 에 stock_admin 이 있을 때만 true.
+// 보는 것은 로그인한 직원 모두 할 수 있어 따로 묻지 않는다.
+export function canManageItems(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('stock_admin'));
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;
