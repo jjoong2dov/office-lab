@@ -99,7 +99,7 @@ test('경계: 로그인하지 않으면 전부 로그인 화면으로', async ()
   for (const path of ['/boards', `/boards/${salesBoard}`, '/posts/1']) {
     const res = await anon.get(path);
     assert.equal(res.status, 302, path);
-    assert.equal(res.location, '/login', path);
+    assert.equal(res.location, `/login?next=${encodeURIComponent(path)}`, path);   // 24편부터 돌아갈 주소가 붙는다
   }
 });
 

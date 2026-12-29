@@ -35,7 +35,7 @@ test('정상: 퇴사 처리하면 이미 열려 있던 로그인이 바로 끊�
   for (const c of [park, park2]) {
     const res = await c.get('/boards');
     assert.equal(res.status, 302);
-    assert.equal(res.location, '/login');
+    assert.equal(res.location, '/login?next=%2Fboards');   // 24편부터 돌아갈 주소가 붙는다
   }
   const sessions = await lab.sql(`SELECT count(*) AS n FROM sessions WHERE user_id = $1`, [id.park]);
   assert.equal(Number(sessions[0].n), 0);
@@ -87,7 +87,7 @@ test('경계: 세션 행이 남아 있어도 퇴사자는 들어오지 못한다
   c.cookie = `sid=${token}`;
   const res = await c.get('/boards');
   assert.equal(res.status, 302);
-  assert.equal(res.location, '/login');
+  assert.equal(res.location, '/login?next=%2Fboards');   // 24편부터 돌아갈 주소가 붙는다
 });
 
 test('경계: 글이 있는 계정은 DB 에서 지워지지 않는다', async () => {

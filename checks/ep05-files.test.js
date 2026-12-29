@@ -76,7 +76,7 @@ test('거부: 저장 이름을 알아도 파일 폴더는 웹으로 열리지 �
   }
   const anon = await lab.anon().get(`/attachments/${attId}/download`, { raw: true });
   assert.equal(anon.status, 302);
-  assert.equal(anon.location, '/login');
+  assert.equal(anon.location, `/login?next=${encodeURIComponent(`/attachments/${attId}/download`)}`);   // 24편부터 돌아갈 주소가 붙는다
 });
 
 test('거부: 글쓴이가 아니면 파일을 붙일 수 없고, 아무것도 남지 않는다', async () => {
