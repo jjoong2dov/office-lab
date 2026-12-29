@@ -89,9 +89,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               attendance.js(출퇴근 기록·정정), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js(CSV 읽기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
-              items.js(품목·창고·거래처·재고 기록), audit.js(기록), views.js(화면 틀),
+              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -327,7 +327,21 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 처음 재고(`/items/opening`)는 품목·창고마다 한 번이다. 부분 UNIQUE 가 막으므로 동시에 와도 하나만 들어간다. 넣은 뒤에는 고칠 수 없다.
 - 기록: `item.*`, `partner.*` 의 `create` `update` `stop` `resume` `delete` 와 `stock.opening`. 번호와 바뀐 칸 이름만 남긴다. 403 은 `denied` 로 남는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 역할과 처음 자료를 넣는다.
-- 한계: 잘못 넣은 처음 재고를 바로잡는 기능이 아직 없다. 거래처의 거래는 아직 없어 모든 거래처를 지울 수 있다. 재고가 남은 품목도 알림 없이 사용 중지된다. 이름을 전혀 다른 물건으로 바꾸는 것은 막지 않는다. 창고를 더하는 화면과 쪽 나누기가 없다.
+- 한계: 거래처의 거래는 아직 없어 모든 거래처를 지울 수 있다. 재고가 남은 품목도 알림 없이 사용 중지된다. 이름을 전혀 다른 물건으로 바꾸는 것은 막지 않는다. 창고를 더하는 화면과 쪽 나누기가 없다.
+
+## 재고 기록
+
+들어오고 나갈 때마다 한 줄씩 적고, 지금 수량은 그 줄을 더해서 보여 준다(`/stock`). 숫자를 누르면 언제 누가 왜 넣고 뺐는지와 그 줄까지의 남은 수량이 나온다. 보는 것은 직원 모두, 적는 것은 재고 담당만 한다(아니면 403).
+
+- `stock_entries` 에 쓰는 일은 `src/stock.js` 에만 있다. 쓰기 전에 품목 줄을 `FOR UPDATE` 로 잠그고 모든 날짜의 남은 수량을 다시 세므로, 동시에 빼도 0 아래로 내려가지 않는다(409).
+- 지난 날짜로도 적을 수 있다. 그날 이후 어느 날에도 0 아래가 되지 않을 때만 받는다. 앞으로 올 날은 400.
+- 잘못 적은 줄은 고치지 않는다. 되돌리면 **원래 줄과 같은 날짜로** 반대 줄이 하나 생기고 서로를 가리킨다. 한 줄은 한 번만 되돌린다. 되돌리는 줄과 처음 재고는 되돌릴 수 없다(409).
+- 부호, 이유, 되돌리는 줄의 짝은 DB(CHECK, UNIQUE, 트리거)도 지킨다. 0 아래인지는 DB 가 보지 않는다.
+- 사용 중지한 품목은 들어옴만 막는다. 남은 것을 빼는 것과 되돌리기는 된다.
+- 부족 기준(`items.low_at`)은 품목 화면에서 정한다. 모든 창고를 합한 수량이 기준 이하이면 `부족` 이 붙는다.
+- 기록: `stock.in`, `stock.out`, `stock.reverse`. 이유는 남기지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 들어옴·나감의 처음 자료를 넣는다.
+- 한계: 같은 내용을 두 번 보내면 두 줄이 된다. 창고 사이를 옮기려면 나감과 들어옴을 따로 적어야 한다. 부족은 목록에만 보이고 알림은 가지 않는다. 기록이 쌓이면 목록과 적기가 느려진다(쪽 나누기도 없다). DB 에 직접 넣으면 0 아래가 될 수 있다.
 
 ## 알림함
 
@@ -358,7 +372,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·처음 재고)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

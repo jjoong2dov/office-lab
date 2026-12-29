@@ -5,6 +5,7 @@ import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
+import { addEntry, addOpeningEntry } from '../src/stock.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -32,7 +33,7 @@ export const ROLES = [
   ['moon', 'form_admin'],
   ['yoon', 'leave_admin'],   // 17편. 모두의 연차를 보고 조정한다. 자기 연차는 조정하지 못한다.
   ['moon', 'card_admin'],   // 21편. 카드 파일을 가져온다. 다른 사람의 카드 내역을 보지는 못한다.
-  ['moon', 'stock_admin'],   // 25편. 품목·거래처·처음 재고를 넣고 바꾼다.
+  ['moon', 'stock_admin'],   // 25편. 품목·거래처·재고 기록을 넣고 바꾼다.
 ];
 
 // 입사일 (17편)
@@ -116,6 +117,17 @@ export const OPENING_STOCK = [
   ['TONER-01', '본사 창고', 8],
   ['PAPER-A4', '안양 창고', 25],
 ];
+
+// 들어오고 나간 것 (26편): 품목 코드, 창고, 며칠 전, 종류, 수량, 이유. 적은 사람은 모두 moon. 날짜 순서로 적는다.
+export const STOCK_MOVES = [
+  ['TONER-01', '본사 창고', 12, 'out', 3, '영업팀 프린터 교체'],
+  ['PAPER-A4', '본사 창고', 9, 'out', 12, '1분기 사용분'],
+  ['TONER-01', '본사 창고', 6, 'in', 5, '다온종이에서 들어옴'],
+  ['TONER-01', '본사 창고', 2, 'out', 4, '2층 복합기 두 대'],
+];
+
+// 부족 기준 (26편): 품목 코드, 수량
+export const LOW_AT = [['TONER-01', 6], ['PAPER-A4', 20]];
 
 // 거래처 (25편): 이름, 종류. 모두 지어낸 이름이다.
 export const PARTNERS = [['가람문구', 'customer'], ['나래디자인', 'customer'], ['다온종이', 'supplier']];
@@ -213,6 +225,13 @@ export const APPROVALS = [
   ['lee', ['seo'], '연차 휴가', '이틀 동안 연차 휴가를 쓰려고 합니다.', 'approved', 'LEAVE',
     { start_on: '2026-11-19', last_on: '2026-11-20', reason: '개인 일정' }],
 ];
+
+// 사용 중인 품목과 창고의 번호, 오늘(한국 날짜)에서 며칠 전의 날짜. 그런 품목이 없으면 undefined.
+async function stockPlace(client, code, warehouse, daysAgo) {
+  return (await client.query(
+    `SELECT i.id AS "itemId", w.id AS "warehouseId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, 'YYYY-MM-DD') AS "onDay"
+       FROM items i, warehouses w WHERE i.code = $1 AND w.name = $2 AND i.stopped_at IS NULL`, [code, warehouse, daysAgo])).rows[0];
+}
 
 export async function seed(pool) {
   const hash = await hashPassword(PASSWORD);
@@ -450,12 +469,18 @@ export async function seed(pool) {
     }
     if ((await client.query('SELECT 1 FROM items LIMIT 1')).rowCount === 0) {
       for (const row of ITEMS) await client.query('INSERT INTO items(code, name, unit) VALUES ($1, $2, $3)', row);
-      for (const row of OPENING_STOCK) {
-        await client.query(
-          `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name)
-           SELECT i.id, w.id, 'opening', $3::int, (now() AT TIME ZONE 'Asia/Seoul')::date - 30, i.name
-             FROM items i, warehouses w WHERE i.code = $1 AND w.name = $2`, row);
+      for (const [code, warehouse, qty] of OPENING_STOCK) {
+        await addOpeningEntry(client, { ...await stockPlace(client, code, warehouse, 30), qty, actorId: null });
       }
+    }
+    // 들어옴·나감과 부족 기준은 들어옴·나감이 하나도 없을 때만. 앞 편의 DB 를 이어 쓰면 품목이 이미 있어서 따로 본다.
+    if ((await client.query(`SELECT 1 FROM stock_entries WHERE kind <> 'opening' LIMIT 1`)).rowCount === 0) {
+      const { rows: [moon] } = await client.query(`SELECT id FROM users WHERE username = 'moon'`);
+      for (const [code, warehouse, daysAgo, kind, qty, note] of STOCK_MOVES) {
+        const place = await stockPlace(client, code, warehouse, daysAgo);
+        if (place) await addEntry(client, { ...place, kind, qty, note, actorId: moon.id });
+      }
+      for (const row of LOW_AT) await client.query('UPDATE items SET low_at = $2 WHERE code = $1 AND low_at IS NULL', row);
     }
     if ((await client.query('SELECT 1 FROM partners LIMIT 1')).rowCount === 0) {
       for (const row of PARTNERS) await client.query('INSERT INTO partners(name, kind) VALUES ($1, $2)', row);

@@ -4,10 +4,11 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import {
-  CODE_PATTERN, ENTRY_KINDS, ItemError, NAME_MAX, PARTNER_KINDS, QTY_MAX, UNIT_MAX, addOpening, create, findItem, findPartner,
-  itemEntries, itemHasHistory, listItems, listPartners, listWarehouses, remove, selectableItems, setStopped, todayInSeoul, update,
+  CODE_PATTERN, ItemError, NAME_MAX, PARTNER_KINDS, UNIT_MAX, create, findItem, findPartner,
+  listItems, listPartners, listWarehouses, remove, selectableItems, setStopped, update,
 } from '../items.js';
 import { canManageItems } from '../policy.js';
+import { ENTRY_KINDS, QTY_MAX, StockError, itemEntries, itemHasHistory, todayInSeoul, writeOpening } from '../stock.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const ITEM_FIELDS = ['code', 'name', 'unit'];
@@ -48,7 +49,7 @@ export function itemRoutes(pool) {
     try {
       out = await work();
     } catch (e) {
-      if (!(e instanceof ItemError)) throw e;
+      if (!(e instanceof ItemError || e instanceof StockError)) throw e;
       if (e.status === 404) return notFound(req, res);
       return res.status(e.status).send(await page(e.message));
     }
@@ -86,11 +87,13 @@ ${items.map(row).join('\n')}
     const base = `/items/${item.id}`;
     const stock = (w) => {
       const mine = entries.filter((e) => e.warehouse_id === w.id);
-      return `<dt>${esc(w.name)}</dt><dd>${num(mine.reduce((sum, e) => sum + e.qty, 0))} ${esc(item.unit)}${mine.length ? '' : ' <span class="meta">(재고 기록 없음)</span>'}</dd>`;
+      return `<dt>${esc(w.name)}</dt><dd><a href="/stock/${item.id}?warehouse=${w.id}">${num(mine.reduce((sum, e) => sum + e.qty, 0))} ${esc(item.unit)}</a>${mine.length ? '' : ' <span class="meta">(재고 기록 없음)</span>'}</dd>`;
     };
     const manage = () => `<section class="card"><h2>고치기</h2>
 <form method="post" action="${base}">${csrfField(req)}
 ${itemInputs(values, hasHistory)}
+<label>부족 기준 <input type="number" name="low_at" value="${esc(values.low_at === undefined ? item.low_at : values.low_at)}" min="0" max="${QTY_MAX}" step="1" placeholder="비우면 알리지 않습니다"></label>
+<p class="meta">모든 창고를 합한 수량이 이 기준 이하이면 재고 목록에 부족으로 표시합니다.</p>
 ${hasHistory ? '<p class="meta">거래가 있어 코드와 단위는 바꿀 수 없습니다. 이름을 바꿔도 지난 거래에는 그때 이름이 남습니다.</p>' : ''}
 <button class="primary">저장</button></form></section>
 <section class="card"><h2>사용 중지와 지우기</h2>
@@ -102,10 +105,10 @@ ${hasHistory ? '<p class="meta">거래가 있어 지울 수 없습니다. 지우
       body: `<p class="meta"><a href="/items">품목</a></p>
 <h1>${esc(item.name)} ${state(item)}</h1>
 ${errorLine(error)}
-<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd>${warehouses.map(stock).join('')}</dl></section>
+<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd><dt>부족 기준</dt><dd>${item.low_at === null ? '<span class="meta">없음</span>' : `${num(item.low_at)} ${esc(item.unit)}`}</dd>${warehouses.map(stock).join('')}</dl></section>
 <h2>재고 기록</h2>
 ${entries.length ? `<table class="cards"><thead><tr><th>날짜</th><th>창고</th><th>종류</th><th class="num">수량</th><th>그때 이름</th></tr></thead><tbody>
-${entries.map((e) => `<tr><td class="day" data-label="날짜">${e.on_day}</td><td data-label="창고">${esc(e.warehouse)}</td><td data-label="종류">${esc(ENTRY_KINDS[e.kind] ?? e.kind)}</td><td class="num" data-label="수량">${num(e.qty)}</td><td data-label="그때 이름">${esc(e.item_name)}</td></tr>`).join('\n')}
+${entries.map((e) => `<tr><td class="day" data-label="날짜">${e.on_day}</td><td data-label="창고">${esc(e.warehouse)}</td><td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ' 되돌림' : ''}</td><td class="num" data-label="수량">${num(e.qty)}</td><td data-label="그때 이름">${esc(e.item_name)}</td></tr>`).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">재고 기록이 없습니다.</p></div>'}
 ${canManageItems(req.user) ? manage() : ''}`,
     });
@@ -132,7 +135,7 @@ ${errorLine(error)}
 <label>창고 <select name="warehouse" required>${choose}${options(warehouses.map((w) => [w.id, w.name]), values.warehouse)}</select></label>
 <label>수량 <input type="number" name="qty" value="${esc(values.qty)}" min="0" max="${QTY_MAX}" step="1" required></label>
 <label>날짜 <input type="date" name="on" value="${esc(values.on)}" max="${today}" required></label>
-<p class="notice">처음 재고는 품목·창고마다 한 번만 넣고, 넣은 다음에는 고칠 수 없습니다.</p>
+<p class="notice">처음 재고는 품목·창고마다 한 번만 넣고, 넣은 다음에는 고칠 수 없습니다. 틀렸으면 재고에서 들어옴·나감으로 바로잡습니다.</p>
 <button class="primary">넣기</button></form>
 <p class="meta">사용 중지한 품목은 나오지 않습니다.</p>`,
     });
@@ -146,7 +149,7 @@ ${errorLine(error)}
   r.post('/items/opening', async (req, res) => {
     if (!await allowed(req, res, { action: 'stock.opening', type: 'item' })) return;
     const values = pick(req.body, OPENING_FIELDS);
-    await run(req, res, () => addOpening(pool, { values, req }), () => `/items/${values.item}`, (error) => openingPage(req, values, error));
+    await run(req, res, () => writeOpening(pool, { values, req }), () => `/items/${values.item}`, (error) => openingPage(req, values, error));
   });
 
   r.get('/items/:id', async (req, res) => {
@@ -212,6 +215,8 @@ ${partners.map((p) => `<tr data-partner="${p.id}"><td data-label="이름">${esc(
       if (!x) return notFound(req, res);
       if (!await allowed(req, res, { action: `${type}.${action}`, type, id: x.id })) return;
       const values = action === 'update' ? pick(req.body, fields) : undefined;
+      // 부족 기준은 칸이 왔을 때만 바꾼다. 비운 것(알리지 않음)과 오지 않은 것(그대로)은 다르다.
+      if (values && type === 'item' && typeof req.body?.low_at === 'string') values.low_at = req.body.low_at;
       await run(req, res, () => work(x.id, req, values), to(x), (error) => page(req, x, { values, error }));
     });
     change('', 'update', (id, req, values) => update(pool, type, { id, values, req }));

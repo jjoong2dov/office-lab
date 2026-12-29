@@ -1,0 +1,201 @@
+// 재고 기록(stock_entries)을 읽고 쓰는 일은 모두 이 파일에 둔다. 다른 파일은 이 표에 직접 넣지 않는다.
+// 지금 수량은 저장하지 않는다. 언제나 stock_entries 의 합이다. 잘못 적은 줄은 고치지 않고 반대 줄을 더한다.
+import { isDay } from './approval-delegation.js';
+import { record } from './audit.js';
+import { withTransaction } from './db.js';
+import { runningBalance } from './stock-balance.js';
+
+export const QTY_MAX = 9_999_999;   // 한 번에 넣을 수 있는 수량
+export const NOTE_MAX = 200;
+export const MOVE_KINDS = { in: '들어옴', out: '나감' };   // 손으로 적을 수 있는 종류
+export const ENTRY_KINDS = { opening: '처음 재고', ...MOVE_KINDS };
+const DEFAULT_REVERSE_NOTE = '되돌리기';   // 되돌리는 이유를 적지 않았을 때
+
+// 업무 오류. status 는 응답 코드, message 는 화면에 보여 줄 말이다.
+export class StockError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new StockError(status, message); };
+
+const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
+const num = (n) => n.toLocaleString('ko-KR');
+const asLine = (e) => ({ id: Number(e.id), on: e.on_day, qty: e.qty });   // runningBalance 에 넣을 모양
+
+export async function todayInSeoul(db) {
+  return (await db.query(`SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS d`)).rows[0].d;
+}
+
+// ── 읽기 ─────────────────────────────────────
+// 품목을 지울 수 있는지, 코드·단위를 바꿀 수 있는지는 이 함수로만 묻는다.
+export async function itemHasHistory(db, itemId) {
+  return (await db.query('SELECT EXISTS (SELECT 1 FROM stock_entries WHERE item_id = $1) AS yes', [itemId])).rows[0].yes;
+}
+
+// 품목마다 { 창고 번호: 수량 }. 기록이 없는 품목과 창고는 없다.
+export async function stockByItem(db) {
+  const { rows } = await db.query('SELECT item_id, warehouse_id, sum(qty) AS qty FROM stock_entries GROUP BY item_id, warehouse_id');
+  const stock = new Map();
+  for (const r of rows) stock.set(r.item_id, { ...stock.get(r.item_id), [r.warehouse_id]: Number(r.qty) });
+  return stock;
+}
+
+// 모든 창고를 합한 수량과, 그것이 부족 기준 이하인가. item 은 items.js 의 listItems 가 준 한 줄이다.
+export const totalOf = (item) => Object.values(item.stock).reduce((sum, n) => sum + n, 0);
+export const isLow = (item) => item.low_at !== null && totalOf(item) <= item.low_at;
+
+// 품목의 재고 기록. 최근 것부터. warehouseId 가 없으면 모든 창고.
+export async function itemEntries(db, itemId, warehouseId = null) {
+  const { rows } = await db.query(
+    `SELECT e.id, to_char(e.on_day, 'YYYY-MM-DD') AS on_day, e.warehouse_id, w.name AS warehouse, e.kind, e.qty, e.item_name, e.note,
+            to_char(e.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on, u.display_name AS actor,
+            e.reverses_id, back.id AS reversed_by
+       FROM stock_entries e
+       JOIN warehouses w ON w.id = e.warehouse_id
+       LEFT JOIN users u ON u.id = e.actor_id
+       LEFT JOIN stock_entries back ON back.reverses_id = e.id
+      WHERE e.item_id = $1 AND ($2::bigint IS NULL OR e.warehouse_id = $2)
+      ORDER BY e.on_day DESC, e.id DESC`, [itemId, warehouseId]);
+  return rows;
+}
+
+// 한 품목·창고의 기록에 그 줄까지의 남은 수량(balance)을 붙인다. 최근 것부터.
+export async function stockHistory(db, itemId, warehouseId) {
+  const entries = await itemEntries(db, itemId, warehouseId);
+  const balances = new Map(runningBalance(entries.map(asLine)).map((l) => [l.id, l.balance]));
+  return entries.map((e) => ({ ...e, balance: balances.get(Number(e.id)) }));
+}
+
+export async function findEntry(db, id) {
+  if (toId(id) === null) return null;
+  return (await db.query(
+    `SELECT id, item_id, warehouse_id, kind, qty, to_char(on_day, 'YYYY-MM-DD') AS on_day, reverses_id
+       FROM stock_entries WHERE id = $1`, [id])).rows[0] ?? null;
+}
+
+// 들어옴·나감을 적을 때 고르는 품목. 사용 중지한 품목은 남은 것을 뺄 수 있게 재고가 있을 때만 나온다.
+export async function movableItems(db) {
+  return (await db.query(
+    `SELECT i.id, i.code, i.name, i.unit, i.stopped_at FROM items i
+      WHERE i.stopped_at IS NULL
+         OR EXISTS (SELECT 1 FROM stock_entries WHERE item_id = i.id GROUP BY warehouse_id HAVING sum(qty) > 0)
+      ORDER BY i.stopped_at IS NOT NULL, i.code`)).rows;
+}
+
+// ── 쓰기: 안쪽 ─────────────────────────────────
+// 이 품목의 재고를 바꾸는 일이 차례로 일어나게 품목 줄을 잠근다. 사용 중지·이름 바꾸기·지우기도 기다린다.
+async function lockItem(client, itemId) {
+  if (toId(itemId) === null) fail(400, '품목을 골라 주세요.');
+  const { rows: [item] } = await client.query('SELECT id, name, unit, stopped_at FROM items WHERE id = $1 FOR UPDATE', [itemId]);
+  return item ?? fail(400, '품목을 골라 주세요.');
+}
+
+async function checkWarehouse(client, id) {
+  if (toId(id) === null || (await client.query('SELECT 1 FROM warehouses WHERE id = $1', [id])).rowCount === 0) fail(400, '창고를 골라 주세요.');
+}
+
+async function checkDay(client, onDay) {
+  if (!isDay(onDay)) fail(400, '날짜는 실제로 있는 날로 적어 주세요.');
+  if (onDay > await todayInSeoul(client)) fail(400, '앞으로 올 날은 적을 수 없습니다.');
+}
+
+function checkNote(note) {
+  const text = note.trim();
+  if (text === '' || [...text].length > NOTE_MAX) fail(400, `이유는 1자에서 ${NOTE_MAX}자 사이로 적어 주세요.`);
+  if (/\p{Cc}/u.test(text)) fail(400, '이유에 쓸 수 없는 글자가 있습니다. 한 줄로 적어 주세요.');
+  return text;
+}
+
+// 줄 하나를 더했을 때 어느 날에도 0 아래가 되지 않는지 센다. lockItem 다음에 불러야 한다.
+// 새 줄은 그날의 마지막 줄이 되므로, 달라지는 것은 그 줄과 그 뒤의 줄뿐이다.
+async function refuseNegative(client, { item, warehouseId, qty, onDay }) {
+  const { rows } = await client.query(
+    `SELECT id, to_char(on_day, 'YYYY-MM-DD') AS on_day, qty FROM stock_entries WHERE item_id = $1 AND warehouse_id = $2`,
+    [item.id, warehouseId]);
+  const lines = rows.map(asLine);
+  const after = runningBalance([...lines, { id: Infinity, on: onDay, qty }]);
+  const lowest = after.reduce((low, l) => (l.balance < low.balance ? l : low));
+  if (lowest.balance >= 0) return;
+  const amount = (n) => `${num(n)}${item.unit}`;
+  const now = lines.reduce((sum, l) => sum + l.qty, 0);
+  if (now + qty < 0) fail(409, `지금 ${amount(now)} 있습니다. 있는 것보다 많이 뺄 수 없습니다.`);
+  fail(409, `지금은 ${amount(now)} 있지만 ${lowest.on} 에는 ${amount(lowest.balance - qty)}뿐이었습니다. ${onDay} 날짜로 ${amount(-qty)} 빼면 그날 0 아래가 됩니다.`);
+}
+
+async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null }) {
+  const { rows: [made] } = await client.query(
+    `INSERT INTO stock_entries(item_id, warehouse_id, kind, qty, on_day, item_name, note, actor_id, reverses_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [item.id, warehouseId, kind, qty, onDay, item.name, note, actorId, reversesId]);
+  return made.id;
+}
+
+// ── 쓰기: 트랜잭션 안에서 부르는 것 ────────────────
+// 들어옴·나감 한 줄을 적고 번호를 돌려준다. qty 는 언제나 양의 정수이고, 부호는 kind 를 보고 여기서 붙인다.
+// 감사 기록은 부르는 쪽이 같은 client 로 남긴다.
+export async function addEntry(client, { itemId, warehouseId, kind, qty, onDay, note, actorId }) {
+  if (!Object.hasOwn(MOVE_KINDS, kind)) fail(400, '들어옴인지 나감인지 골라 주세요.');
+  if (!Number.isInteger(qty) || qty < 1 || qty > QTY_MAX) fail(400, `수량은 1부터 ${num(QTY_MAX)} 사이의 정수로 적어 주세요.`);
+  const reason = checkNote(note);
+  const item = await lockItem(client, itemId);
+  await checkWarehouse(client, warehouseId);
+  await checkDay(client, onDay);
+  if (kind === 'in' && item.stopped_at !== null) fail(409, '사용 중지한 품목입니다. 남은 것을 빼는 것만 됩니다.');
+  const signed = kind === 'in' ? qty : -qty;
+  await refuseNegative(client, { item, warehouseId, qty: signed, onDay });
+  return insertEntry(client, { item, warehouseId, kind, qty: signed, onDay, note: reason, actorId });
+}
+
+// 처음 재고 한 줄. 품목·창고마다 한 번인 것은 부분 UNIQUE(stock_entries_one_opening)가 지킨다.
+export async function addOpeningEntry(client, { itemId, warehouseId, qty, onDay, actorId }) {
+  if (!Number.isInteger(qty) || qty < 0 || qty > QTY_MAX) fail(400, `수량은 0부터 ${num(QTY_MAX)} 사이의 정수로 적어 주세요.`);
+  const item = await lockItem(client, itemId);
+  await checkWarehouse(client, warehouseId);
+  await checkDay(client, onDay);
+  if (item.stopped_at !== null) fail(409, '사용 중지한 품목입니다. 새 거래에 쓸 수 없습니다.');
+  return insertEntry(client, { item, warehouseId, kind: 'opening', qty, onDay, actorId });
+}
+
+// ── 쓰기: 화면에서 부르는 것 ──────────────────────
+// 화면에서 온 글자를 수로. 숫자만 있는 글자가 아니면 NaN 이고, 위의 두 함수가 400 으로 막는다.
+const toQty = (v) => (/^\d{1,10}$/.test(v.trim()) ? Number(v.trim()) : NaN);
+const detailOf = (values) => ({ item_id: Number(values.item), warehouse_id: Number(values.warehouse) });
+
+export async function writeEntry(pool, { values, req }) {
+  const { item, warehouse, kind, qty, on, note } = values;
+  await withTransaction(pool, async (client) => {
+    const id = await addEntry(client, { itemId: item, warehouseId: warehouse, kind, qty: toQty(qty), onDay: on, note, actorId: req.user.id });
+    await record(client, req, { action: `stock.${kind}`, resourceType: 'stock_entry', resourceId: id, detail: detailOf(values) });
+  });
+}
+
+export async function writeOpening(pool, { values, req }) {
+  const { item, warehouse, qty, on } = values;
+  try {
+    await withTransaction(pool, async (client) => {
+      const id = await addOpeningEntry(client, { itemId: item, warehouseId: warehouse, qty: toQty(qty), onDay: on, actorId: req.user.id });
+      await record(client, req, { action: 'stock.opening', resourceType: 'stock_entry', resourceId: id, detail: detailOf(values) });
+    });
+  } catch (e) {
+    if (e.code === '23505') fail(409, '이 품목은 그 창고에 처음 재고를 이미 넣었습니다. 틀렸으면 들어옴·나감으로 바로잡고 이유를 적어 주세요.');
+    throw e;
+  }
+}
+
+// 되돌린다. 원래 줄과 같은 날짜에 반대 줄을 더한다. 그래야 그날 이후의 남은 수량이 모두 바로잡히고,
+// 옳은 값을 그 날짜로 다시 적을 수 있다. entry 는 findEntry 의 결과다. 기록은 바뀌지 않으므로 잠그기 전에 읽은 것을 그대로 쓴다.
+export async function reverseEntry(pool, { entry, note, req }) {
+  if (entry.kind === 'opening') fail(409, '처음 재고는 되돌릴 수 없습니다. 들어옴·나감으로 바로잡고 이유를 적어 주세요.');
+  if (entry.reverses_id !== null) fail(409, '되돌리는 줄은 다시 되돌릴 수 없습니다. 필요하면 새로 적어 주세요.');
+  const reason = checkNote(note.trim() === '' ? DEFAULT_REVERSE_NOTE : note);
+  await withTransaction(pool, async (client) => {
+    const item = await lockItem(client, entry.item_id);
+    if ((await client.query('SELECT 1 FROM stock_entries WHERE reverses_id = $1', [entry.id])).rowCount > 0) fail(409, '이미 되돌린 줄입니다.');
+    const line = { item, warehouseId: entry.warehouse_id, qty: -entry.qty, onDay: entry.on_day };
+    await refuseNegative(client, line);
+    const id = await insertEntry(client, { ...line, kind: entry.kind, note: reason, actorId: req.user.id, reversesId: entry.id });
+    await record(client, req, {
+      action: 'stock.reverse', resourceType: 'stock_entry', resourceId: id,
+      detail: { item_id: Number(entry.item_id), warehouse_id: Number(entry.warehouse_id), reverses_id: Number(entry.id) },
+    });
+  });
+}

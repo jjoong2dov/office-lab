@@ -88,6 +88,9 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 .notes li { padding:12px 16px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; } .notes li:last-child { border-bottom:0; }
 .notes li[data-unread] { font-weight:700; } .notes .meta { font-weight:400; }
 
+/* 재고. 서로 가리키는 줄의 링크를 누르면 그 줄을 칠한다. */
+tr:target td { background:var(--warn-soft); }
+
 /* 결재하기. 승인과 반려를 잘못 누르지 않게 떨어뜨려 놓는다. */
 .what { font-size:20px; font-weight:700; margin:0 0 12px; overflow-wrap:anywhere; }
 details.reject { margin-top:56px; } details.reject summary { color:var(--danger); }
