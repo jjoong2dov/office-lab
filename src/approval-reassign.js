@@ -2,6 +2,7 @@
 // 제목·본문·올린 사람은 밖으로 내보내지 않는다. 관리자는 문서를 볼 수 없는 사람이다.
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { notifyHanded } from './notifications.js';
 
 // 업무 오류. 경로가 status 로 답하고 message 를 화면에 보여 준다.
 export class ReassignError extends Error {
@@ -50,6 +51,7 @@ export async function reassignStep(pool, { docId, toUserId, req } = {}) {
     }
 
     await client.query('UPDATE approval_steps SET assignee_id = $3 WHERE doc_id = $1 AND step_no = $2', [doc.id, now.step_no, to.id]);
+    await notifyHanded(client, { docId: doc.id, stepNo: now.step_no, toUserId: to.id, actorId: req.user.id });
     await record(client, req, {
       action: 'approval.reassign', resourceType: 'approval', resourceId: doc.id, result: 'ok',
       detail: { step: now.step_no, from_user_id: Number(now.assignee_id), to_user_id: Number(to.id) },

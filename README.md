@@ -85,8 +85,8 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
               attendance.js(출퇴근 기록·정정), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js(CSV 읽기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
-              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), audit.js(기록), views.js(화면 틀),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms)
+              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), audit.js(기록), views.js(화면 틀),
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -310,6 +310,19 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 겹치면 같은 길이로 비어 있는 시간을 원하던 시각에서 가까운 것으로 세 개까지 알려 준다. 잡아 두지는 않는다.
 - `btree_gist` 확장을 쓴다. migration 을 돌리는 계정에 그 DB 의 `CREATE` 권한이 있어야 한다. 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 회의실을 넣는다.
 - 한계: 퇴사한 사람의 남은 예약은 화면에서 취소할 사람이 없다. 이어서 여러 번 예약하면 4시간을 넘겨 쓸 수 있다. 회의실을 더하거나 쓰지 않게 하는 화면이 없다. 공휴일을 가리지 않는다.
+
+## 알림함
+
+결재 차례가 되면 그 사람에게, 결재가 끝나면 올린 사람에게 앱 안에서 알린다 (`/notifications`). 휴대폰이나 메일로 보내지 않는다. 화면을 열거나 새로 고칠 때 숫자가 바뀐다.
+
+- 종류는 넷이다. `turn` 내 차례가 됐다(담당과 그때 그 결재를 맡고 있는 사람), `approved` 마지막 승인이 끝났다(올린 사람), `rejected` 반려됐다(올린 사람), `handed` 멈춘 단계가 넘어왔다(새 담당). 중간 승인과 회수는 알리지 않고, 내가 한 일은 나에게 알리지 않는다.
+- **알림은 사본이고, 할 일의 기준은 결재 문서다.** 모든 화면 위쪽에 읽지 않은 `알림` 과 `결재할 문서`(문서함의 `todo` 와 같은 조건)를 따로 센다. 알림을 읽어도 결재할 문서는 줄지 않는다.
+- 제목은 저장하지 않는다. 볼 때 문서에서 읽고, 지금 읽을 수 없는 문서는 `지금은 볼 수 없는 문서` 라고만 보인다. 보안 문서는 읽을 수 있어도 다른 목록처럼 `보안 문서` 로 보인다.
+- 이미 처리됐거나 회수된 `turn`·`handed` 는 지우지 않고 `지금은 할 일이 아닙니다` 를 붙인다.
+- 결재를 바꾸는 트랜잭션에서 같이 저장한다(`src/notifications.js`). 같은 문서·단계·받는 사람·종류의 알림은 하나뿐이다(DB 의 UNIQUE).
+- 문서를 열면 그 문서의 내 알림이 읽음이 된다. `모두 읽음` 은 화면에 보인 가장 큰 번호까지만 바꾼다. 읽음은 되돌리지 않고, `audit_events` 에 기록하지 않는다.
+- **이미 있던 문서의 알림은 만들지 않는다.** 앞 편의 DB 를 이어 쓸 때(`npm run db:migrate`)도, `scripts/seed.js` 가 넣는 처음 자료도 그렇다. 그런 문서는 `결재할 문서` 에서 본다.
+- 한계: 차례가 온 뒤에 결재를 맡은 사람에게는 알림이 가지 않는다(`결재할 문서` 에는 나온다). 앞 단계를 처리한 사람이 다음 단계도 처리할 사람이면 자기가 한 일이라 알리지 않는다. 최근 50개보다 오래된 알림을 보는 화면이 없고, `모두 읽음` 은 그것까지 읽음으로 바꾼다. 알림을 지우는 기능이 없어 계속 쌓인다.
 
 ## 기록(감사 기록)과 그 한계
 

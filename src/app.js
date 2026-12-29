@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadUser, checkCsrf, isMultipart, CSRF_MESSAGE } from './auth.js';
 import { notFound } from './views.js';
 import { requestId } from './audit.js';
+import { withCounts } from './notifications.js';
 import { homeRoutes } from './routes/home.js';
 import { boardRoutes } from './routes/boards.js';
 import { adminRoutes } from './routes/admin.js';
@@ -19,6 +20,7 @@ import { attendanceRoutes } from './routes/attendance.js';
 import { expenseRoutes } from './routes/expenses.js';
 import { cardRoutes } from './routes/cards.js';
 import { roomRoutes } from './routes/rooms.js';
+import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,6 +55,7 @@ export function createApp(pool, { filesDir } = {}) {
     next();
   });
 
+  app.use(withCounts(pool));   // 위쪽 줄의 숫자 두 개
   app.use(homeRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(adminRoutes(pool));
@@ -67,6 +70,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(expenseRoutes(pool));
   app.use(cardRoutes(pool, dir));
   app.use(roomRoutes(pool));
+  app.use(notificationRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

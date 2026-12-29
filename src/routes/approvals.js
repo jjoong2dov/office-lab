@@ -13,6 +13,7 @@
 // 제목·본문·첨부를 누가 보는지는 policy.js 의 표(canDoApproval)가 등급마다 정한다. 목록과 링크의 제목은 displayTitle 만 거친다.
 // 보안 문서에는 참조자를 넣을 수 없다. 첨부는 올린 사람이 진행 중일 때만 붙이고, 파일을 받고 보내는 일은 file-store.js 에 있다.
 // 결재와 함께 일어나야 하는 다른 일은 approval-effects.js 에 양식마다 등록되어 있다. 여기서는 무슨 일인지 모르고, 결재를 바꾸는 트랜잭션에서 부르기만 한다.
+// 차례와 결과를 알리는 일은 notifications.js 에 있다. 여기서는 결재를 바꾸는 트랜잭션에서 부르기만 한다.
 // 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견·찾은 글자·파일 이름은 넣지 않는다.
 import crypto from 'node:crypto';
 import express from 'express';
@@ -31,6 +32,7 @@ import {
 } from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
+import { notifyTurn, notifyResult, markDocRead, loadCounts } from '../notifications.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
@@ -466,6 +468,7 @@ export function approvalRoutes(pool, filesDir) {
         await runEffect('submitted', client, form.code, {
           docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id, inputs: given.inputs,
         });
+        await notifyTurn(client, { docId: rows[0].id, actorId: req.user.id });
         await record(client, req, {
           action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok',
           detail: {
@@ -502,6 +505,8 @@ export function approvalRoutes(pool, filesDir) {
     const ok = canReadApproval(req.user, doc);
     await record(pool, req, { action: 'approval.read', resourceType: 'approval', resourceId: doc.id, result: ok ? 'ok' : 'denied' });
     if (!ok) return notFound(req, res);
+    // 이 화면의 위쪽 숫자에도 방금 읽은 것이 빠지게 다시 센다.
+    if (await markDocRead(pool, { userId: req.user.id, docId: doc.id })) req.counts = await loadCounts(pool, req.user.id);
     res.send(detailPage(req, doc, await detailExtras(req.user, doc)));
   });
 
@@ -550,6 +555,11 @@ export function approvalRoutes(pool, filesDir) {
           // 중간 단계의 승인에는 할 일이 없다. 위의 변경이 성공했으므로 doc 의 단계는 읽을 때 그대로였다.
           const effect = name !== 'approve' ? 'released' : doc.current_step === doc.steps.length ? 'approved' : null;
           if (effect) await runEffect(effect, client, doc.form_code, ctx);
+          // 회수는 올린 사람이 한 일이라 알리지 않는다.
+          const news = { docId: doc.id, actorId: req.user.id };
+          if (name === 'reject') await notifyResult(client, { ...news, kind: 'rejected' });
+          else if (effect === 'approved') await notifyResult(client, { ...news, kind: 'approved' });
+          else if (name === 'approve') await notifyTurn(client, news);
           const behalf = name === 'withdraw' ? null : actsOnBehalfOf(req.user, doc);
           const detail = behalf === null ? event.detail : { ...event.detail, on_behalf_of: behalf };
           await record(client, req, { ...event, detail, result: 'ok' });

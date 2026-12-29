@@ -26,7 +26,9 @@ export function layout(req, { title, active = '', body }) {
 <body>
 <header class="top">
   <a class="brand" href="/">예제상사 <small>사내 시스템</small></a>
-  ${u ? `<div class="who"><b>${esc(u.displayName)} ${esc(u.title)}</b><span>${esc(u.departmentName)}</span>
+  ${u ? `<nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
+    <a href="/approvals?box=todo">결재할 문서 <span data-count="todo">${req.counts.todo}</span></a></nav>
+  <div class="who"><b>${esc(u.displayName)} ${esc(u.title)}</b><span>${esc(u.departmentName)}</span>
     <form method="post" action="/logout"><input type="hidden" name="_csrf" value="${esc(req.csrf)}"><button class="link">로그아웃</button></form></div>` : ''}
 </header>
 <div class="shell">
