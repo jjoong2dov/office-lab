@@ -40,6 +40,12 @@ form.inline { display:inline; margin:0; }
 .tabs { margin-bottom:14px; }
 tr.now td { background:var(--warn-soft); font-weight:700; }
 
+/* 양식의 입력 칸과 양식 관리 */
+dl.fields { grid-template-columns:minmax(90px, 200px) 1fr; } dl.fields dt { word-break:keep-all; } dl.fields dt, dl.fields dd { overflow-wrap:anywhere; }
+label.check { flex-direction:row; align-items:center; gap:8px; }
+textarea.code { font-family:ui-monospace,Consolas,monospace; font-size:15px; min-height:320px; }
+summary { cursor:pointer; color:var(--accent); font-weight:500; } details[open] summary { margin-bottom:14px; }
+
 /* 표 안의 이름·딱지가 글자 하나씩 꺾이지 않게. 낱말 사이에서만 줄을 바꾼다. */
 th, td { word-break: keep-all; overflow-wrap: break-word; }
 .tag { white-space: nowrap; }

@@ -22,6 +22,12 @@ export function canManageUsers(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('system_admin'));
 }
 
+// 결재 양식을 관리할 수 있는가. roles 에 form_admin 이 있을 때만 true.
+// system_admin 과는 따로다. 이 역할이 있다고 결재 문서를 더 읽지는 못한다 (아래 canReadApproval 은 역할을 보지 않는다).
+export function canManageForms(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('form_admin'));
+}
+
 // 기록(감사 기록) 화면을 볼 수 있는가. roles 에 auditor 가 있을 때만 true.
 // system_admin 과는 따로다 — 시스템 관리자라고 기록을 볼 수 없다.
 export function canReadAudit(user) {

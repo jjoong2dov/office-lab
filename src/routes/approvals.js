@@ -5,12 +5,14 @@
 // 변경은 조건 붙은 UPDATE 로만 한다. 문서와 단계를 한 트랜잭션에서 바꾸고, 하나라도 바뀐 행이 없으면 모두 되돌리고 409.
 // 늘 문서를 먼저, 단계를 나중에 바꾼다. 동시에 온 처리는 문서 줄에서 차례로 기다리므로 서로 엇갈려 잠기지 않는다.
 // 담당이 오늘 결재를 맡겨 두었으면 맡은 사람도 처리한다. 맡기기가 살아 있는지는 처리하는 트랜잭션 안에서 다시 본다.
-// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·의견은 넣지 않는다.
+// 양식의 칸은 버전마다 다르다. 올릴 때는 지금 버전으로만 받고, 상세는 문서가 가리키는 버전으로 그린다 (칸 규칙은 approval-form.js).
+// 기록: 404·403 은 denied, 409·400 과 없는 문서는 기록하지 않는다. 제목·본문·입력값·의견은 넣지 않는다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canReadApproval, canDecideStep, actsOnBehalfOf, hasFinishedStep, canWithdrawApproval } from '../policy.js';
 import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine } from '../approval-line.js';
+import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, csrfField, notFound } from '../views.js';
@@ -58,16 +60,21 @@ function mustChange({ rowCount }) {
 // 결재선을 정할 수 없다. 던지면 트랜잭션이 되돌려지고, 경로가 400 으로 이유를 보여 준다.
 class BadLine extends Error {}
 
+// 쓰는 사이에 양식의 새 버전이 생겼다. 던지면 트랜잭션이 되돌려지고, 경로가 409 로 쓴 내용을 되돌려 준다.
+class StaleForm extends Error {}
+
 const currentStep = (doc) => doc.steps.find((s) => s.step_no === doc.current_step);
 
 // 문서와 결재선을 한 문장으로 읽는다. 두 번에 나눠 읽으면 그 사이의 처리 때문에 문서와 단계가 어긋나 보일 수 있다.
 const DOC_SQL = `
   SELECT d.id, d.requester_id, d.requester_department_name, d.requester_title, d.title, d.body,
          d.status, d.current_step, d.created_at, d.closed_at,
-         f.name AS form_name, u.display_name AS requester_name, u.status AS requester_status, s.steps,
+         f.name AS form_name, v.version AS form_version, v.fields AS form_fields, d.field_values,
+         u.display_name AS requester_name, u.status AS requester_status, s.steps,
          g.delegate_id AS current_delegate_id, g.delegate_name AS current_delegate_name
     FROM approval_docs d
     JOIN approval_forms f ON f.id = d.form_id
+    JOIN approval_form_versions v ON v.id = d.form_version_id
     JOIN users u ON u.id = d.requester_id
     LEFT JOIN approval_steps cur ON cur.doc_id = d.id AND cur.step_no = d.current_step
     LEFT JOIN (${LIVE_DELEGATIONS}) g ON g.delegator_id = cur.assignee_id
@@ -118,8 +125,12 @@ export function approvalRoutes(pool) {
     return rows;
   }
 
-  async function loadForms() {
-    return (await pool.query('SELECT id, code, name, line_mode FROM approval_forms ORDER BY id')).rows;
+  // 그 양식의 버전 하나. 번호가 틀렸거나 다른 양식의 버전이면 null.
+  async function findVersion(formId, rawId) {
+    const id = parseId(rawId);
+    if (id === null) return null;
+    return (await pool.query(
+      'SELECT id, version, fields FROM approval_form_versions WHERE id = $1 AND form_id = $2', [id, formId])).rows[0] || null;
   }
   const findForm = (forms, rawId) => forms.find((f) => Number(f.id) === parseId(rawId)) || null;
 
@@ -158,15 +169,15 @@ export function approvalRoutes(pool) {
 
   // 올리기 화면. ?form=<양식 번호> 가 없으면 일반 결재.
   r.get('/approvals/new', requireLogin, async (req, res) => {
-    const forms = await loadForms();
+    const forms = await loadForms(pool);
     const form = req.query.form === undefined ? forms.find((f) => f.code === DEFAULT_FORM) : findForm(forms, req.query.form);
     if (!form) return notFound(req, res);
     res.send(await renderNew(req, forms, form));
   });
 
-  // 올리기. 입력이 하나라도 맞지 않으면 400, 아무것도 저장하지 않는다.
+  // 올리기. 옛 버전으로 왔으면 409, 입력이 하나라도 맞지 않으면 400. 어느 경우든 아무것도 저장하지 않는다.
   r.post('/approvals', requireLogin, async (req, res) => {
-    const forms = await loadForms();
+    const forms = await loadForms(pool);
     const form = findForm(forms, req.body?.form_id);
     if (!form) return message(req, res, 400, '올릴 수 없습니다', '없는 결재 양식입니다. 양식을 다시 골라 주세요.', '/approvals/new');
     const byRule = form.line_mode === 'rule';
@@ -175,10 +186,22 @@ export function approvalRoutes(pool) {
     // rule 양식에서는 요청에 온 결재자를 읽지도 않는다.
     const chosen = byRule ? [] : parseLine(req.body?.approver_ids);
     const chosenIds = chosen.map(parseId);
-    const fail = async (error) => res.status(400).send(await renderNew(req, forms, form, { error, title, body, chosen }));
+    const raw = rawValues(req.body);
+    const fail = async (error) => res.status(400).send(await renderNew(req, forms, form, { error, title, body, chosen, raw }));
+
+    // 버전을 먼저 본다. 옛 버전으로 쓴 입력을 지금 버전의 규칙으로 따지지 않는다.
+    const sent = await findVersion(form.id, req.body?.form_version_id);
+    if (!sent) return fail('양식의 버전을 알 수 없습니다. 아래 내용을 확인하고 다시 올려 주세요.');
+    const stale = async () => {
+      const now = (await loadForms(pool)).find((f) => f.id === form.id);
+      res.status(409).send(stalePage(req, now, sent, { title, body, raw }));
+    };
+    if (sent.id !== form.version_id) return stale();
 
     if (len(title) < 1 || len(title) > TITLE_MAX) return fail(`제목은 1~${TITLE_MAX}자로 적어 주세요.`);
     if (len(body) < 1 || len(body) > BODY_MAX) return fail(`본문은 1~${BODY_MAX}자로 적어 주세요.`);
+    const checked = checkValues(sent.fields, raw);
+    if (!checked.ok) return fail(checked.error);
     if (!byRule) {
       if (chosenIds.length < 1 || chosenIds.length > STEPS_MAX) return fail(`결재자는 1~${STEPS_MAX}명을 골라 주세요.`);
       if (chosenIds.includes(req.user.id)) return fail('올린 사람 자신은 결재자로 넣을 수 없습니다.');
@@ -189,15 +212,17 @@ export function approvalRoutes(pool) {
     let id;
     try {
       id = await withTransaction(pool, async (client) => {
+        // 확인한 뒤 저장 전에 새 버전이 생겼을 수 있으므로, 양식을 잠그고 다시 본다.
+        if (await lockCurrentVersionId(client, form.id) !== sent.id) throw new StaleForm();
         const approverIds = byRule ? await lockRuleLine(client, form.id, req.user.id) : await lockChosenLine(client, chosenIds);
         // 소속·직급은 저장하는 순간 DB 에서 읽는다.
         const { rows } = await client.query(
           `INSERT INTO approval_docs(form_id, requester_id, requester_department_id, requester_department_name, requester_title,
-                                     title, body, current_step)
-           SELECT $4, u.id, d.id, d.name, u.title, $2, $3, 1
+                                     title, body, current_step, form_version_id, field_values)
+           SELECT $4, u.id, d.id, d.name, u.title, $2, $3, 1, $5, $6::jsonb
              FROM users u JOIN departments d ON d.id = u.department_id
             WHERE u.id = $1
-           RETURNING id`, [req.user.id, title, body, form.id]);
+           RETURNING id`, [req.user.id, title, body, form.id, sent.id, JSON.stringify(checked.values)]);
         await client.query(
           `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
                                       assignee_id)
@@ -209,6 +234,7 @@ export function approvalRoutes(pool) {
         return rows[0].id;
       });
     } catch (e) {
+      if (e instanceof StaleForm) return stale();
       if (e instanceof BadLine) return fail(e.message);
       throw e;
     }
@@ -365,8 +391,54 @@ ${docs.map(row).join('\n')}
   });
 }
 
+// 쓰기 화면의 입력 칸 하나. 브라우저의 검사는 편의일 뿐이고, 서버가 checkValues 로 다시 본다.
+function fieldInput(f, raw) {
+  const value = esc(raw.get(f.key) ?? '');
+  const attrs = `name="field_${esc(f.key)}"${f.required ? ' required' : ''}`;
+  const label = `${esc(f.label)}${f.required ? '' : ' <small>(선택)</small>'}`;
+  if (f.type === 'text' && f.max_length > 200) return `<label>${label} <textarea ${attrs} maxlength="${f.max_length}">${value}</textarea></label>`;
+  if (f.type === 'text') return `<label>${label} <input ${attrs} value="${value}" maxlength="${f.max_length}"></label>`;
+  if (f.type === 'date') return `<label>${label} <input type="date" ${attrs} value="${value}"></label>`;
+  const amount = f.type === 'amount';
+  const hint = amount ? '원, 쉼표 없이 숫자만' : '정수, 쉼표 없이 숫자만';
+  return `<label>${label} <small>(${hint})</small>
+<input ${attrs} value="${value}" inputmode="${amount ? 'numeric' : 'text'}" pattern="\\s*${amount ? '' : '-?'}\\d{1,15}\\s*" title="${hint}"></label>`;
+}
+
+// 저장된 입력값을 읽기 좋게. 금액에만 쉼표와 "원"을 붙인다.
+function showValue(f, values) {
+  if (!Object.hasOwn(values, f.key)) return '<span class="meta">-</span>';
+  const v = values[f.key];
+  return esc(f.type === 'amount' ? `${v.toLocaleString('ko-KR')}원` : v);
+}
+
+// 쓰는 동안 양식이 바뀌었을 때(409). 무엇이 바뀌었는지와 방금 쓴 내용을 보여 준다. now 는 지금 양식, sent 는 쓰던 버전이다.
+function stalePage(req, now, sent, { title, body, raw }) {
+  const { added, removed, changed } = diffFields(sent.fields, now.fields);
+  const name = (f) => `<b>${esc(f.label)}</b>`;
+  const change = ({ before, after }) => (before.label !== after.label
+    ? `${name(before)} → ${name(after)}` : `${name(after)} (쓰는 규칙이 바뀜)`);
+  const changes = [
+    added.length ? `<dt>더해진 칸</dt><dd>${added.map((f) => `${name(f)}${f.required ? ' (필수)' : ''}`).join(', ')}</dd>` : '',
+    removed.length ? `<dt>빠진 칸</dt><dd>${removed.map(name).join(', ')}</dd>` : '',
+    changed.length ? `<dt>바뀐 칸</dt><dd>${changed.map(change).join(', ')}</dd>` : '',
+  ].join('');
+  const written = (label, value) => `<dt>${esc(label)}</dt><dd class="post-body">${value === '' ? '<span class="meta">-</span>' : esc(value)}</dd>`;
+  return layout(req, {
+    title: '양식이 바뀌었습니다', active: 'approvals',
+    body: `<h1>쓰는 동안 양식이 바뀌었습니다</h1>
+<p class="notice">${esc(now.name)} 양식이 v${sent.version}에서 v${now.version}로 바뀌어 올리지 않았습니다. 저장된 것은 없습니다.</p>
+<div class="card"><h2>바뀐 것</h2>
+${changes ? `<dl class="fields">${changes}</dl>` : '<p class="meta">더해지거나 빠진 칸은 없습니다. 새 화면에서 다시 올려 주세요.</p>'}</div>
+<p><a class="btn" href="/approvals/new?form=${now.id}" target="_blank" rel="noopener">새 양식으로 쓰기</a>
+<span class="meta">새 창으로 열립니다. 아래 내용을 보면서 옮겨 적으세요.</span></p>
+<div class="card"><h2>방금 쓴 내용</h2>
+<dl class="fields">${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}</dl></div>`,
+  });
+}
+
 // approvers 는 manual 양식에서 고를 수 있는 사람, line 은 rule 양식에서 푼 결재선이다.
-function newPage(req, forms, form, { error = '', title = '', body = '', chosen = [], approvers = [], line = null } = {}) {
+function newPage(req, forms, form, { error = '', title = '', body = '', chosen = [], approvers = [], line = null, raw = new Map() } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
   const option = (a, i) => `<option value="${a.id}"${String(a.id) === chosen[i] ? ' selected' : ''}>${esc(a.display_name)} ${esc(a.title)} (${esc(a.department_name)})</option>`;
   const pick = (_, i) => `<label>${i + 1}단계${i === 0 ? '' : ' <small>(없으면 비워 두세요)</small>'} <select name="approver_ids"${i === 0 ? ' required' : ''}>
@@ -387,12 +459,14 @@ ${line.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${es
     title: `${form.name} 올리기`, active: 'approvals',
     body: `<h1>${esc(form.name)} 올리기</h1>
 <div class="row tabs">${forms.map(tab).join('')}</div>
-<p class="meta">올린 뒤에는 제목·본문·결재선을 고칠 수 없습니다. 고치려면 회수하고 새로 올립니다.</p>
+<p class="meta">올린 뒤에는 제목·입력한 칸·본문·결재선을 고칠 수 없습니다. 고치려면 회수하고 새로 올립니다.</p>
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
+<input type="hidden" name="form_version_id" value="${form.version_id}">
 ${topError}
 <label>제목 <input name="title" value="${esc(title)}" maxlength="${TITLE_MAX}" required autofocus></label>
+${form.fields.map((f) => fieldInput(f, raw)).join('\n')}
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
 ${line ? ruleLine() : manualLine()}
@@ -439,11 +513,14 @@ ${csrfField(req)}
 <div class="bar"><h1>${esc(doc.title)}</h1>${DOC_LABELS[doc.status]}</div>
 ${turn}
 <div class="card"><dl>
-<dt>양식</dt><dd>${esc(doc.form_name)}</dd>
+<dt>양식</dt><dd>${esc(doc.form_name)} <span class="tag gray">v${doc.form_version}</span></dd>
 <dt>올린 사람</dt><dd>${esc(doc.requester_name)} ${esc(doc.requester_title)}${leftTag(doc.requester_status)} · <span class="tag">${esc(doc.requester_department_name)}</span></dd>
 <dt>올린 시각</dt><dd>${esc(fmtDate(doc.created_at))}</dd>
 <dt>끝난 시각</dt><dd>${doc.closed_at ? esc(fmtDate(doc.closed_at)) : dash}</dd>
 </dl></div>
+${doc.form_fields.length ? `<div class="card"><dl class="fields">
+${doc.form_fields.map((f) => `<dt>${esc(f.label)}</dt><dd class="post-body">${showValue(f, doc.field_values)}</dd>`).join('\n')}
+</dl></div>` : ''}
 <div class="card post-body">${esc(doc.body)}</div>
 <h2>결재선</h2>
 <table><thead><tr><th>단계</th><th>결재자</th><th>부서·직급</th><th>상태</th><th>처리 시각</th><th>의견</th></tr></thead><tbody>

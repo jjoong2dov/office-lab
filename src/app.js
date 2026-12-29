@@ -12,6 +12,7 @@ import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
 import { delegationRoutes } from './routes/delegations.js';
+import { formRoutes } from './routes/forms.js';
 import { approvalRoutes } from './routes/approvals.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +35,8 @@ export function createApp(pool, { filesDir } = {}) {
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
   app.use(express.static(path.join(root, 'public')));
-  app.use(express.urlencoded({ extended: false, limit: '200kb' }));
+  // 결재 문서 한 건은 본문 2만 자와 입력 칸 20개 × 2천 자까지다. 한글은 주소 부호화로 한 글자가 9바이트가 된다.
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(loadUser(pool));
   app.use(checkCsrf);
   // checkCsrf 는 multipart POST 를 건너뛴다. 본문을 읽은 뒤 토큰을 다시 검사하는 경로(파일 올리기)만 통과시키고,
@@ -54,6 +56,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(requestRoutes(pool));
   app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다
   app.use(approvalRoutes(pool));
+  app.use(formRoutes(pool));
 
   app.use((req, res) => (req.user ? notFound(req, res) : res.redirect('/login')));
   app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars

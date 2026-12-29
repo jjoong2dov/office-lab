@@ -30,7 +30,7 @@ npm start                   # http://127.0.0.1:3000
 ```
 
 가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` `moon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
-`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`)이다.
+`choi` 는 시스템 관리자(`system_admin`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)다.
 
 ## 편마다 따라 하기
 
@@ -68,8 +68,9 @@ migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정),
               backup, restore, verify-restore(백업·복원·대조)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
-              approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기), audit.js(기록), views.js(화면 틀),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations)
+              approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
+              approval-form.js(양식의 칸 정의·입력값 규칙·버전), audit.js(기록), views.js(화면 틀),
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -109,12 +110,22 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 | `GEN` 일반 결재 | 올린 사람이 고른다 (`manual`) |
 | `PUR` 구매 요청 | 올린 사람의 부서장 → 경영지원팀 부서장 (`rule`) |
 | `TRIP` 출장 신청 | 올린 사람의 부서장. 영업팀만 뒤에 경영지원팀 부서장이 더 붙는다 (`rule`) |
+| `LEAVE` 휴가 신청 | 올린 사람의 부서장 (`rule`) |
 
 - 규칙(`approval_line_rules`)에는 사람이 아니라 자리(어느 부서의 부서장)를 적는다. 올린 사람 부서의 전용 규칙이 있으면 그것만, 없으면 모든 부서 규칙을 쓴다. 규칙은 `scripts/seed.js` 의 `LINE_RULES` 에 있다.
 - 부서장은 직급이 아니라 `department_heads` 의 지금 줄로 찾는다. 바꿀 때는 `node scripts/set-head.js 영업팀 kim`, 공석으로 둘 때는 아이디 자리에 `-` 를 적는다.
 - 올린 사람 본인의 단계는 빠지고, 같은 사람은 처음 단계 하나만 남는다. 부서장이 공석이거나 퇴사했거나 다른 부서에 있거나, 규칙이 없거나, 결재선이 비면 올릴 수 없다(400).
 - 결재선은 올리는 순간 다시 계산해 사람으로 고정한다. 그 뒤 부서장이 바뀌어도 그 문서는 적힌 사람이 처리한다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 부서장·양식·규칙을 넣는다.
+
+### 양식의 칸과 버전
+
+- 양식마다 입력 칸(글 `text`, 정수 `number`, 날짜 `date`, 금액 `amount`)을 0~20개 둔다. 양식을 고치면 `approval_form_versions` 에 **새 버전이 더해진다.** 만든 버전은 바꾸거나 지울 수 없다(DB 트리거).
+- 문서는 올린 순간의 버전(`form_version_id`)과 입력값(`field_values`)을 갖는다. 검증도 상세 화면도 그 버전의 정의로 한다. 양식을 고쳐도 지난 문서는 그대로다.
+- 새 문서는 지금 버전(번호가 가장 큰 것)으로만 올린다. 쓰는 동안 양식이 바뀌었으면 409 로 거절하고, 바뀐 칸과 방금 쓴 내용을 보여 준다. 저장하는 트랜잭션에서 양식 줄을 잠그고 다시 확인한다.
+- **양식 관리** (`/forms`)는 `form_admin` 만 연다. 시스템 관리자도 404 다. 양식 관리자라고 결재 문서를 더 읽지는 못한다. 결재선 규칙은 버전에 들어가지 않는다.
+- 기록: `form.version_create`. 버전 번호만 남기고, 칸 이름과 문서의 입력값은 남기지 않는다.
+- 11편까지의 DB 를 이어 쓰면(`db:migrate` → `db:seed`) 이미 있던 `PUR`, `TRIP` 의 1버전은 칸이 없는 버전이다. 칸은 양식 관리에서 새 버전으로 더한다.
 
 ### 대신 결재
 
@@ -130,7 +141,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

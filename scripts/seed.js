@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { loadEnv, createPool, withTransaction } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
+import { checkFields, checkValues } from '../src/approval-form.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -22,9 +23,11 @@ export const USERS = [
 
 // 역할: username, 역할 이름. 시스템 관리자는 계정·조직만 관리한다 (다른 부서 글은 못 본다).
 // 감사 담당(auditor)은 기록 화면만 더 본다. 시스템 관리자와 따로다 — 시스템 관리자라고 기록을 볼 수 없다.
+// 양식 관리자(form_admin)는 결재 양식의 칸만 관리한다. 결재 문서를 더 읽지는 못한다.
 export const ROLES = [
   ['choi', 'system_admin'],
   ['han', 'auditor'],
+  ['moon', 'form_admin'],
 ];
 
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
@@ -58,7 +61,26 @@ export const FORMS = [
   ['GEN', '일반 결재', 'manual'],
   ['PUR', '구매 요청', 'rule'],
   ['TRIP', '출장 신청', 'rule'],
+  ['LEAVE', '휴가 신청', 'rule'],   // 12편. 양식도 늘 맨 뒤에 더한다.
 ];
+
+// 양식마다 1버전의 칸. 앞 편의 확인이 칸 없이 올리므로 PUR, TRIP 의 칸은 모두 선택이다.
+export const FORM_FIELDS = {
+  GEN: [],
+  PUR: [
+    { key: 'item', label: '품목', type: 'text', required: false, max_length: 100 },
+    { key: 'amount', label: '금액', type: 'amount', required: false },
+  ],
+  TRIP: [
+    { key: 'place', label: '출장지', type: 'text', required: false },
+    { key: 'start_on', label: '출발일', type: 'date', required: false },
+  ],
+  LEAVE: [
+    { key: 'start_on', label: '시작하는 날', type: 'date', required: true },
+    { key: 'last_on', label: '마지막 날', type: 'date', required: true },
+    { key: 'reason', label: '사유', type: 'text', required: false },
+  ],
+};
 
 // 결재선 규칙: 양식 코드, 올린 사람의 부서(null = 모든 부서), 단계, 자리, 자리가 dept_head 일 때 그 부서.
 // 올린 사람 부서의 전용 규칙이 한 줄이라도 있으면 그 양식에서는 전용 규칙만 쓴다. 그러니 전용 규칙에는 모든 단계를 적는다.
@@ -68,12 +90,15 @@ export const LINE_RULES = [
   ['TRIP', null, 1, 'requester_head', null],
   ['TRIP', '영업팀', 1, 'requester_head', null],
   ['TRIP', '영업팀', 2, 'dept_head', '경영지원팀'],
+  ['LEAVE', null, 1, 'requester_head', null],
 ];
 
-// 결재 문서(모두 일반 결재 GEN): 올린 사람, 결재선(순서대로), 제목, 본문, 상태. in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
+// 결재 문서: 올린 사람, 결재선(순서대로), 제목, 본문, 상태, 양식 코드, 입력값(그 양식 1버전의 칸). in_progress 면 1단계 차례, approved 면 모든 단계가 승인된 문서다.
 export const APPROVALS = [
-  ['lee', ['seo', 'yoon'], '복합기 토너 구매', '영업팀 복합기의 검정 토너가 떨어져 두 개를 사려고 합니다.', 'in_progress'],
-  ['jung', ['park'], '부산 고객사 기술 지원', '다음 주 수요일 부산 고객사에 가서 설치를 도우려고 합니다.', 'approved'],
+  ['lee', ['seo', 'yoon'], '복합기 토너 구매', '영업팀 복합기의 검정 토너가 떨어져 두 개를 사려고 합니다.', 'in_progress', 'GEN', {}],
+  ['jung', ['park'], '부산 고객사 기술 지원', '다음 주 수요일 부산 고객사에 가서 설치를 도우려고 합니다.', 'approved', 'GEN', {}],
+  ['lee', ['seo'], '연차 휴가', '이틀 동안 연차 휴가를 쓰려고 합니다.', 'approved', 'LEAVE',
+    { start_on: '2026-11-19', last_on: '2026-11-20', reason: '개인 일정' }],
 ];
 
 export async function seed(pool) {
@@ -149,14 +174,25 @@ export async function seed(pool) {
       [dept, username],
     );
   }
-  for (const [code, name, lineMode] of FORMS) {
-    await pool.query(
-      'INSERT INTO approval_forms(code, name, line_mode) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING', [code, name, lineMode]);
-  }
-  // 결재선 규칙: 하나도 없을 때만, 한 트랜잭션에 넣는다. 부서 이름을 잘못 적으면 "모든 부서" 규칙이 되지 않게 오류로 멈춘다.
+  // 양식과 1버전을 한 트랜잭션에 넣는다. 이미 버전이 있는 양식은 건드리지 않는다 (앞 편의 DB 를 이어 쓰면 1버전은 칸이 없는 버전이다).
   await withTransaction(pool, async (client) => {
-    const { rows: rules } = await client.query('SELECT count(*) AS n FROM approval_line_rules');
-    if (Number(rules[0].n) > 0) return;
+    for (const [code, name, lineMode] of FORMS) {
+      const checked = checkFields(FORM_FIELDS[code]);
+      if (!checked.ok) throw new Error(`FORM_FIELDS 의 ${code}: ${checked.error}`);
+      await client.query(
+        'INSERT INTO approval_forms(code, name, line_mode) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING', [code, name, lineMode]);
+      await client.query(
+        `INSERT INTO approval_form_versions(form_id, version, fields)
+         SELECT f.id, 1, $2::jsonb FROM approval_forms f
+          WHERE f.code = $1 AND NOT EXISTS (SELECT 1 FROM approval_form_versions v WHERE v.form_id = f.id)`,
+        [code, JSON.stringify(checked.fields)]);
+    }
+  });
+  // 결재선 규칙: 규칙이 하나도 없는 양식에만, 한 트랜잭션에 넣는다. 부서 이름을 잘못 적으면 "모든 부서" 규칙이 되지 않게 오류로 멈춘다.
+  await withTransaction(pool, async (client) => {
+    const { rows: ruled } = await client.query(
+      'SELECT code FROM approval_forms f WHERE EXISTS (SELECT 1 FROM approval_line_rules r WHERE r.form_id = f.id)');
+    const skip = new Set(ruled.map((f) => f.code));
     const idOf = async (sql, value) => {
       if (value === null) return null;
       const found = (await client.query(sql, [value])).rows[0];
@@ -166,6 +202,7 @@ export async function seed(pool) {
     const FORM = 'SELECT id FROM approval_forms WHERE code = $1';
     const DEPT = 'SELECT id FROM departments WHERE name = $1';
     for (const [code, dept, stepNo, kind, approverDept] of LINE_RULES) {
+      if (skip.has(code)) continue;
       await client.query(
         `INSERT INTO approval_line_rules(form_id, department_id, step_no, approver_kind, approver_department_id)
          VALUES ($1, $2, $3, $4, $5)`,
@@ -176,17 +213,23 @@ export async function seed(pool) {
   await withTransaction(pool, async (client) => {
     const { rows: docs } = await client.query('SELECT count(*) AS n FROM approval_docs');
     if (Number(docs[0].n) > 0) return;
-    for (const [requester, approvers, title, body, status] of APPROVALS) {
+    for (const [requester, approvers, title, body, status, code, input] of APPROVALS) {
+      const { rows: [version] } = await client.query(
+        `SELECT v.id, v.form_id, v.fields FROM approval_form_versions v JOIN approval_forms f ON f.id = v.form_id
+          WHERE f.code = $1 AND v.version = 1`, [code]);
+      const checked = checkValues(version.fields, new Map(Object.entries(input)));
+      if (!checked.ok) throw new Error(`APPROVALS 의 ${title}: ${checked.error}`);
       const open = status === 'in_progress';
       const { rows: made } = await client.query(
         `INSERT INTO approval_docs(requester_id, requester_department_id, requester_department_name, requester_title,
-                                   title, body, status, current_step, closed_at, form_id)
+                                   title, body, status, current_step, closed_at,
+                                   form_id, form_version_id, field_values)
          SELECT u.id, d.id, d.name, u.title, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NULL ELSE now() END,
-                (SELECT id FROM approval_forms WHERE code = 'GEN')
+                $7, $8, $9::jsonb
            FROM users u JOIN departments d ON d.id = u.department_id
           WHERE u.username = $1
          RETURNING id`,
-        [requester, title, body, status, open ? 1 : null, open],
+        [requester, title, body, status, open ? 1 : null, open, version.form_id, version.id, JSON.stringify(checked.values)],
       );
       await client.query(
         `INSERT INTO approval_steps(doc_id, step_no, approver_id, approver_department_id, approver_department_name, approver_title,
