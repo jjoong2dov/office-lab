@@ -26,7 +26,8 @@ import { LIVE_DELEGATIONS, activeDelegateOf } from '../approval-delegation.js';
 import { resolveApprovalLine, resolveLineBands } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
 import {
-  runEffect, effectDetail, effectPrefill, effectWriteNotices, usesLineAmount, lineAmountOf, EffectRefused,
+  runEffect, effectDetail, effectPrefill, effectInputs, effectFixedValues, effectSameInputs,
+  effectWriteNotices, usesLineAmount, lineAmountOf, EffectRefused,
 } from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
@@ -137,6 +138,9 @@ function parseList(raw) {
   return [raw ?? ''].flat().flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter((v) => v !== '');
 }
 
+// 양식에 등록된 일이 정한 칸(fixed.values)을 덮어쓴 입력값. 요청이나 원래 문서에 든 그 칸의 값은 버린다.
+const withFixed = (raw, fixed) => new Map([...raw, ...Object.entries(fixed?.values ?? {})]);
+
 // 원래 문서(doc)를 이 사람이 이어서 올릴 수 있는지 본다. 안 되면 BadPrevious 를 던진다. 화면·저장 전·저장하는 트랜잭션이 모두 이 함수를 쓴다.
 // 이미 이어서 올린 문서가 있는지는 여기서 보지 않는다. 같은 키의 다시 보내기인지를 그보다 먼저 봐야 하기 때문이다.
 function checkPrevious(user, doc) {
@@ -194,6 +198,16 @@ export function approvalRoutes(pool, filesDir) {
     const link = status === 409 && doc.next_doc_id !== null ? { href: `/approvals/${doc.next_doc_id}`, label: '다시 올린 문서 보기' } : null;
     return message(req, res, status, status === 403 ? '할 수 없는 일입니다' : '다시 올릴 수 없습니다', text, `/approvals/${doc.id}`, link);
   }
+
+  // 양식이 더 받는 값(inputs)과, 그것이 정해 고칠 수 없는 칸(fixed). 등록된 일이 거절하면 EffectRefused 다.
+  async function readInputs(req, form, source, { previous = null, opening }) {
+    const inputs = await effectInputs(pool, form.code, source, previous?.id ?? null);
+    return { inputs, fixed: await effectFixedValues(pool, form.code, { userId: req.user.id, inputs, opening }) };
+  }
+  const refuseInputs = (req, res, e) => {
+    if (!(e instanceof EffectRefused)) throw e;
+    return message(req, res, e.status, '올릴 수 없습니다', e.message, e.back ?? '/approvals?box=mine');
+  };
 
   // 이어진 문서. 읽는 권한은 문서마다 따로 본다.
   // 이전 문서를 읽을 수 없으면 상태만 남기고, 다시 올린 문서를 읽을 수 없으면 있다는 것도 알리지 않는다.
@@ -298,12 +312,22 @@ export function approvalRoutes(pool, filesDir) {
       // 지금 버전의 칸에 있는 값만 옮긴다.
       const raw = new Map(own.fields.filter((f) => Object.hasOwn(previous.field_values, f.key))
         .map((f) => [f.key, String(previous.field_values[f.key])]));
-      return res.send(await renderNew(req, forms, own, { previous, title: previous.title, body: previous.body, level: previous.security_level, raw }));
+      let given;
+      try {
+        given = await readInputs(req, own, req.query, { previous, opening: true });
+      } catch (e) { return refuseInputs(req, res, e); }
+      return res.send(await renderNew(req, forms, own, {
+        previous, title: previous.title, body: previous.body, level: previous.security_level, raw: withFixed(raw, given.fixed), ...given,
+      }));
     }
     const form = req.query.form === undefined ? forms.find((f) => f.code === DEFAULT_FORM) : findForm(forms, req.query.form);
     if (!form) return notFound(req, res);
-    const filled = await effectPrefill(pool, form.code, { userId: req.user.id, query: req.query });
-    res.send(await renderNew(req, forms, form, filled ? { title: filled.title, raw: new Map(Object.entries(filled.values)) } : {}));
+    let given;
+    try {
+      given = await readInputs(req, form, req.query, { opening: true });
+    } catch (e) { return refuseInputs(req, res, e); }
+    const filled = given.fixed ?? await effectPrefill(pool, form.code, { userId: req.user.id, query: req.query });
+    res.send(await renderNew(req, forms, form, filled ? { title: filled.title, raw: new Map(Object.entries(filled.values)), ...given } : {}));
   });
 
   // 올리기. 옛 버전으로 왔으면 409, 입력이 하나라도 맞지 않으면 400. 어느 경우든 아무것도 저장하지 않는다.
@@ -323,7 +347,6 @@ export function approvalRoutes(pool, filesDir) {
     let ccIds = [...new Set(cc.map(parseId))].sort((a, b) => a - b);
     // 등급. 고르지 않으면 일반이고, 없는 등급은 아래에서 400 이다.
     const level = req.body?.security_level === undefined ? 'normal' : String(req.body.security_level);
-    const raw = rawValues(req.body);
 
     // 원래 문서를 먼저 본다. 아래의 400 화면이 그 문서의 반려 이유를 보여 주므로, 읽을 수 있는 사람인지부터 가린다.
     const rawPrevious = req.body?.previous_doc_id;
@@ -339,6 +362,13 @@ export function approvalRoutes(pool, filesDir) {
       }
     }
 
+    // 양식에 등록된 일이 정하는 칸은 요청에 무엇이 왔든 거기서 정한 값을 쓴다.
+    let given;
+    try {
+      given = await readInputs(req, form, req.body, { previous, opening: false });
+    } catch (e) { return refuseInputs(req, res, e); }
+    const raw = withFixed(rawValues(req.body), given.fixed);
+
     // 원래 문서의 참조자는 쓰기 화면에 미리 골라져 있다. 보안 문서로 올릴 때는 그 사람들을 빼고, 새로 고른 참조자가 있으면 아래에서 400 이다.
     if (previous && level === 'confidential') ccIds = ccIds.filter((id) => !previous.cc.some((c) => Number(c.user_id) === id));
 
@@ -346,7 +376,7 @@ export function approvalRoutes(pool, filesDir) {
     const submitKey = typeof sentKey === 'string' && UUID_RE.test(sentKey) ? sentKey : null;
     // 저장하지 않았으므로 되돌려 주는 화면은 같은 키를 그대로 쓴다 (키가 틀렸으면 새로 만든다).
     const fail = async (error) => res.status(400).send(
-      await renderNew(req, forms, form, { error, title, body, level, chosen, cc, raw, previous, submitKey }));
+      await renderNew(req, forms, form, { error, title, body, level, chosen, cc, raw, previous, submitKey, ...given }));
     if (submitKey === null) return fail('올리기 키가 없거나 모양이 틀립니다. 아래 내용을 확인하고 다시 올려 주세요.');
 
     if (!Object.hasOwn(SECURITY_LEVELS, level)) return fail('없는 등급입니다. 일반과 보안 가운데 하나를 골라 주세요.');
@@ -356,12 +386,12 @@ export function approvalRoutes(pool, filesDir) {
     const stale = async () => {
       const now = (await loadForms(pool)).find((f) => f.id === form.id);
       const ccNames = (await peopleChoices(req.user.id)).filter((p) => ccIds.includes(Number(p.id))).map((p) => p.display_name);
-      res.status(409).send(stalePage(req, now, sent, { title, body, level, raw, previous, ccNames }));
+      res.status(409).send(stalePage(req, now, sent, { title, body, level, raw, previous, ccNames, inputs: given.inputs }));
     };
     // 올리기가 아니라 "참조자 고르기" 단추다. 저장하지 않고, 쓰던 내용 그대로 고르는 목록을 펼친 쓰기 화면을 준다.
     if (req.body?.pick_cc !== undefined) {
       if (sent.id !== form.version_id) return stale();
-      return res.send(await renderNew(req, forms, form, { title, body, level, chosen, cc, raw, previous, submitKey, pickCc: true }));
+      return res.send(await renderNew(req, forms, form, { title, body, level, chosen, cc, raw, previous, submitKey, pickCc: true, ...given }));
     }
     // 옛 버전으로 왔어도 이미 올린 것을 다시 보낸 요청일 수 있다. 그래서 여기서 바로 409 로 답하지 않고, 저장하는 트랜잭션에서 키를 본 뒤에 버전을 본다.
     // 입력이 틀렸을 때는 옛 버전이면 409, 지금 버전이면 400 이다. 옛 버전으로 쓴 입력을 지금 버전의 규칙으로 따지지 않는다.
@@ -407,10 +437,12 @@ export function approvalRoutes(pool, filesDir) {
            RETURNING id`,
           [req.user.id, title, body, form.id, sent.id, JSON.stringify(checked.values), previous?.id ?? null, submitKey, level]);
         if (rows.length === 0) {
-          return findSubmitted(client, {
+          const found = await findSubmitted(client, {
             requesterId: req.user.id, submitKey, formId: form.id, versionId: sent.id, title, body, level,
             values: checked.values, previousId: previous?.id ?? null, approverIds: byRule ? null : chosenIds, ccIds,
           });
+          const sameInputs = await effectSameInputs(client, form.code, { docId: found.id, inputs: given.inputs });
+          return { ...found, sameContent: found.sameContent && sameInputs };
         }
         // 확인한 뒤 저장 전에 새 버전이 생겼을 수 있으므로, 양식을 잠그고 다시 본다.
         if (await lockCurrentVersionId(client, form.id) !== sent.id) throw new StaleForm();
@@ -431,7 +463,9 @@ export function approvalRoutes(pool, filesDir) {
              FROM users u JOIN departments d ON d.id = u.department_id
             WHERE u.id = ANY($2::bigint[])`, [rows[0].id, ccIds]);
         // 다시 보낸 요청은 위에서 돌아갔으므로 문서 하나에 한 번만 부른다.
-        await runEffect('submitted', client, form.code, { docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id });
+        await runEffect('submitted', client, form.code, {
+          docId: rows[0].id, requesterId: req.user.id, values: checked.values, actorId: req.user.id, inputs: given.inputs,
+        });
         await record(client, req, {
           action: 'approval.create', resourceType: 'approval', resourceId: rows[0].id, result: 'ok',
           detail: {
@@ -737,9 +771,10 @@ ${docs.map(row).join('\n')}
 }
 
 // 쓰기 화면의 입력 칸 하나. 브라우저의 검사는 편의일 뿐이고, 서버가 checkValues 로 다시 본다.
-function fieldInput(f, raw) {
+// fixed 면 고칠 수 없는 칸이다. 화면에서 고쳐 보내도 서버는 그 값을 읽지 않는다.
+function fieldInput(f, raw, fixed) {
   const value = esc(raw.get(f.key) ?? '');
-  const attrs = `name="field_${esc(f.key)}"${f.required ? ' required' : ''}`;
+  const attrs = `name="field_${esc(f.key)}"${f.required ? ' required' : ''}${fixed ? ' readonly' : ''}`;
   const label = `${esc(f.label)}${f.required ? '' : ' <small>(선택)</small>'}`;
   if (f.type === 'text' && f.max_length > 200) return `<label>${label} <textarea ${attrs} maxlength="${f.max_length}">${value}</textarea></label>`;
   if (f.type === 'text') return `<label>${label} <input ${attrs} value="${value}" maxlength="${f.max_length}"></label>`;
@@ -758,8 +793,8 @@ function showValue(f, values) {
 }
 
 // 쓰는 동안 양식이 바뀌었을 때(409). 무엇이 바뀌었는지와 방금 쓴 내용을 보여 준다. now 는 지금 양식, sent 는 쓰던 버전이다.
-function stalePage(req, now, sent, { title, body, level, raw, previous, ccNames }) {
-  const again = previous ? `/approvals/new?from=${previous.id}` : `/approvals/new?form=${now.id}`;
+function stalePage(req, now, sent, { title, body, level, raw, previous, ccNames, inputs }) {
+  const again = `/approvals/new?${new URLSearchParams(previous ? { from: previous.id } : { form: now.id, ...inputs })}`;
   const { added, removed, changed } = diffFields(sent.fields, now.fields);
   const name = (f) => `<b>${esc(f.label)}</b>`;
   const change = ({ before, after }) => (before.label !== after.label
@@ -776,7 +811,7 @@ function stalePage(req, now, sent, { title, body, level, raw, previous, ccNames 
 <p class="notice">${esc(now.name)} 양식이 v${sent.version}에서 v${now.version}로 바뀌어 올리지 않았습니다. 저장된 것은 없습니다.</p>
 <div class="card"><h2>바뀐 것</h2>
 ${changes ? `<dl class="fields">${changes}</dl>` : '<p class="meta">더해지거나 빠진 칸은 없습니다. 새 화면에서 다시 올려 주세요.</p>'}</div>
-<p><a class="btn" href="${again}" target="_blank" rel="noopener">새 양식으로 쓰기</a>
+<p><a class="btn" href="${esc(again)}" target="_blank" rel="noopener">새 양식으로 쓰기</a>
 <span class="meta">새 창으로 열립니다. 아래 내용을 보면서 옮겨 적으세요.</span></p>
 <div class="card"><h2>방금 쓴 내용</h2>
 <dl class="fields">${written('등급', SECURITY_LEVELS[level])}${written('제목', title)}${sent.fields.map((f) => written(f.label, raw.get(f.key) ?? '')).join('')}${written('본문', body)}${ccNames.length ? written('참조', ccNames.join(', ')) : ''}</dl></div>`,
@@ -804,10 +839,12 @@ function linksCard(user, { previous, next }) {
 
 // people 은 manual 양식에서 결재자로 고를 수 있는 사람, ccPeople 은 참조자로 고를 수 있는 사람, bands 는 rule 양식에서 금액 구간마다 푼 결재선이다 (금액이 결재선을 바꾸지 않는 양식은 하나).
 // previous 는 다시 올리기일 때의 원래 문서, dropped·ccDropped 는 원래 결재자·참조자 중 이제 고를 수 없는 사람이다.
+// inputs 는 숨은 칸으로 같이 보낼 값, fixed 는 그것이 정해 고칠 수 없는 칸이다 (approval-effects.js 의 inputKeys, fixedValues).
 // submitKey 를 주지 않으면 새로 만든다. 화면 하나가 올리기 한 번이다.
 function newPage(req, forms, form, {
   error = '', title = '', body = '', level = 'normal', chosen = [], people = [], bands = null, raw = new Map(),
   previous = null, dropped = [], submitKey = null, cc = [], ccPeople = [], ccDropped = [], pickCc = false,
+  inputs = {}, fixed = null,
 } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
   const option = (a, i) => `<option value="${a.id}"${String(a.id) === chosen[i] ? ' selected' : ''}>${esc(a.display_name)} ${esc(a.title)} (${esc(a.department_name)})</option>`;
@@ -850,19 +887,20 @@ ${previous ? `<div class="card"><h2>${RESUBMITTABLE[previous.status]} 문서</h2
 ${closedReason(previous)}
 <p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다. 첨부는 옮기지 않으므로 올린 뒤 새로 붙여 주세요.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
 <p class="meta">올린 뒤에는 등급·제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
-${effectWriteNotices(form.code).map((n) => `<p class="notice">${esc(n)}</p>`).join('\n')}
+${[fixed?.notice, ...effectWriteNotices(form.code)].filter(Boolean).map((n) => `<p class="notice">${esc(n)}</p>`).join('\n')}
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
 <input type="hidden" name="form_version_id" value="${form.version_id}">
 <input type="hidden" name="submit_key" value="${esc(submitKey ?? crypto.randomUUID())}" autocomplete="off">
 ${previous ? `<input type="hidden" name="previous_doc_id" value="${previous.id}">` : ''}
+${Object.entries(inputs).map(([key, value]) => `<input type="hidden" name="${esc(key)}" value="${esc(value)}">`).join('\n')}
 ${topError}
 <fieldset class="level"><legend>등급</legend>
 ${Object.entries(SECURITY_LEVELS).map(([key, label]) => `<label class="check"><input type="radio" name="security_level" value="${key}"${key === level ? ' checked' : ''} required>${label}</label>`).join('\n')}
 <p class="notice when-confidential">참조자를 넣을 수 없고, 목록에 제목이 나오지 않습니다.${previous?.cc.length ? ' 원래 문서의 참조자는 골라져 있어도 넣지 않습니다.' : ''}</p></fieldset>
 <label>제목 <input name="title" value="${esc(title)}" maxlength="${TITLE_MAX}" required autofocus></label>
-${form.fields.map((f) => fieldInput(f, raw)).join('\n')}
+${form.fields.map((f) => fieldInput(f, raw, Object.hasOwn(fixed?.values ?? {}, f.key))).join('\n')}
 <label>본문 <textarea name="body" maxlength="${BODY_MAX}" required>${esc(body)}</textarea></label>
 <h2>결재선</h2>
 ${!bands ? manualLine() : line ? ruleLine() : bandLine()}

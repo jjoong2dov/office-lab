@@ -165,6 +165,12 @@ export function canManageLeave(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('leave_admin'));
 }
 
+// 카드 내역 파일을 가져올 수 있는가. roles 에 card_admin 이 있을 때만 true.
+// 이 역할이 있다고 다른 사람의 카드 내역을 보지는 못한다 (목록은 늘 자기 카드만 읽는다).
+export function canImportCards(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('card_admin'));
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

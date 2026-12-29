@@ -39,15 +39,15 @@ async function readHead(file, bytes = 16) {
 
 const removeFile = (file) => (file ? fs.promises.rm(file.path, { force: true }) : Promise.resolve());
 
-// 파일 하나(필드 file)를 받는 미들웨어. 본문을 읽은 뒤 CSRF 토큰을 검사하고(403), 파일이 없으면 400, 5MB 를 넘으면 413.
-// fail(req, res, status, message) 은 오류 화면이다. 통과하면 req.file 이 있고, 저장하는 쪽은 아래 saveUpload 를 쓴다.
-export function receiveFile(filesDir, fail) {
+// 파일 하나(필드 file)를 받는 미들웨어. 본문을 읽은 뒤 CSRF 토큰을 검사하고(403), 파일이 없으면 400, maxBytes 를 넘으면 413.
+// fail(req, res, status, message) 은 오류 화면이다. 통과하면 req.file 이 있고, 저장하는 쪽은 아래 saveUpload 를, 읽기만 하는 쪽은 takeUpload 를 쓴다.
+export function receiveFile(filesDir, fail, { maxBytes = FILE_MAX_BYTES } = {}) {
   const upload = multer({
     storage: multer.diskStorage({
       destination: filesDir,
       filename: (req, file, cb) => cb(null, crypto.randomUUID()),
     }),
-    limits: { fileSize: FILE_MAX_BYTES, files: 1, fields: 10, fieldSize: 10 * 1024, parts: 12 },
+    limits: { fileSize: maxBytes, files: 1, fields: 10, fieldSize: 10 * 1024, parts: 12 },
     defParamCharset: 'utf8',   // 한글 파일 이름이 깨지지 않게
   }).single('file');
 
@@ -56,7 +56,7 @@ export function receiveFile(filesDir, fail) {
       // 크기를 넘기거나 형식이 맞지 않는 요청. 쓰다 만 파일은 multer 가 지운다.
       if (err instanceof multer.MulterError) {
         return err.code === 'LIMIT_FILE_SIZE'
-          ? fail(req, res, 413, '파일은 5MB 까지 올릴 수 있습니다.')
+          ? fail(req, res, 413, `파일은 ${maxBytes / 1024 / 1024}MB 까지 올릴 수 있습니다.`)
           : fail(req, res, 400, '파일을 하나만 골라 다시 올려 주세요.');
       }
       if (err) return next(err);
@@ -80,6 +80,15 @@ export async function saveUpload(file, save) {
   } catch (e) {
     await removeFile(file);
     throw e;
+  }
+}
+
+// 받은 파일을 읽고 바로 지운다 (읽지 못해도 지운다). 내용(Buffer)을 돌려준다.
+export async function takeUpload(file) {
+  try {
+    return await fs.promises.readFile(file.path);
+  } finally {
+    await removeFile(file);
   }
 }
 

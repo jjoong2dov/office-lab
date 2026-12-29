@@ -31,6 +31,7 @@ export const ROLES = [
   ['han', 'auditor'],
   ['moon', 'form_admin'],
   ['yoon', 'leave_admin'],   // 17편. 모두의 연차를 보고 조정한다. 자기 연차는 조정하지 못한다.
+  ['moon', 'card_admin'],   // 21편. 카드 파일을 가져온다. 다른 사람의 카드 내역을 보지는 못한다.
 ];
 
 // 입사일 (17편)
@@ -71,7 +72,20 @@ export const PUNCHES = [
   ['kim', [['08:47', '18:12'], ['08:56', '18:04'], ['08:50', '18:20'], ['08:53', '18:02'], ['08:49', '18:09']]],
 ];
 
-export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
+// 회사 카드 (21편): 끝 네 자리, 쓰는 사람
+export const CARDS = [['1111', 'lee'], ['2222', 'kim'], ['3333', 'jung']];
+
+// 카드 결제 (21편): 카드, 승인번호, 오늘(한국 날짜)에서 며칠 전, 가게, 금액. 가게 이름은 모두 지어낸 것이다.
+export const CARD_PAYMENTS = [
+  ['1111', '30000001', 3, '가온식당', 48000],
+  ['1111', '30000002', 5, '다온문구', 32000],
+  ['1111', '30000003', 5, '다온문구', 32000],   // 같은 날 같은 가게 같은 금액이지만 승인번호가 다른 결제다
+  ['1111', '30000004', 12, '나루주유소', 70000],
+  ['1111', '30000005', 40, '한들서점', 25000],
+  ['2222', '30000006', 4, '누리숙박', 120000],
+];
+
+export const ALL_BOARD= '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
   // 게시판, 작성자 username, 제목, 본문
   [ALL_BOARD, 'choi', '사내 시스템을 새로 엽니다', '이번 달부터 공지와 부서 소식은 이 게시판에 올립니다.\n쓰다가 불편한 점은 경영지원팀으로 알려 주세요.'],
@@ -363,6 +377,19 @@ export async function seed(pool) {
             [username, days[i].day, kind, pair[j]]);
         }
       }
+    }
+  });
+  // 카드와 결제. 결제는 하나도 없을 때만 넣는다.
+  await withTransaction(pool, async (client) => {
+    for (const row of CARDS) {
+      await client.query(
+        'INSERT INTO cards(last4, user_id) SELECT $1, id FROM users WHERE username = $2 ON CONFLICT (last4) DO NOTHING', row);
+    }
+    if ((await client.query('SELECT 1 FROM card_transactions LIMIT 1')).rowCount > 0) return;
+    for (const row of CARD_PAYMENTS) {
+      await client.query(
+        `INSERT INTO card_transactions(card_id, approval_no, approved_on, merchant, amount)
+         SELECT id, $2, (now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, $4, $5 FROM cards WHERE last4 = $1`, row);
     }
   });
 }

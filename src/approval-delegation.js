@@ -3,7 +3,7 @@
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 
-const TODAY = `(now() AT TIME ZONE 'Asia/Seoul')::date`;
+export const TODAY =`(now() AT TIME ZONE 'Asia/Seoul')::date`;
 
 // 오늘 살아 있는 맡기기: 기간 안이고, 거두지 않았고, 맡은 사람이 재직 중이다. "살아 있다"의 뜻은 여기 하나뿐이다.
 // 한 사람이 맡긴 기간끼리는 겹치지 않으므로(DB 제약) 맡긴 사람마다 많아야 한 줄이다.
