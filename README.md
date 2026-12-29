@@ -64,6 +64,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 14 | 문서함 네 개와 참조자 | `prompts/ep14.md` | `checks/ep14-cc-boxes.test.js` | 공개 예정 |
 | 15 | 완료될 때 붙는 문서번호와 찾기 | `prompts/ep15.md` | `checks/ep15-doc-numbers.test.js` | 공개 예정 |
 | 16 | 보안 문서와 첨부 | `prompts/ep16.md` | `checks/ep16-security.test.js` | 공개 예정 |
+| 17 | 연차 계산: 남은 숫자의 근거가 보인다 | `prompts/ep17.md` | `checks/ep17-leave-balance.test.js` | 공개 예정 |
 
 ## 구조
 
