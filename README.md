@@ -75,6 +75,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 25 | 품목·창고·거래처: 거래가 있으면 지우지 않고 사용 중지 | `prompts/ep25.md` | `checks/ep25-items.test.js` | 공개 예정 |
 | 26 | 재고 기록: 수량을 고치지 않고 들어오고 나간 줄로 센다 | `prompts/ep26.md` | `checks/ep26-stock.test.js` | 공개 예정 |
 | 27 | 주문과 나눠 보내기: 보낸 만큼만 재고가 줄어든다 | `prompts/ep27.md` | `checks/ep27-orders.test.js` | 공개 예정 |
+| 28 | 판매 기록: 보낸 것에서 가져오고, 안 적은 출하를 찾는다 | `prompts/ep28.md` | `checks/ep28-sales.test.js` | 공개 예정 |
 
 ## 구조
 
