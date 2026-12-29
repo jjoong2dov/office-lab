@@ -1,4 +1,4 @@
-// 주문과 출하 화면. 보는 것은 로그인한 직원 모두, 주문을 넣고 끝내는 것은 영업팀(canManageOrders), 보내는 것은 재고 담당(canShip).
+// 주문과 출하 화면. 보는 것은 로그인한 직원 모두, 주문을 넣고 끝내는 것은 영업팀(canManageOrders), 보내고 출하를 취소하는 것은 재고 담당(canShip).
 // 단가와 금액은 canSeePrice 일 때만 그린다. 응답 순서: 404(없는 번호) → 403 → 400 → 409. 거부(403)는 기록한다.
 import crypto from 'node:crypto';
 import express from 'express';
@@ -9,6 +9,8 @@ import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
 } from '../orders.js';
 import { canManageOrders, canReadSales, canSeePrice, canShip } from '../policy.js';
+import { canCancelShipment, canReturn, lastCancelDay, lastReturnDay } from '../return-rules.js';
+import { ReturnError, cancelShipment, findShipment, returnsOfOrder } from '../returns.js';
 import { salesOfOrder } from '../sales.js';
 import { NOTE_MAX, QTY_MAX, StockError, stockByItem, todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
@@ -33,13 +35,13 @@ const sumOf = (stock) => Object.values(stock ?? {}).reduce((sum, n) => sum + n, 
 
 export function orderRoutes(pool) {
   const r = express.Router();
-  r.use('/orders', requireLogin);
+  r.use(['/orders', '/shipments'], requireLogin);
 
   // 할 수 없으면 거부를 기록하고 403 으로 답한다. 해도 되면 true.
   async function allowed(req, res, can, denied) {
     if (can(req.user)) return true;
     await record(pool, req, { ...denied, result: 'denied' });
-    const who = can === canShip ? '출하는 재고 담당만 확정할 수 있습니다.' : '주문은 영업팀만 넣고 끝낼 수 있습니다.';
+    const who = can === canShip ? '출하는 재고 담당만 확정하고 취소할 수 있습니다.' : '주문은 영업팀만 넣고 끝낼 수 있습니다.';
     res.status(403).send(layout(req, {
       title: '할 수 없음', active: 'orders',
       body: `<div class="empty"><h1>할 수 없습니다</h1><p>${who}</p><p><a href="/orders">주문으로</a></p></div>`,
@@ -53,7 +55,7 @@ export function orderRoutes(pool) {
     try {
       out = await work();
     } catch (e) {
-      if (!(e instanceof OrderError || e instanceof StockError)) throw e;
+      if (!(e instanceof OrderError || e instanceof StockError || e instanceof ReturnError)) throw e;
       return res.status(e.status).send(await page(e));
     }
     return res.redirect(to(out));
@@ -119,10 +121,10 @@ ${rows.map(row).join('\n')}
   });
 
   // ── 한 주문 ─────────────────────────────────
-  // failed 는 막힌 일의 { form: 'ship'|'end', values, qtys, reason }. 적던 것을 그대로 보여 준다.
+  // failed 는 막힌 일의 { form: 'ship'|'unship'|'end', values, qtys, reason, shipmentId }. 적던 것을 그대로 보여 준다.
   async function orderPage(req, id, { error = '', failed = {} } = {}) {
-    const [order, stock, warehouses, today, sales] = await Promise.all([
-      findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id)]);
+    const [order, stock, warehouses, today, sales, marks] = await Promise.all([
+      findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id), returnsOfOrder(pool, id)]);
     const base = `/orders/${order.id}`;
     const open = order.status === 'open';
     const priced = canSeePrice(req.user);
@@ -137,7 +139,29 @@ ${rows.map(row).join('\n')}
       if (!sales.has(s.id)) return '<span class="tag amber">판매 기록 없음</span>';
       return canReadSales(req.user) ? `<a href="/sales/${sales.get(s.id)}">판매 기록됨</a>` : '<span class="meta">판매 기록됨</span>';
     };
-    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${s.lines.map((l) => `${esc(l.name)} ${num(l.qty)}${esc(l.unit)}`).join(', ')} · ${esc(s.actor)} · ${saleMark(s)}</li>`;
+    const goods = (list) => list.map((l) => `${esc(l.name)} ${num(l.qty)}${esc(l.unit)}`).join(', ');
+    // 출하 하나에서 재고 담당이 할 수 있는 일. 할 수 없으면 단추 대신 까닭을 적는다.
+    const shipmentActions = (s, { returned, left }) => {
+      const mine = failed.form === 'unship' && failed.shipmentId === s.id;
+      const cancel = returned.length > 0 ? '<span class="meta">반품이 있어 출하를 취소할 수 없습니다.</span>'
+        : !canCancelShipment({ shippedOn: s.shipped_on, today }) ? `<span class="meta">출하 취소는 ${lastCancelDay(s.shipped_on)} 까지였습니다.</span>`
+          : `<details${mine ? ' open' : ''}><summary>출하 취소</summary>
+<p class="meta">물건이 실제로는 나가지 않았을 때만 씁니다. 나갔다가 돌아왔으면 반품으로 받습니다. 출하 전체가 취소되고, 되돌릴 수 없습니다.</p>
+<form method="post" action="/shipments/${s.id}/cancel">${csrfField(req)}
+<label>이유 <input name="reason" value="${esc(mine ? failed.reason : '')}" maxlength="${NOTE_MAX}" required></label>
+<button class="btn danger">출하 취소</button></form></details>`;
+      const back = left === 0 ? '<span class="meta">모두 반품받았습니다.</span>'
+        : canReturn({ shippedOn: s.shipped_on, today }) ? `<a class="btn ghost" href="/shipments/${s.id}/return">반품 받기</a>`
+          : `<span class="meta">반품은 ${lastReturnDay(s.shipped_on)} 까지였습니다. <a href="/shipments/${s.id}/return">그날까지 돌아온 것을 늦게 적기</a></span>`;
+      return `<div class="row">${cancel}${back}</div>`;
+    };
+    const shipmentNotes = (s) => {
+      const mark = marks.get(s.id);
+      if (mark.cancel) return `<span class="tag gray">취소됨</span><br><span class="meta">${mark.cancel.on} · ${esc(mark.cancel.actor)} · 이유: ${esc(mark.cancel.reason)}</span>`;
+      const back = mark.returned.length > 0 ? `<br><a href="/shipments/${s.id}/return">반품됨</a>: ${goods(mark.returned)}` : '';
+      return `${saleMark(s)}${back}${canShip(req.user) ? shipmentActions(s, mark) : ''}`;
+    };
+    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${goods(s.lines)} · ${esc(s.actor)} · ${shipmentNotes(s)}</li>`;
 
     const shipForm = () => {
       const values = failed.form === 'ship' ? failed.values : { warehouse: '', on: today, submit_key: '' };
@@ -151,12 +175,12 @@ ${rows.map(row).join('\n')}
 <table class="cards lines"><thead><tr><th>품목</th><th class="num">남은 수량</th><th>창고별 재고</th><th>보낼 수량</th></tr></thead><tbody>
 ${order.lines.filter((l) => l.remaining > 0).map(line).join('\n')}
 </tbody></table>
-<p class="notice">확정하면 재고가 줄어들고, 고치거나 지울 수 없습니다. 한 품목이라도 모자라면 모두 나가지 않습니다.</p>
+<p class="notice">확정하면 재고가 줄어들고, 고치거나 지울 수 없습니다. 잘못 눌렀으면 출하 전체를 취소합니다. 한 품목이라도 모자라면 모두 나가지 않습니다.</p>
 <button class="primary">출하 확정</button></form></section>`;
     };
 
     const endForm = () => {
-      const [how, title, about] = order.shipments.length > 0
+      const [how, title, about] = order.lines.some((l) => l.shipped > 0)
         ? ['close', '나머지 마무리', '남은 수량을 보내지 않고 주문을 끝냅니다. 보낸 것은 그대로 남습니다.']
         : ['cancel', '주문 취소', '아직 보낸 것이 없는 주문을 취소합니다.'];
       return `<details class="card"${failed.form === 'end' ? ' open' : ''}><summary>${title}</summary>
@@ -177,7 +201,7 @@ ${open ? '' : `<dt>끝난 때</dt><dd>${fmtDate(order.closed_at)}</dd>`}${order.
 ${order.lines.map(row).join('\n')}
 </tbody></table>
 ${priced ? `<p>주문 금액 <b>${num(order.lines.reduce((sum, l) => sum + l.unit_price * l.qty, 0))}원</b></p>${NO_TAX}` : ''}
-<p class="meta">지금 재고는 모든 창고를 합한 수량입니다. 이 주문 몫으로 잡아 둔 것이 아닙니다.</p>
+<p class="meta">지금 재고는 모든 창고를 합한 수량입니다. 이 주문 몫으로 잡아 둔 것이 아닙니다. 보낸 수량에는 취소된 출하가 들어 있지 않고, 반품받은 것은 그대로 들어 있습니다.</p>
 <section class="card"><h2>출하 기록</h2>
 ${order.shipments.length ? `<ul class="ships">${order.shipments.map(shipment).join('\n')}</ul>` : '<p class="meta">아직 보낸 것이 없습니다.</p>'}</section>
 ${open && canShip(req.user) ? shipForm() : ''}
@@ -198,6 +222,16 @@ ${open && canManageOrders(req.user) ? endForm() : ''}`,
     const qtys = Object.fromEntries(order.lines.map((l) => [l.line_no, pick(req.body, [`qty_${l.line_no}`])[`qty_${l.line_no}`]]));
     await run(res, () => confirmShipment(pool, { orderId: order.id, values, qtys, req }), () => `/orders/${order.id}`,
       (e) => orderPage(req, order.id, { error: e.message, failed: { form: 'ship', qtys, values: { ...values, submit_key: e.newKey ? '' : values.submit_key } } }));
+  });
+
+  // 출하 취소. 막히면 주문 화면에 까닭을 보여 준다. 반품은 routes/returns.js 에 있다.
+  r.post('/shipments/:id/cancel', async (req, res) => {
+    const shipment = await findShipment(pool, req.params.id);
+    if (!shipment) return notFound(req, res);
+    if (!await allowed(req, res, canShip, { action: 'shipment.cancel', resourceType: 'shipment', resourceId: shipment.id })) return;
+    const { reason } = pick(req.body, ['reason']);
+    await run(res, () => cancelShipment(pool, { shipmentId: shipment.id, reason, req }), () => `/orders/${shipment.order_id}#shipment-${shipment.id}`,
+      (e) => orderPage(req, shipment.order_id, { error: e.message, failed: { form: 'unship', shipmentId: shipment.id, reason } }));
   });
 
   for (const how of ['close', 'cancel']) {

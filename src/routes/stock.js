@@ -5,6 +5,7 @@ import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { findItem, listItems, listWarehouses } from '../items.js';
 import { canManageItems } from '../policy.js';
+import { waitingByItem } from '../returns.js';
 import {
   ENTRY_KINDS, MOVE_KINDS, NOTE_MAX, QTY_MAX, StockError, findEntry, isLow, movableItems, reverseEntry, stockHistory,
   todayInSeoul, totalOf, writeEntry,
@@ -21,6 +22,9 @@ const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error
 const options = (list, value) => list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const choose = '<option value="">골라 주세요</option>';
 const stoppedTag = (item) => (item.stopped_at ? ' <span class="tag gray">사용 중지</span>' : '');
+
+// 살펴보지 않은 반품. 재고 수량과 합계에는 들어 있지 않다.
+const waitingMark = (qty) => (qty ? ` <a class="tag amber" href="/returns" data-waiting="${qty}">검수 대기 ${num(qty)}</a>` : '');
 
 export function stockRoutes(pool) {
   const r = express.Router();
@@ -52,19 +56,19 @@ export function stockRoutes(pool) {
   r.get('/stock', async (req, res) => {
     const q = pick(req.query, ['q']).q.replace(/\p{Cc}/gu, '').trim().slice(0, 100);
     const lowOnly = req.query.low === '1';
-    const [found, warehouses] = await Promise.all([listItems(pool, q), listWarehouses(pool)]);
+    const [found, warehouses, waiting] = await Promise.all([listItems(pool, q), listWarehouses(pool), waitingByItem(pool)]);
     const items = lowOnly ? found.filter(isLow) : found;
     const query = new URLSearchParams();
     if (q) query.set('q', q);
     if (!lowOnly) query.set('low', '1');
-    const row = (i) => `<tr data-item="${esc(i.code)}"><td data-label="코드"><a href="/items/${i.id}">${esc(i.code)}</a></td><td data-label="이름">${esc(i.name)}${stoppedTag(i)}</td>
+    const row = (i) => `<tr data-item="${esc(i.code)}"><td data-label="코드"><a href="/items/${i.id}">${esc(i.code)}</a></td><td data-label="이름">${esc(i.name)}${stoppedTag(i)}${waitingMark(waiting.get(i.id))}</td>
 ${warehouses.map((w) => `<td data-qty="${esc(w.name)}" class="num" data-label="${esc(w.name)}"><a href="/stock/${i.id}?warehouse=${w.id}">${num(i.stock[w.id] ?? 0)}</a></td>`).join('')}
 <td data-total="${totalOf(i)}" class="num" data-label="합계">${isLow(i) ? '<span class="tag red">부족</span> ' : ''}<b>${num(totalOf(i))}</b> ${esc(i.unit)}</td><td class="num" data-label="기준">${i.low_at === null ? '' : num(i.low_at)}</td></tr>`;
     const empty = lowOnly ? '부족한 품목이 없습니다.' : q ? '찾는 품목이 없습니다.' : '품목이 없습니다.';
     res.send(layout(req, {
       title: '재고', active: 'stock',
       body: `<div class="bar"><h1>재고</h1>${canManageItems(req.user) ? '<a class="btn" href="/stock/new">들어옴·나감 적기</a>' : ''}</div>
-<p class="meta">숫자를 누르면 왜 그 숫자인지 나옵니다.</p>
+<p class="meta">숫자를 누르면 왜 그 숫자인지 나옵니다. 검수 대기는 돌아왔지만 아직 살펴보지 않은 반품이고, 재고와 합계에 들어 있지 않습니다.</p>
 <form class="row search" method="get" action="/stock">${lowOnly ? '<input type="hidden" name="low" value="1">' : ''}<input name="q" value="${esc(q)}" maxlength="100" aria-label="이름이나 코드" placeholder="이름이나 코드"><button class="btn ghost">찾기</button>
 <a href="/stock?${esc(query)}">${lowOnly ? '부족하지 않은 것도 보기' : '부족한 것만 보기'}</a></form>
 ${items.length ? `<table class="cards"><thead><tr><th>코드</th><th>이름</th>${warehouses.map((w) => `<th class="num">${esc(w.name)}</th>`).join('')}<th class="num">합계</th><th class="num">부족 기준</th></tr></thead><tbody>

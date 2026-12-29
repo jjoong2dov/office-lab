@@ -24,6 +24,7 @@ import { roomRoutes } from './routes/rooms.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
 import { orderRoutes } from './routes/orders.js';
+import { returnRoutes } from './routes/returns.js';
 import { saleRoutes } from './routes/sales.js';
 import { notificationRoutes } from './routes/notifications.js';
 
@@ -79,6 +80,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
   app.use(orderRoutes(pool));
+  app.use(returnRoutes(pool));
   app.use(saleRoutes(pool));
   app.use(notificationRoutes(pool));
 

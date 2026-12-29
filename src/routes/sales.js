@@ -4,7 +4,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { canReadSales, canRecordSales } from '../policy.js';
-import { SaleError, findSale, isMonth, listSales, submitSales, unrecordedShipments } from '../sales.js';
+import { SALE_KINDS, SaleError, findSale, isMonth, listSales, submitSales, unrecordedShipments } from '../sales.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
@@ -33,14 +33,16 @@ export function saleRoutes(pool) {
     const can = canRecordSales(req.user);
     const pickCell = (s) => (can
       ? `<td data-label="고르기"><input type="checkbox" name="shipment" value="${s.id}"${picked.includes(s.id) ? ' checked' : ''} aria-label="${esc(s.order_no)} ${s.shipped_on} 출하"></td>` : '');
-    const waitingRow = (s) => `<tr data-unrecorded="${s.id}">${pickCell(s)}<td class="day" data-label="보낸 날">${s.shipped_on}</td><td data-label="거래처">${esc(s.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${s.order_id}#shipment-${s.id}">${esc(s.order_no)}</a></td><td class="num" data-label="금액">${won(s.amount)}</td><td data-label="지난 날">${s.days > 0 ? `${s.days}일 지남` : '오늘'}</td></tr>`;
-    const saleRow = (a) => `<tr data-sale="${a.id}"><td class="day" data-label="판매 날짜"><a href="/sales/${a.id}">${a.sold_on}</a></td><td data-label="거래처">${esc(a.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${a.order_id}">${esc(a.order_no)}</a></td><td class="num" data-label="금액">${won(a.amount)}</td><td class="day" data-label="적은 날">${a.written_on}</td></tr>`;
+    const waitingRow = (s) => `<tr data-unrecorded="${s.id}">${pickCell(s)}<td class="day" data-label="보낸 날">${s.shipped_on}</td><td data-label="거래처">${esc(s.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${s.order_id}#shipment-${s.id}">${esc(s.order_no)}</a>${s.returned ? '<br><span class="meta">반품 있음</span>' : ''}</td><td class="num" data-label="금액">${won(s.amount)}</td><td data-label="지난 날">${s.days > 0 ? `${s.days}일 지남` : '오늘'}</td></tr>`;
+    const kindCell = (a) => (a.kind === 'sale' ? SALE_KINDS.sale
+      : `<span class="tag gray">${SALE_KINDS[a.kind]}</span><br><a href="/sales/${a.reverses_sale_id}">원래 판매 (${a.reverses_sale_id}번)</a>`);
+    const saleRow = (a) => `<tr data-sale="${a.id}"><td class="day" data-label="판매 날짜"><a href="/sales/${a.id}">${a.sold_on}</a></td><td data-label="종류">${kindCell(a)}</td><td data-label="거래처">${esc(a.partner_name)}</td><td class="doc-no" data-label="주문 번호"><a href="/orders/${a.order_id}">${esc(a.order_no)}</a></td><td class="num" data-label="금액">${won(a.amount)}</td><td class="day" data-label="적은 날">${a.written_on}</td></tr>`;
     const waitingTable = `<table class="cards"><thead><tr>${can ? '<th>고르기</th>' : ''}<th>보낸 날</th><th>거래처</th><th>주문 번호</th><th class="num">금액</th><th>지난 날</th></tr></thead><tbody>
 ${waiting.map(waitingRow).join('\n')}
 </tbody></table>`;
     const waitingForm = `<form method="post" action="/sales">${csrfField(req)}
 ${waitingTable}
-<p class="meta">출하마다 판매가 하나씩 생깁니다. 판매 날짜는 보낸 날이고, 재고는 다시 줄지 않습니다. 적은 다음에는 고치거나 지울 수 없습니다.</p>
+<p class="meta">출하마다 판매가 하나씩 생깁니다. 판매 날짜는 보낸 날이고, 재고는 다시 줄지 않습니다. 적은 다음에는 고치거나 지울 수 없습니다. 반품이 있는 출하는 전체 수량으로 적히고, 반품만큼 오늘 날짜의 반대 기록이 같이 생깁니다.</p>
 <button class="primary">판매로 적기</button></form>`;
     const waitingPart = waiting.length === 0 ? '<div class="card"><p class="meta">모두 적었습니다.</p></div>'
       : can ? waitingForm : `${waitingTable}\n<p class="meta">판매로 적는 것은 경영지원팀이 합니다.</p>`;
@@ -53,8 +55,8 @@ ${errorLine(error)}
 ${waitingPart}
 <h2>판매 기록</h2>
 <form class="row search" method="get" action="/sales"><input type="month" name="month" value="${month}" aria-label="달" placeholder="2027-03" required><button class="btn ghost">보기</button></form>
-<p>${month} 합계 <strong data-month-total="${total}">${won(total)}</strong> <span class="meta">${sales.length}건 · 세금은 넣지 않은 금액</span></p>
-${sales.length ? `<table class="cards"><thead><tr><th>판매 날짜</th><th>거래처</th><th>주문 번호</th><th class="num">금액</th><th>적은 날</th></tr></thead><tbody>
+<p>${month} 합계 <strong data-month-total="${total}">${won(total)}</strong> <span class="meta">${sales.length}줄 · 출하 취소와 반품은 음수로 들어갑니다 · 세금은 넣지 않은 금액</span></p>
+${sales.length ? `<table class="cards"><thead><tr><th>판매 날짜</th><th>종류</th><th>거래처</th><th>주문 번호</th><th class="num">금액</th><th>적은 날</th></tr></thead><tbody>
 ${sales.map(saleRow).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">이 달의 판매 기록이 없습니다.</p></div>'}`,
     });
@@ -96,18 +98,25 @@ ${sales.map(saleRow).join('\n')}
       return;
     }
     const row = (l) => `<tr><td data-label="품목">${esc(l.item_name)}</td><td class="num" data-label="수량">${l.qty.toLocaleString('ko-KR')}${esc(l.unit)}</td><td class="num" data-label="단가">${won(l.unit_price)}</td><td class="num" data-label="금액">${won(l.amount)}</td></tr>`;
+    const reversal = sale.kind !== 'sale';
+    const title = `판매 ${sale.id}${reversal ? ` (${SALE_KINDS[sale.kind]})` : ''}`;
+    const original = reversal ? `<dt>원래 판매</dt><dd><a href="/sales/${sale.reverses_sale_id}">판매 ${sale.reverses_sale_id}</a></dd>` : '';
+    const reversed = sale.reversals.length === 0 ? '' : `<section class="card"><h2>반대 기록</h2>
+<ul class="ships">${sale.reversals.map((b) => `<li><a href="/sales/${b.id}">판매 ${b.id}</a> · ${SALE_KINDS[b.kind]} · ${b.sold_on} · ${won(b.amount)}</li>`).join('')}</ul>
+<p>반대 기록까지 더한 금액 <b>${won(sale.reversals.reduce((sum, b) => sum + BigInt(b.amount), BigInt(sale.amount)))}</b></p></section>`;
     res.send(layout(req, {
-      title: `판매 ${sale.id}`, active: 'sales',
+      title, active: 'sales',
       body: `<p class="meta"><a href="/sales?month=${sale.sold_on.slice(0, 7)}">판매</a></p>
-<h1>판매 ${sale.id}</h1>
+<h1>${title}</h1>
 ${NOTICE}
-<section class="card"><dl class="fields"><dt>판매 날짜</dt><dd>${sale.sold_on} <span class="meta">보낸 날</span></dd><dt>거래처</dt><dd>${esc(sale.partner_name)}</dd>
+<section class="card"><dl class="fields"><dt>판매 날짜</dt><dd>${sale.sold_on} <span class="meta">${reversal ? '반대 기록이 생긴 날' : '보낸 날'}</span></dd>${original}<dt>거래처</dt><dd>${esc(sale.partner_name)}</dd>
 <dt>주문</dt><dd><a href="/orders/${sale.order_id}">${esc(sale.order_no)}</a></dd><dt>출하</dt><dd><a href="/orders/${sale.order_id}#shipment-${sale.shipment_id}">${sale.shipment_id}번 출하</a></dd>
 <dt>적은 사람</dt><dd>${esc(sale.creator)}</dd><dt>적은 때</dt><dd>${fmtDate(sale.created_at)}</dd></dl></section>
 <table class="cards"><thead><tr><th>품목</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th></tr></thead><tbody>
 ${sale.lines.map(row).join('\n')}
 </tbody></table>
-<p>판매 금액 <b>${won(sale.amount)}</b> <span class="meta">세금은 넣지 않은 금액</span></p>`,
+<p>판매 금액 <b>${won(sale.amount)}</b> <span class="meta">세금은 넣지 않은 금액</span></p>
+${reversed}`,
     }));
   });
 

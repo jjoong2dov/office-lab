@@ -1,6 +1,6 @@
 // 주문과 출하: 이 표들을 읽고 쓰는 일은 이 파일에만 둔다. 재고 줄은 stock.js 의 addShipmentEntries 가 넣는다.
-// 재고는 출하를 확정할 때만 줄어든다. 보낸 수량과 남은 수량은 저장하지 않고 언제나 shipment_lines 의 합으로 센다.
-// 잠그는 순서: 주문 줄(sales_orders) → 품목 줄(번호순). 모두 이 순서라 서로 멈춰 서지 않는다.
+// 재고는 출하를 확정할 때만 줄어든다. 보낸 수량과 남은 수량은 저장하지 않고 언제나 DB 함수 shipped_qty 로 센다 (취소된 출하는 빼고, 반품은 빼지 않는다).
+// 잠그는 순서: 주문 줄(sales_orders) → 출하 줄(shipments) → 품목 줄(번호순). 모두 이 순서라 서로 멈춰 서지 않는다.
 import { formatDocNo } from './approval-number.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
@@ -26,8 +26,7 @@ const num = (n) => n.toLocaleString('ko-KR');
 export async function listOrders(db, status = null) {
   const { rows } = await db.query(
     `SELECT o.id, o.order_no, o.partner_name, to_char(o.ordered_on, 'YYYY-MM-DD') AS ordered_on, o.status,
-            (SELECT sum(l.qty) FROM sales_order_lines l WHERE l.order_id = o.id)
-            - coalesce((SELECT sum(sl.qty) FROM shipment_lines sl JOIN shipments s ON s.id = sl.shipment_id WHERE s.order_id = o.id), 0) AS remaining
+            (SELECT sum(l.qty - shipped_qty(l.id)) FROM sales_order_lines l WHERE l.order_id = o.id) AS remaining
        FROM sales_orders o
       WHERE $1::text IS NULL OR o.status = $1
       ORDER BY o.ordered_on DESC, o.id DESC`, [status]);
@@ -38,7 +37,7 @@ export async function listOrders(db, status = null) {
 async function orderLines(db, orderId) {
   const { rows } = await db.query(
     `SELECT l.id, l.line_no, l.item_id, i.code, l.item_name, l.unit, l.qty, l.unit_price,
-            coalesce((SELECT sum(s.qty) FROM shipment_lines s WHERE s.order_line_id = l.id), 0) AS shipped
+            shipped_qty(l.id) AS shipped
        FROM sales_order_lines l JOIN items i ON i.id = l.item_id
       WHERE l.order_id = $1 ORDER BY l.line_no`, [orderId]);
   return rows.map((l) => ({ ...l, unit_price: Number(l.unit_price), shipped: Number(l.shipped), remaining: l.qty - Number(l.shipped) }));
@@ -159,6 +158,20 @@ async function lockOrder(client, id) {
   return (await client.query(
     `SELECT id, order_no, status, to_char(ordered_on, 'YYYY-MM-DD') AS ordered_on FROM sales_orders WHERE id = $1 FOR UPDATE`, [id])).rows[0];
 }
+
+// 출하 하나를 다루는 일(취소·반품, returns.js)이 먼저 부른다. 주문 → 출하 순서로 잠그고 주문을 돌려준다.
+export async function lockShipment(client, shipmentId) {
+  const { rows: [{ order_id: orderId }] } = await client.query('SELECT order_id FROM shipments WHERE id = $1', [shipmentId]);
+  const order = await lockOrder(client, orderId);
+  await client.query('SELECT 1 FROM shipments WHERE id = $1 FOR UPDATE', [shipmentId]);
+  return order;
+}
+
+// 출하가 취소되어 남은 수량이 다시 생긴 주문. 완료였으면 진행 중으로 돌린다. 마무리한 주문은 다시 열지 않는다. order 는 잠근 것이다.
+export async function reopenIfDone(client, order) {
+  if (order.status === 'done') await client.query(`UPDATE sales_orders SET status = 'open', closed_at = NULL WHERE id = $1`, [order.id]);
+}
+
 const refuseEnded = (order) => {
   if (order.status !== 'open') fail(409, `이미 끝난 주문입니다 (${ORDER_STATUS[order.status]}).`);
 };
@@ -233,7 +246,7 @@ export async function endOrder(pool, how, { orderId, reason, req }) {
   await withTransaction(pool, async (client) => {
     const order = await lockOrder(client, orderId);
     refuseEnded(order);
-    const shipped = (await client.query('SELECT 1 FROM shipments WHERE order_id = $1 LIMIT 1', [orderId])).rowCount > 0;
+    const shipped = (await orderLines(client, orderId)).some((l) => l.shipped > 0);   // 출하가 모두 취소됐으면 보낸 것이 없다
     if (how === 'cancel' && shipped) fail(409, '이미 보낸 것이 있어 취소할 수 없습니다. 남은 수량을 보내지 않으려면 나머지 마무리를 해 주세요.');
     if (how === 'close' && !shipped) fail(409, '아직 보낸 것이 없습니다. 주문을 그만두려면 취소해 주세요.');
     await client.query('UPDATE sales_orders SET status = $2, close_reason = $3, closed_at = now() WHERE id = $1',

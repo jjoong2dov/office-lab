@@ -186,7 +186,7 @@ export function canManageOrders(user) {
   return Boolean(user) && user.departmentName === SALES;
 }
 
-// 출하를 확정할 수 있는가. 재고 담당만 true.
+// 출하를 확정하고, 취소하고, 반품을 받고 살펴볼 수 있는가. 재고 담당만 true.
 export function canShip(user) {
   return canManageItems(user);
 }
