@@ -6,6 +6,7 @@ import { loadUser, requireLogin, checkCsrf, isMultipart, CSRF_MESSAGE } from './
 import { notFound } from './views.js';
 import { requestId } from './audit.js';
 import { withCounts } from './notifications.js';
+import { withUnrecorded } from './sales.js';
 import { homeRoutes } from './routes/home.js';
 import { boardRoutes } from './routes/boards.js';
 import { adminRoutes } from './routes/admin.js';
@@ -23,6 +24,7 @@ import { roomRoutes } from './routes/rooms.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
 import { orderRoutes } from './routes/orders.js';
+import { saleRoutes } from './routes/sales.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +61,7 @@ export function createApp(pool, { filesDir } = {}) {
   });
 
   app.use(withCounts(pool));   // 위쪽 줄의 숫자 두 개
+  app.use(withUnrecorded(pool));   // 메뉴의 판매 옆 숫자
   app.use(homeRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(adminRoutes(pool));
@@ -76,6 +79,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
   app.use(orderRoutes(pool));
+  app.use(saleRoutes(pool));
   app.use(notificationRoutes(pool));
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다

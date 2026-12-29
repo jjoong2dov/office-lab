@@ -20,8 +20,9 @@ export function fmtSize(bytes) {
 // 둘을 details 안에 넣지 않은 것은, 넓은 화면에서 닫힌 details 의 속을 보이게 할 수 없는 브라우저가 있기 때문이다.
 export function layout(req, { title, active = '', body }) {
   const u = req.user;
+  const badge = (m) => (m.count && req.counts?.[m.count] > 0 ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
   const menu = MENU.filter((m) => !m.visible || m.visible(u))
-    .map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}</a>`).join('');
+    .map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}${badge(m)}</a>`).join('');
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · 예제상사</title><link rel="stylesheet" href="/style.css"></head>

@@ -176,45 +176,53 @@ async function alreadyShipped(client, { submitKey, orderId, warehouseId, onDay, 
 
 // 출하를 확정한다. qtys: { 줄 번호: 적은 글자 }. 한 품목이라도 막히면 아무것도 남지 않는다.
 // 마지막 줄까지 다 보냈으면 주문을 완료로 바꾼다. 재고가 줄어드는 곳은 여기뿐이다.
+// 출하 번호를 돌려준다. 이 키로 이미 확정한 출하면 null. 감사 기록은 부르는 쪽이 같은 client 로 남긴다.
+export async function addShipment(client, { orderId, warehouseId, onDay, qtys, actorId, submitKey }) {
+  const order = await lockOrder(client, orderId);
+  const lines = await orderLines(client, orderId);
+  const wanted = [];
+  for (const line of lines) {
+    const text = (qtys[line.line_no] ?? '').trim();
+    const qty = text === '' ? 0 : toQty(text);
+    if (Number.isNaN(qty)) fail(400, `${line.item_name}: 보낼 수량은 0 이상의 정수로 적거나 비워 주세요.`);
+    if (qty > 0) wanted.push({ line, qty });
+  }
+  if (wanted.length === 0) fail(400, '보낼 수량을 한 품목 이상 적어 주세요.');
+  // 두 번 눌러 온 것은 주문이 그사이 완료됐어도 오류가 아니다. 그래서 끝난 주문인지보다 먼저 본다.
+  if (isKey(submitKey) && await alreadyShipped(client, { submitKey, orderId: order.id, warehouseId, onDay, wanted })) return null;
+  refuseEnded(order);
+  if (!isKey(submitKey)) fail(400, '화면의 확인 값이 없습니다. 내용을 확인하고 다시 눌러 주세요.', { newKey: true });
+  await checkWarehouse(client, warehouseId);
+  await checkDay(client, onDay);
+  if (onDay < order.ordered_on) fail(400, `주문 날짜(${order.ordered_on})보다 이른 날에는 보낼 수 없습니다.`);
+  const over = wanted.filter(({ line, qty }) => qty > line.remaining);
+  if (over.length > 0) {
+    fail(409, over.map(({ line, qty }) => `${line.item_name}: 남은 수량은 ${num(line.remaining)}${line.unit}입니다. ${num(qty - line.remaining)}${line.unit} 많습니다.`).join(' '));
+  }
+  const { rows: [{ id }] } = await client.query(
+    'INSERT INTO shipments(order_id, warehouse_id, shipped_on, confirmed_by, submit_key) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [order.id, warehouseId, onDay, actorId, submitKey]);
+  for (const { line, qty } of wanted) {
+    await client.query('INSERT INTO shipment_lines(shipment_id, order_line_id, qty) VALUES ($1, $2, $3)', [id, line.id, qty]);
+  }
+  await addShipmentEntries(client, {
+    shipmentId: id, warehouseId, onDay, actorId, lines: wanted.map(({ line, qty }) => ({ itemId: line.item_id, qty })),
+  });
+  const sending = new Map(wanted.map(({ line, qty }) => [line.id, qty]));
+  if (lines.every((l) => l.remaining === (sending.get(l.id) ?? 0))) {
+    await client.query(`UPDATE sales_orders SET status = 'done', closed_at = now() WHERE id = $1`, [order.id]);
+  }
+  return id;
+}
+
+// 화면에서 온 출하 확정.
 export async function confirmShipment(pool, { orderId, values, qtys, req }) {
   const { warehouse: warehouseId, on: onDay, submit_key: submitKey } = values;
   await withTransaction(pool, async (client) => {
-    const order = await lockOrder(client, orderId);
-    const lines = await orderLines(client, orderId);
-    const wanted = [];
-    for (const line of lines) {
-      const text = (qtys[line.line_no] ?? '').trim();
-      const qty = text === '' ? 0 : toQty(text);
-      if (Number.isNaN(qty)) fail(400, `${line.item_name}: 보낼 수량은 0 이상의 정수로 적거나 비워 주세요.`);
-      if (qty > 0) wanted.push({ line, qty });
-    }
-    if (wanted.length === 0) fail(400, '보낼 수량을 한 품목 이상 적어 주세요.');
-    // 두 번 눌러 온 것은 주문이 그사이 완료됐어도 오류가 아니다. 그래서 끝난 주문인지보다 먼저 본다.
-    if (isKey(submitKey) && await alreadyShipped(client, { submitKey, orderId: order.id, warehouseId, onDay, wanted })) return;
-    refuseEnded(order);
-    if (!isKey(submitKey)) fail(400, '화면의 확인 값이 없습니다. 내용을 확인하고 다시 눌러 주세요.', { newKey: true });
-    await checkWarehouse(client, warehouseId);
-    await checkDay(client, onDay);
-    if (onDay < order.ordered_on) fail(400, `주문 날짜(${order.ordered_on})보다 이른 날에는 보낼 수 없습니다.`);
-    const over = wanted.filter(({ line, qty }) => qty > line.remaining);
-    if (over.length > 0) {
-      fail(409, over.map(({ line, qty }) => `${line.item_name}: 남은 수량은 ${num(line.remaining)}${line.unit}입니다. ${num(qty - line.remaining)}${line.unit} 많습니다.`).join(' '));
-    }
-    const { rows: [{ id }] } = await client.query(
-      'INSERT INTO shipments(order_id, warehouse_id, shipped_on, confirmed_by, submit_key) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [order.id, warehouseId, onDay, req.user.id, submitKey]);
-    for (const { line, qty } of wanted) {
-      await client.query('INSERT INTO shipment_lines(shipment_id, order_line_id, qty) VALUES ($1, $2, $3)', [id, line.id, qty]);
-    }
-    await addShipmentEntries(client, {
-      shipmentId: id, warehouseId, onDay, actorId: req.user.id, lines: wanted.map(({ line, qty }) => ({ itemId: line.item_id, qty })),
-    });
-    const sending = new Map(wanted.map(({ line, qty }) => [line.id, qty]));
-    if (lines.every((l) => l.remaining === (sending.get(l.id) ?? 0))) {
-      await client.query(`UPDATE sales_orders SET status = 'done', closed_at = now() WHERE id = $1`, [order.id]);
-    }
+    const id = await addShipment(client, { orderId, warehouseId, onDay, qtys, actorId: req.user.id, submitKey });
+    if (id === null) return;
     await record(client, req, {
-      action: 'shipment.confirm', resourceType: 'shipment', resourceId: id, detail: { order_id: Number(order.id), warehouse_id: Number(warehouseId) },
+      action: 'shipment.confirm', resourceType: 'shipment', resourceId: id, detail: { order_id: Number(orderId), warehouse_id: Number(warehouseId) },
     });
   });
 }

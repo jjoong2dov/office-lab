@@ -196,6 +196,16 @@ export function canSeePrice(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
 }
 
+// 출하를 판매로 적을 수 있는가. 경영지원팀만 true.
+export function canRecordSales(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 판매 기록과 아직 적지 않은 출하를 볼 수 있는가. 영업팀과 경영지원팀만 true.
+export function canReadSales(user) {
+  return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

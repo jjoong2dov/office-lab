@@ -6,8 +6,8 @@ import { hashPassword } from '../src/auth.js';
 import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
-import { addOrder } from '../src/orders.js';
-import { addEntry, addOpeningEntry } from '../src/stock.js';
+import { OrderError, addOrder, addShipment } from '../src/orders.js';
+import { StockError, addEntry, addOpeningEntry } from '../src/stock.js';
 
 export const PASSWORD = 'pass1234';   // 예제 전용. 모든 가상 계정이 같은 비밀번호를 쓴다.
 
@@ -134,11 +134,14 @@ export const LOW_AT = [['TONER-01', 6], ['PAPER-A4', 20]];
 // 거래처 (25편): 이름, 종류. 모두 지어낸 이름이다.
 export const PARTNERS = [['가람문구', 'customer'], ['나래디자인', 'customer'], ['다온종이', 'supplier']];
 
-// 주문 (27편): 거래처, 며칠 전, 만든 사람, [품목 코드, 수량, 단가]. 아직 보낸 것은 없다.
+// 주문 (27편): 거래처, 며칠 전, 만든 사람, [품목 코드, 수량, 단가]. 보낸 것은 아래 FIRST_SHIPMENT 에 있다.
 export const ORDERS = [['가람문구', 5, 'lee', [['PAPER-A4', 100, 21000], ['PEN-BK', 50, 700]]]];
 
 // 주문이 나갈 수 있게 더 들어온 것 (27편). 모양은 STOCK_MOVES 와 같다. 앞 편의 DB 에도 들어가게 주문과 같이 넣는다.
 export const ORDER_STOCK = [['PAPER-A4', '본사 창고', 4, 'in', 40, '다온종이에서 들어옴']];
+
+// 처음 주문에서 보낸 것 (28편): 거래처, 며칠 전, 창고, 보낸 사람, [품목 코드, 수량]. 판매 기록은 일부러 넣지 않는다.
+export const FIRST_SHIPMENT = ['가람문구', 3, '본사 창고', 'moon', [['PAPER-A4', 60], ['PEN-BK', 50]]];
 
 export const ALL_BOARD = '전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -515,6 +518,28 @@ export async function seed(pool) {
     }
     await addMoves(client, ORDER_STOCK);
   });
+  // 처음 주문의 출하. 출하가 하나도 없을 때만. 앞 편의 DB 를 이어 쓰다가 주문이 끝났거나 재고가 모자라면 넣지 않고 넘어간다.
+  try {
+    await withTransaction(pool, async (client) => {
+      if ((await client.query('SELECT 1 FROM shipments LIMIT 1')).rowCount > 0) return;
+      const [partner, daysAgo, warehouse, username, lines] = FIRST_SHIPMENT;
+      const { rows: [head] } = await client.query(
+        `SELECT o.id AS "orderId", w.id AS "warehouseId", u.id AS "actorId",
+                to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $2::int, 'YYYY-MM-DD') AS "onDay"
+           FROM (SELECT id, partner_name FROM sales_orders ORDER BY id LIMIT 1) o, warehouses w, users u
+          WHERE o.partner_name = $1 AND w.name = $3 AND u.username = $4`, [partner, daysAgo, warehouse, username]);
+      if (!head) return;
+      const { rows: found } = await client.query(
+        'SELECT l.line_no, i.code FROM sales_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = $1', [head.orderId]);
+      const lineNo = new Map(found.map((l) => [l.code, l.line_no]));
+      if (!lines.every(([code]) => lineNo.has(code))) return;
+      await addShipment(client, {
+        ...head, submitKey: crypto.randomUUID(), qtys: Object.fromEntries(lines.map(([code, qty]) => [lineNo.get(code), String(qty)])),
+      });
+    });
+  } catch (e) {
+    if (!(e instanceof OrderError || e instanceof StockError)) throw e;
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

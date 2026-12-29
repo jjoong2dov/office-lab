@@ -8,7 +8,8 @@ import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
 } from '../orders.js';
-import { canManageOrders, canSeePrice, canShip } from '../policy.js';
+import { canManageOrders, canReadSales, canSeePrice, canShip } from '../policy.js';
+import { salesOfOrder } from '../sales.js';
 import { NOTE_MAX, QTY_MAX, StockError, stockByItem, todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
@@ -120,7 +121,8 @@ ${rows.map(row).join('\n')}
   // ── 한 주문 ─────────────────────────────────
   // failed 는 막힌 일의 { form: 'ship'|'end', values, qtys, reason }. 적던 것을 그대로 보여 준다.
   async function orderPage(req, id, { error = '', failed = {} } = {}) {
-    const [order, stock, warehouses, today] = await Promise.all([findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool)]);
+    const [order, stock, warehouses, today, sales] = await Promise.all([
+      findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id)]);
     const base = `/orders/${order.id}`;
     const open = order.status === 'open';
     const priced = canSeePrice(req.user);
@@ -130,7 +132,12 @@ ${rows.map(row).join('\n')}
       return `<tr data-line="${esc(l.code)}" data-ordered="${l.qty}" data-shipped="${l.shipped}" data-remaining="${l.remaining}" data-stock="${now}"><td data-label="품목">${esc(l.item_name)} <span class="meta">${esc(l.code)}</span></td>
 <td data-label="단위">${esc(l.unit)}</td>${cell('주문 수량', l.qty)}${cell('보낸 수량', l.shipped)}<td class="num" data-label="남은 수량"><b>${num(l.remaining)}</b></td>${cell('지금 재고', now)}${priced ? cell('단가', l.unit_price, '원') + cell('금액', l.unit_price * l.qty, '원') : ''}</tr>`;
     };
-    const shipment = (s) => `<li data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${s.lines.map((l) => `${esc(l.name)} ${num(l.qty)}${esc(l.unit)}`).join(', ')} · ${esc(s.actor)}</li>`;
+    // 판매를 볼 수 없는 사람에게는 적었는지만 보이고 링크는 없다.
+    const saleMark = (s) => {
+      if (!sales.has(s.id)) return '<span class="tag amber">판매 기록 없음</span>';
+      return canReadSales(req.user) ? `<a href="/sales/${sales.get(s.id)}">판매 기록됨</a>` : '<span class="meta">판매 기록됨</span>';
+    };
+    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${s.lines.map((l) => `${esc(l.name)} ${num(l.qty)}${esc(l.unit)}`).join(', ')} · ${esc(s.actor)} · ${saleMark(s)}</li>`;
 
     const shipForm = () => {
       const values = failed.form === 'ship' ? failed.values : { warehouse: '', on: today, submit_key: '' };

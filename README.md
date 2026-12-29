@@ -91,9 +91,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               attendance.js(출퇴근 기록·정정), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js(CSV 읽기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
-              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), audit.js(기록), views.js(화면 틀),
+              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), sales.js(판매 기록), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, sales, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -360,6 +360,20 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 처음 주문을 넣는다.
 - 한계: 확정한 출하를 되돌리는 기능이 아직 없다. 출하 한 건은 창고 하나에서만 나간다. 주문 하나에 품목은 다섯 줄까지다. 영업팀·경영지원팀은 부서 이름으로 가리므로 부서 이름을 바꾸면 `src/policy.js` 도 바꿔야 한다. 목록에 쪽 나누기와 찾기가 없다.
 
+## 판매 기록
+
+확정한 출하를 판매로 적는다(`/sales`). **값은 출하 줄과 주문의 단가에서만 온다.** 품목·수량·단가를 손으로 적는 칸은 없다. 아직 적지 않은 출하는 화면 위쪽 목록과 메뉴의 숫자에 남는다.
+
+- 보는 것은 영업팀과 경영지원팀, 적는 것은 경영지원팀이다(아니면 403).
+- 출하 하나에 판매 하나다(DB 의 UNIQUE). 여러 개를 골라도 출하마다 한 줄씩 생기고, 하나라도 이미 적혀 있으면 하나도 만들지 않고 어느 것인지 알린다(409).
+- 판매 날짜는 보낸 날이다. 늦게 적어도 보낸 달의 합계에 들어가므로, 이미 본 지난달 합계가 바뀔 수 있다. 재고는 줄이지 않는다.
+- 판매와 그 줄은 추가만 한다(DB 트리거). 줄의 금액이 수량 × 단가인지, 판매가 출하·주문의 값과 같은지, 합이 맞는지도 DB 가 한 번 더 본다.
+- 안 적은 출하는 `unrecordedShipments` 한 곳에서 센다. 잠그는 것은 출하 줄(번호순)뿐이다.
+- 기록: `sale.record`. `detail` 에는 출하 번호만 남긴다. 적으려다 거부된 것은 `denied` 로 남고, 화면을 보려다 거부된 것은 남기지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 처음 출하를 넣는다. 이미 보낸 것이 있거나 재고가 모자라면 넣지 않는다.
+- **여기의 판매는 회사 안에서 세는 숫자다.** 회계의 매출을 언제 잡는지, 세금계산서를 언제 끊는지는 회계 담당자에게 확인해야 한다.
+- 한계: 잘못 보낸 것과 반품을 처리하는 기록이 아직 없다. 보낸 사람과 적는 사람이 같은 것은 막지 않는다(재고 담당도 경영지원팀이면 적을 수 있다). 오래 안 적은 출하가 있어도 알림은 가지 않는다. 두 목록에 쪽 나누기가 없다.
+
 ## 알림함
 
 결재 차례가 되면 그 사람에게, 결재가 끝나면 올린 사람에게 앱 안에서 알린다 (`/notifications`). 휴대폰이나 메일로 보내지 않는다. 화면을 열거나 새로 고칠 때 숫자가 바뀐다.
@@ -389,7 +403,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 판매 기록)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
