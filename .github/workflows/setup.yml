@@ -35,8 +35,8 @@ jobs:
           step "4. 켜기"
           npm run db:reset
           npm start & sleep 3
-          J=$(mktemp); C=$(curl -s -c $J -b $J http://127.0.0.1:3000/login | grep -o 'name="_csrf" value="[^"]*"' | cut -d'"' -f4)
-          curl -s -o /dev/null -w "로그인 응답 %{http_code}\n" -c $J -b $J --data-urlencode "_csrf=$C" -d "username=lee&password=pass1234" http://127.0.0.1:3000/login
+          J=$(mktemp)
+          curl -s -o /dev/null -w "로그인 응답 %{http_code}\n" -c $J -d "username=lee" -d "password=pass1234" http://127.0.0.1:3000/login
           curl -s -b $J http://127.0.0.1:3000/ | grep -q "이도윤" && echo "로그인 확인: 이도윤"
           step "끝"
           SH
