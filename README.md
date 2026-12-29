@@ -54,6 +54,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 6 | 열람·변경 기록: 거부된 시도까지 남기고, 내용은 남기지 않는다 | `prompts/ep06.md` | `checks/ep06-audit.test.js` | [보기](https://youtu.be/BvPBZ5By-vw) (12/21) |
 | 7 | 백업과 복원: 다른 DB 에 복원하고 원본과 대조한다 | `prompts/ep07.md` | `checks/ep07-backup.test.js` | [보기](https://youtu.be/z_oJB6PgvfQ) (12/25) |
 | 8 | 승인 요청: 요청부터 승인·반려까지, 동시에 와도 하나만 | `prompts/ep08.md` | `checks/ep08-requests.test.js` | 12/31 공개 |
+| 9 | 결재선: 앞 사람이 승인해야 다음 사람 차례가 된다 | `prompts/ep09.md` | `checks/ep09-approval-steps.test.js` | 공개 예정 |
 
 ## 구조
 
