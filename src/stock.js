@@ -1,5 +1,6 @@
 // 재고 기록(stock_entries)을 읽고 쓰는 일은 모두 이 파일에 둔다. 다른 파일은 이 표에 직접 넣지 않는다.
 // 지금 수량은 저장하지 않는다. 언제나 stock_entries 의 합이다. 잘못 적은 줄은 고치지 않고 반대 줄을 더한다.
+// 원가를 세는 묶음은 이 표에 줄이 들어갈 때 DB 트리거가 만들고 덜어 낸다 (39편). 읽는 것은 lots.js 다.
 import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';

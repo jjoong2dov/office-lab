@@ -101,7 +101,7 @@ export async function addPrice(client, { itemId, onDay, price, actorId }) {
   await client.query('INSERT INTO item_prices(item_id, starts_on, price, created_by) VALUES ($1, $2, $3, $4)', [itemId, onDay, price, actorId]);
 }
 
-function checkAmount(label, text, min) {
+export function checkAmount(label, text, min) {
   const amount = toQty(text);
   if (!(amount >= min && amount <= PRICE_MAX)) fail(400, `${label}는 ${min}원부터 ${PRICE_MAX.toLocaleString('ko-KR')}원 사이의 정수를 쉼표 없이 적어 주세요.`);
   return amount;

@@ -10,7 +10,7 @@ import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
 } from '../orders.js';
-import { canManageOrders, canReadSales, canSeePrice, canShip } from '../policy.js';
+import { canManageOrders, canReadSales, canSeeCost, canSeePrice, canShip } from '../policy.js';
 import { canCancelShipment, canReturn, lastCancelDay, lastReturnDay } from '../return-rules.js';
 import { ReturnError, cancelShipment, findShipment, returnsOfOrder } from '../returns.js';
 import { salesOfOrder } from '../sales.js';
@@ -169,7 +169,9 @@ ${rows.map(row).join('\n')}
       const back = mark.returned.length > 0 ? `<br><a href="/shipments/${s.id}/return">반품됨</a>: ${goods(mark.returned)}` : '';
       return `${saleMark(s)}${back}${canShip(req.user) ? shipmentActions(s, mark) : ''}`;
     };
-    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${goods(s.lines)} · ${esc(s.actor)} · ${shipmentNotes(s)}</li>`;
+    // 볼 수 있는 사람에게만 링크가 있다. 원가는 여기서 읽지 않는다.
+    const costLink = (s) => (canSeeCost(req.user) ? ` · <a href="/shipments/${s.id}/cost">원가 보기</a>` : '');
+    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${goods(s.lines)} · ${esc(s.actor)}${costLink(s)} · ${shipmentNotes(s)}</li>`;
 
     const shipForm = () => {
       const values = failed.form === 'ship' ? failed.values : { warehouse: '', on: today, submit_key: '' };

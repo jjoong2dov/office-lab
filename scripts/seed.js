@@ -298,6 +298,19 @@ async function addMoves(client, moves) {
   }
 }
 
+// 원가와 판매가. 각각 하나도 없을 때만 넣는다. 없는 품목은 건너뛴다.
+async function addAmounts(client) {
+  const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;
+  const [noCosts, noPrices] = [await isEmpty('item_costs'), await isEmpty('item_prices')];
+  for (const [code, cost, price] of ITEM_AMOUNTS) {
+    const { rows: [item] } = await client.query(
+      `SELECT id AS "itemId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - 30, 'YYYY-MM-DD') AS "onDay" FROM items WHERE code = $1`, [code]);
+    if (!item) continue;
+    if (noCosts) await addCost(client, { ...item, cost, source: 'quote', actorId: null });
+    if (noPrices) await addPrice(client, { ...item, price, actorId: null });
+  }
+}
+
 export async function seed(pool) {
   const hash = await hashPassword(PASSWORD);
   for (const name of DEPARTMENTS) {
@@ -527,13 +540,16 @@ export async function seed(pool) {
           WHERE r.name = $1 AND u.username = $2`, row);
     }
   });
-  // 창고, 품목, 처음 재고, 거래처. 품목과 거래처는 하나도 없을 때만 넣는다 (지운 것이 다시 생기지 않게).
+  // 창고, 품목, 원가와 판매가, 처음 재고, 거래처. 품목과 거래처는 하나도 없을 때만 넣는다 (지운 것이 다시 생기지 않게).
   await withTransaction(pool, async (client) => {
     for (const name of WAREHOUSES) {
       await client.query('INSERT INTO warehouses(name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name]);
     }
-    if ((await client.query('SELECT 1 FROM items LIMIT 1')).rowCount === 0) {
-      for (const row of ITEMS) await client.query('INSERT INTO items(code, name, unit) VALUES ($1, $2, $3)', row);
+    const noItems = (await client.query('SELECT 1 FROM items LIMIT 1')).rowCount === 0;
+    if (noItems) for (const row of ITEMS) await client.query('INSERT INTO items(code, name, unit) VALUES ($1, $2, $3)', row);
+    // 재고보다 먼저 넣는다. 재고 기록이 들어가는 순간 그날의 품목 원가로 묶음이 생긴다 (39편).
+    await addAmounts(client);
+    if (noItems) {
       const openedAgo = await daysSince(client, 2, 1);
       for (const [code, warehouse, qty] of OPENING_STOCK) {
         await addOpeningEntry(client, { ...await stockPlace(client, code, warehouse, openedAgo), qty, actorId: null });
@@ -606,18 +622,6 @@ export async function seed(pool) {
          FROM partners p, items i
         WHERE p.name = $1 AND p.kind <> 'customer' AND p.stopped_at IS NULL AND i.code = $2 AND i.stopped_at IS NULL`, [partner, code, daysAgo]);
     if (head) await addPurchaseOrder(client, { ...head, docId: null, qty, unitPrice });
-  });
-  // 원가와 판매가. 각각 하나도 없을 때만 넣는다. 없는 품목은 건너뛴다.
-  await withTransaction(pool, async (client) => {
-    const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;
-    const [noCosts, noPrices] = [await isEmpty('item_costs'), await isEmpty('item_prices')];
-    for (const [code, cost, price] of ITEM_AMOUNTS) {
-      const { rows: [item] } = await client.query(
-        `SELECT id AS "itemId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - 30, 'YYYY-MM-DD') AS "onDay" FROM items WHERE code = $1`, [code]);
-      if (!item) continue;
-      if (noCosts) await addCost(client, { ...item, cost, source: 'quote', actorId: null });
-      if (noPrices) await addPrice(client, { ...item, price, actorId: null });
-    }
   });
   // 처음 받을 돈. 하나도 없을 때만 넣는다. 거래처가 없거나 매입만 하면 그 줄은 건너뛴다.
   await withTransaction(pool, async (client) => {
