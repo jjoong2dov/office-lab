@@ -1,4 +1,5 @@
 // 권한 판단은 이 파일에만 둔다. 경로(routes)는 직접 비교하지 않고 여기 함수를 부른다.
+import { WRITEOFF_FREE_MAX } from './payments.js';
 
 // 게시판을 볼 수 있는가 (읽기·쓰기 공통).
 // 게시판의 department_id 가 NULL(전 직원 게시판)이거나 사용자의 부서와 같을 때만 true.
@@ -256,6 +257,16 @@ export function canReadDues(user) {
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
 export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 입금을 적고, 잇고, 풀고, 취소하고, 충당할 수 있는가. 경영지원팀만 true. 보는 것은 canReadDues 다.
+export function canRecordPayment(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 이만큼의 차액을 정리할 수 있는가. 한도까지는 입금을 적는 사람 누구나, 그보다 크면 그 가운데 마감 담당만 true. 한도는 payments.js 에 있다.
+export function canWriteOff(user, amount) {
+  return canRecordPayment(user) && (amount <= WRITEOFF_FREE_MAX || canCloseMonth(user));
 }
 
 // 달을 마감할 수 있는가. roles 에 closer 가 있을 때만 true. 부서장이라고, 시스템 관리자라고 되지 않는다.

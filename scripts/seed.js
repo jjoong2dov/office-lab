@@ -9,6 +9,7 @@ import { leaveDays } from '../src/leave-days.js';
 import { addCost, addPrice } from '../src/costs.js';
 import { addOpeningDue } from '../src/dues.js';
 import { OrderError, addOrder, addShipment } from '../src/orders.js';
+import { addPayment } from '../src/payments.js';
 import { addPurchaseOrder } from '../src/purchase.js';
 import { StockError, addEntry, addOpeningEntry } from '../src/stock.js';
 
@@ -164,6 +165,9 @@ export const OPENING_DUES = [
   ['나래디자인', 33, -3, 154000, '볼펜과 파일'],
   ['나래디자인', 10, 20, 88000, '복사용지'],
 ];
+
+// 처음 입금 (35편): 보낸 이름, 거래처, 며칠 전에 들어왔나, 금액. 위의 330,000원보다 만 원 적고, 아직 잇지 않았다.
+export const FIRST_PAYMENT = ['가람문구', '가람문구', 2, 320000];
 
 export const ALL_BOARD ='전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -623,6 +627,15 @@ export async function seed(pool) {
           WHERE p.name = $1 AND p.kind <> 'supplier' AND u.username = 'choi'`, [partner, sentAgo, dueIn]);
       if (head) await addOpeningDue(client, { ...head, total: String(total), note });
     }
+  });
+  // 처음 입금. 하나도 없을 때만 넣는다. 거래처가 없거나 매입만 하면 넣지 않는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM payments_in LIMIT 1')).rowCount > 0) return;
+    const [payerName, partner, daysAgo, amount] = FIRST_PAYMENT;
+    const { rows: [head] } = await client.query(
+      `SELECT p.id AS "partnerId", u.id AS "actorId", to_char((now() AT TIME ZONE 'Asia/Seoul')::date - $2::int, 'YYYY-MM-DD') AS "paidOn"
+         FROM partners p, users u WHERE p.name = $1 AND p.kind <> 'supplier' AND u.username = 'choi'`, [partner, daysAgo]);
+    if (head) await addPayment(client, { ...head, payerName, amount: String(amount), memo: '', submitKey: crypto.randomUUID() });
   });
 }
 

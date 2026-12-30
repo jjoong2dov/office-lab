@@ -1,5 +1,5 @@
 // 받을 돈: dues 를 읽고 쓰는 일은 이 파일에만 둔다. 판매가 생기는 트랜잭션에서 sales.js 가 addSaleDue 를 부른다.
-// 추가만 한다. 취소와 반품은 원래 줄(root)을 고치지 않고 음수 줄을 더한다. 남은 금액은 저장하지 않고 언제나 더해서 구한다.
+// 추가만 한다. 취소와 반품은 원래 줄(root)을 고치지 않고 음수 줄을 더한다. 남은 금액은 저장하지 않고 언제나 DB 함수 due_balance 로 구한다 (이은 입금은 payments.js).
 // 금액은 DB 와 BigInt 로만 셈한다. DB 가 준 금액은 글자 그대로 넘긴다.
 import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
@@ -27,7 +27,7 @@ export const taxOf = (amount) => (BigInt(amount) * BigInt(TAX_PERCENT)) / 100n;
 const ROOTS = `SELECT r.*, CASE WHEN r.balance > 0 THEN greatest((now() AT TIME ZONE 'Asia/Seoul')::date - r.due_day, 0) ELSE 0 END AS days_late
   FROM (SELECT d.id, d.kind, d.partner_id, d.partner_name, p.name AS partner_now, d.sale_id, d.amount, d.tax, d.total, d.note, d.due_on AS due_day,
                to_char(d.on_day, 'YYYY-MM-DD') AS on_day, to_char(d.due_on, 'YYYY-MM-DD') AS due_on, u.display_name AS creator, d.created_at,
-               (d.total + coalesce((SELECT sum(c.total) FROM dues c WHERE c.root_id = d.id), 0))::bigint AS balance
+               due_balance(d.id) AS balance
           FROM dues d JOIN partners p ON p.id = d.partner_id JOIN users u ON u.id = d.created_by WHERE d.root_id IS NULL) r`;
 
 // 남은 금액이 0이 아닌 원래 줄. 받을 날이 이른 것부터. partnerId 와 lateOnly 로 고른다.
