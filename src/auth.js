@@ -59,7 +59,9 @@ export function loadUser(pool) {
       const { rows } = await pool.query(
         `SELECT u.id, u.username, u.display_name, u.title, u.department_id,
                 d.name AS department_name, s.csrf_token,
-                ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role) AS roles
+                ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role) AS roles,
+                EXISTS (SELECT 1 FROM department_heads h WHERE h.user_id = u.id AND h.department_id = u.department_id
+                           AND h.starts_on <= current_date AND (h.ends_on IS NULL OR h.ends_on > current_date)) AS is_head
            FROM sessions s
            JOIN users u ON u.id = s.user_id
            JOIN departments d ON d.id = u.department_id
@@ -72,6 +74,7 @@ export function loadUser(pool) {
           id: Number(r.id), username: r.username, displayName: r.display_name, title: r.title,
           departmentId: Number(r.department_id), departmentName: r.department_name,
           roles: r.roles,
+          isHead: r.is_head,   // 지금 자기 부서의 부서장인가
         };
         req.csrf = r.csrf_token;
       }

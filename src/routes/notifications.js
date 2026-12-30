@@ -2,7 +2,8 @@
 // 읽을 수 없게 된 문서는 제목도, 누가 올렸는지도, 지금 어떤 상태인지도 보여 주지 않는다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
-import { canReadApproval, canDecideStep, displayTitle } from '../policy.js';
+import { PROMISE_ALERT_DAYS, overduePromises } from '../contacts.js';
+import { canReadApproval, canDecideStep, canSeeLatePromises, displayTitle } from '../policy.js';
 import { LIST_MAX, listNotifications, markReadUpTo } from '../notifications.js';
 import { layout, esc, fmtDate, csrfField } from '../views.js';
 
@@ -28,6 +29,10 @@ export function notificationRoutes(pool) {
 
   r.get('/notifications', async (req, res) => {
     const notes = await listNotifications(pool, req.user);
+    // 약속이 지난 거래처는 저장한 알림이 아니라 열 때마다 센다. 읽음이 없고 위쪽의 숫자에도 들어가지 않는다.
+    const late = canSeeLatePromises(req.user) ? await overduePromises(pool) : [];
+    const lateRow = (p) => `<li data-late-promise="${p.partner_id}"><span class="tag red">약속 지남</span> <a href="/partners/${p.partner_id}/contacts">${esc(p.partner)} — ${p.promise_on}까지 ${BigInt(p.promise_amount).toLocaleString('ko-KR')}원, ${p.days_over}일 지났습니다</a>
+<div class="meta">약속한 날에서 ${PROMISE_ALERT_DAYS}일이 넘게 지났습니다. 돈이 들어오거나 새로 약속하면 빠집니다.</div></li>`;
     const row = (n) => `<li data-note="${n.id}" data-kind="${n.kind}"${n.unread ? ' data-unread' : ''}>${n.unread ? '<span class="tag">새 알림</span> ' : ''}${sentence(req.user, n)}
 <div class="meta">${esc(fmtDate(n.created_at))}</div></li>`;
     // 새것부터이므로 맨 앞이 화면에 보인 가장 큰 번호다.
@@ -37,7 +42,7 @@ export function notificationRoutes(pool) {
       title: '알림',
       body: `<div class="bar"><h1>알림</h1>${readAll}</div>
 <p class="lead">최근 ${LIST_MAX}개까지 보여 줍니다. 알림을 읽어도 결재할 문서는 줄지 않습니다. 할 일은 <a href="/approvals?box=todo">결재할 문서</a>에서 확인하세요.</p>
-${notes.length ? `<ul class="notes">${notes.map(row).join('\n')}</ul>` : '<div class="card"><p class="meta">알림이 없습니다.</p></div>'}`,
+${late.length + notes.length ? `<ul class="notes">${[...late.map(lateRow), ...notes.map(row)].join('\n')}</ul>` : '<div class="card"><p class="meta">알림이 없습니다.</p></div>'}`,
     }));
   });
 

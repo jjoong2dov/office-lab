@@ -30,6 +30,10 @@ const ROOTS = `SELECT r.*, CASE WHEN r.balance > 0 THEN greatest((now() AT TIME 
                due_balance(d.id) AS balance
           FROM dues d JOIN partners p ON p.id = d.partner_id JOIN users u ON u.id = d.created_by WHERE d.root_id IS NULL) r`;
 
+// 받을 돈을 늘리거나 줄인 것 하나하나. 잔액표(statements.js)가 쓴다. 정정의 날짜는 원래 날짜(on_day)가 아니라 넣은 날이다.
+export const DUE_MOVES = `SELECT d.id, d.partner_id, d.kind, CASE WHEN d.kind = 'correction' THEN s.sold_on ELSE d.on_day END AS on_day, d.total AS amount, d.created_at
+  FROM dues d LEFT JOIN sales s ON s.id = d.sale_id`;
+
 // 남은 금액이 0이 아닌 원래 줄. 받을 날이 이른 것부터. partnerId 와 lateOnly 로 고른다.
 async function openDues(db, { partnerId, lateOnly }) {
   const { rows } = await db.query(
@@ -37,14 +41,15 @@ async function openDues(db, { partnerId, lateOnly }) {
   return lateOnly ? rows.filter((d) => d.days_late > 0) : rows;
 }
 
-// 남은 금액의 합. balance 는 받을 돈(양수인 줄만), late 는 그 가운데 받을 날이 지난 것, credit 은 돌려줄 돈(양수로). 서로 빼지 않는다.
+// 남은 금액의 합. balance 는 받을 돈(양수인 줄만), late 는 그 가운데 받을 날이 지난 것, credit 은 돌려줄 돈(양수로). 서로 빼지 않는다. daysLate 는 가장 오래 지난 날수다.
 function sumUp(list) {
-  const out = { balance: 0n, late: 0n, credit: 0n };
+  const out = { balance: 0n, late: 0n, credit: 0n, daysLate: 0 };
   for (const d of list) {
     const left = BigInt(d.balance);
     if (left < 0n) out.credit -= left;
     else out.balance += left;
     if (d.days_late > 0) out.late += left;
+    out.daysLate = Math.max(out.daysLate, d.days_late);
   }
   return out;
 }

@@ -68,6 +68,14 @@ const PAYMENTS = `SELECT p.id, p.partner_id, a.name AS partner, p.payer_name, to
        FROM payments_in p JOIN users u ON u.id = p.created_by LEFT JOIN partners a ON a.id = p.partner_id
        LEFT JOIN payment_in_cancels c ON c.payment_id = p.id LEFT JOIN users cu ON cu.id = c.cancelled_by`;
 
+// 거래처의 돈으로 세는 입금: 취소하지 않았고 거래처를 아는 것. 아직 안 이은 돈도 들어간다. 잔액표(statements.js)와 약속(contacts.js)이 쓴다.
+export const RECEIVED = `SELECT p.id, p.partner_id, p.paid_on AS on_day, p.amount, p.created_at FROM payments_in p
+  WHERE p.partner_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_in_cancels c WHERE c.payment_id = p.id)`;
+
+// 풀지 않은 차액 정리. 잔액표가 쓴다.
+export const WRITEOFFS = `SELECT s.id, d.partner_id, s.booked_on AS on_day, s.amount, s.created_at FROM due_settlements s JOIN dues d ON d.id = s.due_id
+  WHERE s.kind = 'writeoff' AND s.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM due_settlements r WHERE r.reverses_id = s.id)`;
+
 // 최근에 들어온 것부터. totalLeft 는 아직 안 이은 돈의 합(BigInt)이고, leftOnly 여도 같다.
 export async function listPayments(db, { leftOnly = false } = {}) {
   const { rows } = await db.query(`${PAYMENTS} ORDER BY p.paid_on DESC, p.id DESC`);

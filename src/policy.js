@@ -254,6 +254,16 @@ export function canReadDues(user) {
   return canReadSales(user);
 }
 
+// 거래처의 잔액표를 확정할 수 있는가. 경영지원팀만 true. 잔액표와 연락 기록을 보고, 연락을 적는 것은 canReadDues 다.
+export function canFreezeStatement(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 약속한 날이 많이 지난 거래처를 알림함에서 보는가. 지금 영업팀과 경영지원팀의 부서장만 true.
+export function canSeeLatePromises(user) {
+  return Boolean(user) && user.isHead === true && [SALES, SUPPORT].includes(user.departmentName);
+}
+
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
 export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;

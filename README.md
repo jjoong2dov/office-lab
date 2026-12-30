@@ -90,7 +90,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
-scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일),
+scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표),
               backup, restore, verify-restore(백업·복원·대조)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
@@ -101,9 +101,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
-              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), purchase.js(발주·입고), counts.js(재고 조사), costs.js(원가·판매가), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
+              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), counts.js(재고 조사), costs.js(원가·판매가), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, purchases, counts, prices, closing, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, counts, prices, closing, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -513,6 +513,23 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 연습: `npm run db:reset` 을 한 날에 `npm run sample:bank` 로 `samples/bank.csv` 를 만들고 `choi` 로 올린다. 다른 날에 만들면 첫 줄이 처음 입금과 날짜가 달라 `새로 넣음` 이 된다.
 - 한계: 파일을 먼저 올린 다음 같은 돈을 손으로 적으면 알려 주지 않는다. 손으로 적은 날짜나 금액이 통장과 다르면 다른 돈으로 보고 새로 넣는다. 같은 거래가 한 파일에는 거래번호 없이, 다른 파일에는 거래번호와 함께 있으면 두 번 들어갈 수 있다. `같은 돈`·`다른 돈` 을 잘못 누르면 되돌릴 수 없다(잘못 만든 입금은 취소할 수 있다). 취소한 입금의 거래는 파일을 다시 올려도 `이미 있음` 이라 손으로 적어야 한다. 이름이 같은 두 사람은 구별하지 못한다(`exercises/ep36.md` 에서 다룬다).
 
+## 거래처와 잔액 맞추기
+
+거래처가 "우리 쪽 숫자랑 다른데요"라고 할 때 그 거래처의 잔액표(`/partners/<번호>/statement`)를 뽑고, 상대가 보낸 표와 견주어 다른 줄을 찾는다. 들은 약속은 연락 기록(`/partners/<번호>/contacts`)에 남긴다. 둘 다 받을 돈 화면의 거래처 줄에서 연다.
+
+**법적인 확인서가 아니다. 앱은 보내지 않고, 내려받아서 사람이 보낸다.**
+
+- 보고 적는 것은 영업팀과 경영지원팀, 확정은 경영지원팀이다(아니면 403).
+- 잔액표는 `src/statements.js` 의 `buildStatement` 에서만 센다. 받을 돈이 늘고 준 것, 입금, 차액 정리를 날짜순으로 더한다. 아직 안 이은 입금도 넣고, 충당·취소한 입금·푼 차액 정리는 넣지 않는다. 그래서 받을 돈 화면의 합계와 다를 수 있다.
+- 날짜는 실제 일어난 날이다. 입금은 통장에 들어온 날, 정정은 넣은 날이다.
+- `확정` 하면 그때 다시 센 숫자가 그대로 남는다. 같은 기간을 다시 확정하면 새 버전이다. 나중에 날짜·종류·금액이 달라지면 옛 버전의 화면에 `지금 다시 세면 다릅니다` 가 나온다.
+- 상대의 표는 UTF-8 CSV, 1MB, 2,000줄까지, 첫 줄은 `날짜,내용,금액` 이다. 금액이 부호까지 같고 날짜가 3일 안인 줄끼리 짝짓고(`src/statement-match.js`), 남은 것을 `우리만 있음`·`상대만 있음` 으로 보인다. 파일도 결과도 저장하지 않는다. 누가 맞는지 정하지 않는다.
+- 약속은 가장 나중에 적은 것 하나만 살아 있다. 연락한 날부터 들어온 돈이 약속한 금액 이상이면 `지킴`, 아니고 약속한 날이 지났으면 `지남`, 아직이면 `기다림` 이다. 저장하지 않고 센다. **약속해도 받을 날은 바뀌지 않는다.**
+- 약속한 날에서 3일이 넘게 지나면(`PROMISE_ALERT_DAYS`) 영업팀장과 경영지원팀장의 알림함 맨 위에 보인다. 열 때마다 세므로 돈이 들어오거나 새로 약속하면 빠진다. 위쪽의 알림 숫자에는 들어가지 않는다.
+- 기록: `statement.create` `contact.create`. 금액과 메모는 남기지 않는다. 거부된 시도도 남는다. 내려받기와 견주기는 기록하지 않는다.
+- 연습: `npm run sample:partner` 로 `samples/partner.csv` 를 만든다. 지금 DB 의 `가람문구` 기록 60일에서 한 줄을 빼고 날짜를 하루씩 늦춘 것이다. 잔액표의 시작을 60일 전으로 두고 올려 빠진 줄을 찾는다.
+- 한계: 확정한 버전은 화면으로만 볼 수 있고 CSV 내려받기는 늘 지금 센 것이다. 두 줄을 한 번에 보낸 것처럼 묶인 금액은 짝짓지 못한다. 시작 전 잔액은 견주지 않는다. 기간의 처음과 끝에 걸친 줄은 상대의 날짜가 조금만 달라도 한쪽에만 남을 수 있다. 약속과 관계없는 돈이 들어와도 금액이 차면 `지킴` 이 된다. 연락 기록은 두 번 누르면 두 줄이 된다.
+
 ## 알림함
 
 결재 차례가 되면 그 사람에게, 결재가 끝나면 올린 사람에게 앱 안에서 알린다 (`/notifications`). 휴대폰이나 메일로 보내지 않는다. 화면을 열거나 새로 고칠 때 숫자가 바뀐다.
@@ -542,7 +559,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

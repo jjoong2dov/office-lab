@@ -4,6 +4,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { livePromises } from '../contacts.js';
 import {
   DUE_DAYS, DUE_KINDS, DUE_NOTE_MAX, DUE_TOTAL_MAX, DueError, TAX_PERCENT, dueBoard, findDue, submitOpeningDue,
 } from '../dues.js';
@@ -14,6 +15,7 @@ import {
 import { canAddOpeningDue, canReadDues, canRecordPayment, canWriteOff } from '../policy.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
+import { promiseText } from './contacts.js';
 import { settlementTable } from './payments.js';
 
 const FIELDS = ['partner', 'on', 'total', 'due_on', 'note'];
@@ -47,12 +49,13 @@ export function dueRoutes(pool) {
   // partner 는 고른 거래처(없으면 null)
   async function listPage(req, { partner = null, lateOnly = false, error = '' } = {}) {
     const { dues, partners, total } = await dueBoard(pool, { partnerId: partner?.id ?? null, lateOnly });
+    const promises = new Map((await livePromises(pool, { partnerId: partner?.id ?? null })).map((p) => [p.partner_id, p]));
     const link = (partnerId, late) => {
       const query = [partnerId ? `partner=${partnerId}` : '', late ? 'late=1' : ''].filter(Boolean).join('&');
       return `/dues${query ? `?${query}` : ''}`;
     };
     const tab = (label, late) => `<a class="btn${late === lateOnly ? '' : ' ghost'}" href="${link(partner?.id, late)}"${late === lateOnly ? ' aria-current="page"' : ''}>${label}</a>`;
-    const partnerRow = (p) => `<tr data-partner="${p.id}" data-balance="${p.balance}" data-late="${p.late}" data-credit="${p.credit}"><td data-label="거래처"><a href="${link(p.id, lateOnly)}">${esc(p.name)}</a></td><td class="num" data-label="받을 돈">${won(p.balance)}</td><td class="num" data-label="받을 날 지남">${won(p.late)}</td><td class="num" data-label="돌려줄 돈">${won(p.credit)}</td></tr>`;
+    const partnerRow = (p) => `<tr data-partner="${p.id}" data-balance="${p.balance}" data-late="${p.late}" data-credit="${p.credit}"><td data-label="거래처"><a href="${link(p.id, lateOnly)}">${esc(p.name)}</a></td><td class="num" data-label="받을 돈">${won(p.balance)}</td><td class="num" data-label="받을 날 지남">${won(p.late)}${p.daysLate > 0 ? `<br><span class="meta">가장 오래된 것 ${p.daysLate}일</span>` : ''}</td><td class="num" data-label="돌려줄 돈">${won(p.credit)}</td><td data-label="마지막 약속">${promises.has(p.id) ? promiseText(promises.get(p.id)) : '<span class="meta">없음</span>'}</td><td data-label="맞추기"><a href="/partners/${p.id}/contacts">연락 기록</a> · <a href="/partners/${p.id}/statement">잔액표</a></td></tr>`;
     const dueRow = (d) => `<tr data-due="${d.id}" data-balance="${d.balance}" data-due-on="${d.due_on}" data-days-late="${d.days_late}"><td class="day" data-label="받을 날">${BigInt(d.balance) < 0n ? '' : `${d.due_on}${lateMark(d)}`}</td><td data-label="거래처">${esc(d.partner_name)}</td><td class="day" data-label="보낸 날">${d.on_day}</td><td class="reason" data-label="무엇">${DUE_KINDS[d.kind]}${d.note ? `<br><span class="meta">${esc(d.note)}</span>` : ''}</td><td class="num" data-label="남은 금액">${leftText(d.balance)}</td><td data-label="자세히"><a href="/dues/${d.id}">${d.id}번</a></td></tr>`;
     return layout(req, {
       title: '받을 돈', active: 'dues',
@@ -65,7 +68,7 @@ ${partner ? `<p><b>${esc(partner.name)}</b> 만 보는 중 · <a href="${link(nu
 <dt>받을 날이 지난 것</dt><dd><b data-total-late="${total.late}">${won(total.late)}</b></dd>
 <dt>돌려줄 돈</dt><dd><b data-total-credit="${total.credit}">${won(total.credit)}</b> <span class="meta">받을 돈에서 빼지 않았습니다. 거래처와 합의했으면 다음 받을 돈의 화면에서 충당합니다.</span></dd></dl></section>
 ${dues.length === 0 ? '<div class="card"><p class="meta">해당하는 것이 없습니다.</p></div>' : `<h2>거래처마다</h2>
-<table class="cards"><thead><tr><th>거래처</th><th class="num">받을 돈</th><th class="num">받을 날 지남</th><th class="num">돌려줄 돈</th></tr></thead><tbody>
+<table class="cards"><thead><tr><th>거래처</th><th class="num">받을 돈</th><th class="num">받을 날 지남</th><th class="num">돌려줄 돈</th><th>마지막 약속</th><th>맞추기</th></tr></thead><tbody>
 ${partners.map(partnerRow).join('\n')}
 </tbody></table>
 <h2>한 건씩</h2>
