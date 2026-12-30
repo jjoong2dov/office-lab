@@ -6,6 +6,7 @@ import { formatDocNo } from './approval-number.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { PRICE_MAX, isKey } from './orders.js';
+import { isBilled } from './payables.js';
 import { RECEIPT_CANCEL_DAYS, canCancelReceipt } from './return-rules.js';
 import {
   QTY_MAX, addReceiptCancelEntry, addReceiptEntry, checkDay, checkNote, checkWarehouse, toQty, todayInSeoul,
@@ -228,6 +229,7 @@ export async function cancelReceipt(pool, { receipt, reason, req }) {
   await withTransaction(pool, async (client) => {
     const purchase = await lockPurchase(client, receipt.purchase_order_id);
     if ((await client.query('SELECT 1 FROM receipt_cancels WHERE receipt_id = $1', [receipt.id])).rowCount > 0) fail(409, '이미 취소한 입고입니다.');
+    if (await isBilled(client, receipt.id)) fail(409, '명세서에 들어 있습니다. 명세서에 넣은 입고는 취소할 수 없습니다.');
     const today = await todayInSeoul(client);
     if (!canCancelReceipt({ receivedOn: receipt.received_on, today })) {
       fail(409, `입고 취소는 받은 날부터 ${RECEIPT_CANCEL_DAYS}일 안에만 됩니다 (받은 날 ${receipt.received_on}).`);

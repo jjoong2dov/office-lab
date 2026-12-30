@@ -294,6 +294,31 @@ export function canReadClosing(user) {
   return canCorrect(user) || canCloseMonth(user);
 }
 
+// 공급처의 명세서를 적고, 차이를 정하고, 지급을 요청하고, 이체한 결과를 적을 수 있는가. roles 에 payer 가 있을 때만 true.
+// 원가 담당이라고 되지 않는다. 이 역할이 있다고 다른 화면의 원가(canSeeCost)가 보이지도 않는다.
+export function canManagePayables(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('payer'));
+}
+
+const isPayApprover = (user) => Boolean(user && Array.isArray(user.roles) && user.roles.includes('pay_approver'));
+
+// 이 지급을 승인할 수 있는가. 지급 승인자만 true 이고, 자기가 요청한 지급은 false.
+// 승인을 기다리는 지급인지는 payables.js 가 따로 본다 (403 이 아니라 409).
+export function canApprovePayment(user, payment) {
+  if (!payment || !isPayApprover(user)) return false;
+  return !same(payment.requested_by, user.id);
+}
+
+// 아직 보내지 않은 지급을 그만둘 수 있는가. 지급 담당과, 승인하지 않기로 한 지급 승인자만 true.
+export function canStopPayment(user) {
+  return canManagePayables(user) || isPayApprover(user);
+}
+
+// 줄 돈(명세서와 지급)을 볼 수 있는가. 지급 담당과 지급 승인자, 원가 담당만 true.
+export function canReadPayables(user) {
+  return canManagePayables(user) || isPayApprover(user) || canSeeCost(user);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

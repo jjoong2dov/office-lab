@@ -33,6 +33,7 @@ import { contactRoutes } from './routes/contacts.js';
 import { bankFileRoutes } from './routes/bank-files.js';
 import { paymentRoutes } from './routes/payments.js';
 import { purchaseRoutes } from './routes/purchases.js';
+import { payableRoutes } from './routes/payables.js';
 import { priceRoutes } from './routes/prices.js';
 import { countRoutes } from './routes/counts.js';
 import { closingRoutes } from './routes/closing.js';
@@ -98,6 +99,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(bankFileRoutes(pool, dir));   // /payments/:id 보다 먼저 와야 /payments/import 를 입금 번호로 읽지 않는다
   app.use(paymentRoutes(pool));
   app.use(purchaseRoutes(pool));
+  app.use(payableRoutes(pool));
   app.use(priceRoutes(pool));
   app.use(countRoutes(pool));
   app.use(closingRoutes(pool));

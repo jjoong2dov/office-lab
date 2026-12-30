@@ -19,7 +19,7 @@ const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
 
 // ── 거래가 있는가 ─────────────────────────────
 // 품목은 stock.js 의 itemHasHistory 로, 거래처는 이 함수로만 묻는다.
-// 거래처의 거래는 주문과 발주, 받을 돈, 입금, 확정한 잔액표, 연락 기록이다. 취소한 주문과 마무리한 발주도 거래로 본다.
+// 거래처의 거래는 주문과 발주, 받을 돈, 입금, 확정한 잔액표, 연락 기록, 공급처의 명세서다. 취소한 주문과 마무리한 발주도 거래로 본다.
 export async function partnerHasHistory(db, partnerId) {
   return (await db.query(
     `SELECT EXISTS (SELECT 1 FROM sales_orders WHERE partner_id = $1)
@@ -27,7 +27,8 @@ export async function partnerHasHistory(db, partnerId) {
          OR EXISTS (SELECT 1 FROM dues WHERE partner_id = $1)
          OR EXISTS (SELECT 1 FROM payments_in WHERE partner_id = $1)
          OR EXISTS (SELECT 1 FROM partner_statements WHERE partner_id = $1)
-         OR EXISTS (SELECT 1 FROM partner_contacts WHERE partner_id = $1) AS yes`, [partnerId])).rows[0].yes;
+         OR EXISTS (SELECT 1 FROM partner_contacts WHERE partner_id = $1)
+         OR EXISTS (SELECT 1 FROM vendor_bills WHERE partner_id = $1) AS yes`, [partnerId])).rows[0].yes;
 }
 
 // ── 읽기 ─────────────────────────────────────
