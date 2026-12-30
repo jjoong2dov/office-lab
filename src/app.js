@@ -27,6 +27,7 @@ import { stockRoutes } from './routes/stock.js';
 import { orderRoutes } from './routes/orders.js';
 import { returnRoutes } from './routes/returns.js';
 import { saleRoutes } from './routes/sales.js';
+import { dueRoutes } from './routes/dues.js';
 import { purchaseRoutes } from './routes/purchases.js';
 import { priceRoutes } from './routes/prices.js';
 import { countRoutes } from './routes/counts.js';
@@ -87,6 +88,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(orderRoutes(pool));
   app.use(returnRoutes(pool));
   app.use(saleRoutes(pool));
+  app.use(dueRoutes(pool));
   app.use(purchaseRoutes(pool));
   app.use(priceRoutes(pool));
   app.use(countRoutes(pool));

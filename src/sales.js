@@ -1,10 +1,12 @@
 // 판매 기록: sales 와 sale_lines 를 읽고 쓰는 일은 이 파일에만 둔다. 출하 하나에 판매 하나이고, 값은 출하 줄과 주문 줄에서만 가져온다.
 // 재고는 여기서 줄이지 않는다 (출하를 확정할 때 이미 줄었다). 판매 날짜는 보낸 날이다.
 // 취소와 반품은 원래 판매를 고치지 않고 오늘 날짜의 반대 기록(kind 가 cancel, return)을 더한다. 수량과 금액이 음수다.
+// 판매를 만드는 길 셋(recordSales, reverseSale, addCorrectionSale)은 모두 같은 트랜잭션에서 받을 돈(dues.js)도 넣는다. 빠지면 DB 가 저장을 막는다.
 // 잠그는 순서: 주문 줄(번호순) → 출하 줄(번호순). 금액은 DB 가 준 글자 그대로 넘긴다 (화면이 BigInt 로 더해 합이 커도 정확하다).
 import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { addSaleDue } from './dues.js';
 import { canReadSales } from './policy.js';
 import { todayInSeoul } from './stock.js';
 
@@ -111,6 +113,7 @@ export async function recordSales(client, { shipmentIds, actorId }) {
      SELECT a.id, l.id, l.item_id, l.item_name, l.unit, sl.qty, l.unit_price, sl.qty * l.unit_price
        FROM sales a JOIN shipment_lines sl ON sl.shipment_id = a.shipment_id JOIN sales_order_lines l ON l.id = sl.order_line_id
       WHERE a.id = ANY($1::bigint[])`, [made.map((a) => a.id)]);
+  for (const a of made) await addSaleDue(client, a.id);   // 아래의 반대 기록이 이 줄을 줄이므로 먼저 넣는다
   // 적기 전에 이미 반품받은 것이 있으면, 판매는 전체 수량으로 두고 반품마다 반대 기록을 잇는다.
   const { rows: returned } = await client.query('SELECT id, shipment_id FROM returns WHERE shipment_id = ANY($1::bigint[]) ORDER BY id', [ids]);
   if (returned.length > 0) {
@@ -140,14 +143,16 @@ export async function reverseSale(client, { shipmentId, returnId = null, onDay, 
       `INSERT INTO sale_lines(sale_id, order_line_id, item_id, item_name, unit, qty, unit_price, amount) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [id, l.order_line_id, l.item_id, l.item_name, l.unit, l.qty, l.unit_price, String(amountOf(l))]);
   }
+  await addSaleDue(client, id);
   return id;
 }
 
 // 정정 한 줄. closing.js 가 같은 트랜잭션에서만 부른다. 출하도 품목 줄도 없고 금액만 있다. 음수일 수 있다.
 export async function addCorrectionSale(client, { correctionId, partner, amount, onDay, actorId }) {
-  await client.query(
-    `INSERT INTO sales(kind, correction_id, partner_id, partner_name, sold_on, amount, created_by) VALUES ('correction', $1, $2, $3, $4, $5, $6)`,
+  const { rows: [{ id }] } = await client.query(
+    `INSERT INTO sales(kind, correction_id, partner_id, partner_name, sold_on, amount, created_by) VALUES ('correction', $1, $2, $3, $4, $5, $6) RETURNING id`,
     [correctionId, partner.id, partner.name, onDay, amount, actorId]);
+  await addSaleDue(client, id);
 }
 
 // 화면에서 온 것. 판매와 감사 기록을 한 트랜잭션에 넣는다.

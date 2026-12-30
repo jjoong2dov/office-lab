@@ -8,6 +8,7 @@ import {
 } from '../closing.js';
 import { COUNT_STATUS } from '../counts.js';
 import { ClosedMonthError } from '../db.js';
+import { DUE_DAYS } from '../dues.js';
 import { listItems, listPartners, listWarehouses } from '../items.js';
 import { canCloseMonth, canCorrect, canReadClosing, canReadCounts } from '../policy.js';
 import { isMonth } from '../sales.js';
@@ -188,7 +189,7 @@ ${correctionTable(await listCorrections(pool))}`,
 ${isStockKind(values.kind) ? await stockFields() : await saleFields()}
 <label>이유 <input name="reason" value="${esc(values.reason)}" maxlength="${NOTE_MAX}" required></label>
 <label>근거 번호 <small>(거래명세서 번호 같은 것)</small> <input name="evidence_no" value="${esc(values.evidence_no)}" maxlength="${EVIDENCE_MAX}" required></label>
-<p class="notice">${isStockKind(values.kind) ? '재고' : '판매'}에는 오늘 날짜로 들어갑니다. 고치거나 지울 수 없습니다. 같은 종류에 같은 근거 번호는 한 번만 됩니다.</p>
+<p class="notice">${isStockKind(values.kind) ? '재고' : '판매'}에는 오늘 날짜로 들어갑니다.${isStockKind(values.kind) ? '' : ` 부가세를 더한 받을 돈도 같이 생기고, 받을 날은 원래 날짜부터 ${DUE_DAYS}일째입니다. 줄이는 정정은 돌려줄 돈이 됩니다.`} 고치거나 지울 수 없습니다. 같은 종류에 같은 근거 번호는 한 번만 됩니다.</p>
 <button class="primary">정정 적기</button></form>`;
     return layout(req, {
       title: '정정 적기', active: 'closing',

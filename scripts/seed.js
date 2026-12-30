@@ -7,6 +7,7 @@ import { checkFields, checkValues } from '../src/approval-form.js';
 import { assignNumber } from '../src/approval-number.js';
 import { leaveDays } from '../src/leave-days.js';
 import { addCost, addPrice } from '../src/costs.js';
+import { addOpeningDue } from '../src/dues.js';
 import { OrderError, addOrder, addShipment } from '../src/orders.js';
 import { addPurchaseOrder } from '../src/purchase.js';
 import { StockError, addEntry, addOpeningEntry } from '../src/stock.js';
@@ -156,6 +157,13 @@ export const FIRST_PURCHASE = ['다온종이', 'PAPER-A4', 6, 100, 15000];
 
 // 원가와 판매가 (32편): 품목 코드, 원가, 판매가. 오늘(한국 날짜)에서 30일 전에 시작하고, 원가의 출처는 모두 거래처 견적이다. 모두 지어낸 값이다.
 export const ITEM_AMOUNTS = [['PAPER-A4', 15200, 21000], ['PEN-BK', 310, 700], ['FILE-CL', 420, 900], ['TONER-01', 43700, 61000]];
+
+// 처음 받을 돈 (34편): 거래처, 며칠 전에 보냄, 며칠 뒤가 받을 날인가(음수면 지났다), 세금을 더한 금액, 메모. 적은 사람은 모두 choi. 모두 지어낸 값이다.
+export const OPENING_DUES = [
+  ['가람문구', 45, -15, 330000, '지난달 앞의 사무용품'],
+  ['나래디자인', 33, -3, 154000, '볼펜과 파일'],
+  ['나래디자인', 10, 20, 88000, '복사용지'],
+];
 
 export const ALL_BOARD ='전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -603,6 +611,17 @@ export async function seed(pool) {
       if (!item) continue;
       if (noCosts) await addCost(client, { ...item, cost, source: 'quote', actorId: null });
       if (noPrices) await addPrice(client, { ...item, price, actorId: null });
+    }
+  });
+  // 처음 받을 돈. 하나도 없을 때만 넣는다. 거래처가 없거나 매입만 하면 그 줄은 건너뛴다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query(`SELECT 1 FROM dues WHERE kind = 'opening' LIMIT 1`)).rowCount > 0) return;
+    for (const [partner, sentAgo, dueIn, total, note] of OPENING_DUES) {
+      const { rows: [head] } = await client.query(
+        `SELECT p.id AS "partnerId", u.id AS "actorId", to_char(t.today - $2::int, 'YYYY-MM-DD') AS "onDay", to_char(t.today + $3::int, 'YYYY-MM-DD') AS "dueOn"
+           FROM partners p, users u, (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) t
+          WHERE p.name = $1 AND p.kind <> 'supplier' AND u.username = 'choi'`, [partner, sentAgo, dueIn]);
+      if (head) await addOpeningDue(client, { ...head, total: String(total), note });
     }
   });
 }

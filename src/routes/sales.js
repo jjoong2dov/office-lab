@@ -4,7 +4,8 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { ClosedMonthError } from '../db.js';
-import { canReadSales, canRecordSales } from '../policy.js';
+import { dueOfSale } from '../dues.js';
+import { canReadDues, canReadSales, canRecordSales } from '../policy.js';
 import { SALE_KINDS, SaleError, findSale, isMonth, listSales, submitSales, unrecordedShipments } from '../sales.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
@@ -99,6 +100,7 @@ ${sales.map(saleRow).join('\n')}
       notFound(req, res);
       return;
     }
+    const due = canReadDues(req.user) ? await dueOfSale(pool, sale.id) : null;
     const row = (l) => `<tr><td data-label="품목">${esc(l.item_name)}</td><td class="num" data-label="수량">${l.qty.toLocaleString('ko-KR')}${esc(l.unit)}</td><td class="num" data-label="단가">${won(l.unit_price)}</td><td class="num" data-label="금액">${won(l.amount)}</td></tr>`;
     const correction = sale.kind === 'correction';
     const reversal = sale.kind !== 'sale' && !correction;
@@ -124,6 +126,7 @@ ${source}
 <dt>적은 사람</dt><dd>${esc(sale.creator)}</dd><dt>적은 때</dt><dd>${fmtDate(sale.created_at)}</dd></dl></section>
 ${lines}
 <p>판매 금액 <b>${won(sale.amount)}</b> <span class="meta">세금은 넣지 않은 금액</span></p>
+${due ? `<p><a href="/dues/${due.id}">받을 돈</a> ${won(due.total)} <span class="meta">부가세를 더한 금액${BigInt(due.total) < 0n ? '' : ` · 받을 날 ${due.due_on}`}</span></p>` : ''}
 ${reversed}`,
     }));
   });

@@ -248,6 +248,16 @@ export function canReadSales(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
 }
 
+// 받을 돈을 볼 수 있는가. 판매를 보는 사람과 같다.
+export function canReadDues(user) {
+  return canReadSales(user);
+}
+
+// 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
+export function canAddOpeningDue(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
 // 달을 마감할 수 있는가. roles 에 closer 가 있을 때만 true. 부서장이라고, 시스템 관리자라고 되지 않는다.
 export function canCloseMonth(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('closer'));
