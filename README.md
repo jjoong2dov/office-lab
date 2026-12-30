@@ -82,6 +82,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 32 | 원가와 권한: 볼 수 없는 값은 어디에도 넣지 않는다 | `prompts/ep32.md` | `checks/ep32-costs.test.js` | 공개 예정 |
 | 33 | 월 마감: 지난달을 잠그고 정정은 이번 달에 남긴다 | `prompts/ep33.md` | `checks/ep33-closing.test.js` | 공개 예정 |
 | 34 | 받을 돈: 누구에게 얼마를 언제까지 받아야 하나 | `prompts/ep34.md` | `checks/ep34-dues.test.js` | 공개 예정 |
+| 35 | 입금 잇기: 한 번에 들어온 돈을 나눠 잇고, 모르는 돈은 남겨 둔다 | `prompts/ep35.md` | `checks/ep35-payments.test.js` | 공개 예정 |
 
 ## 구조
 
