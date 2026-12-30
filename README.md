@@ -84,6 +84,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 34 | 받을 돈: 누구에게 얼마를 언제까지 받아야 하나 | `prompts/ep34.md` | `checks/ep34-dues.test.js` | 공개 예정 |
 | 35 | 입금 잇기: 한 번에 들어온 돈을 나눠 잇고, 모르는 돈은 남겨 둔다 | `prompts/ep35.md` | `checks/ep35-payments.test.js` | 공개 예정 |
 | 36 | 통장 입금 파일 맞추기: 후보는 앱이, 확정은 사람이 | `prompts/ep36.md` | `checks/ep36-bank-file.test.js` | 공개 예정 |
+| 37 | 거래처와 잔액 맞추기: 다른 줄을 찾고, 약속을 남긴다 | `prompts/ep37.md` | `checks/ep37-statement.test.js` | 공개 예정 |
 
 ## 구조
 
