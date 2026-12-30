@@ -9,9 +9,9 @@ import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, notFound } from '../views.js';
 
-// multipart 본문을 받는 주소는 글의 첨부, 결재 문서의 첨부(routes/approvals.js), 카드 파일 가져오기(routes/cards.js) 셋뿐이다. app.js 가 이 밖의 multipart POST 를 막는 데 쓴다.
+// multipart 본문을 받는 주소는 글의 첨부, 결재 문서의 첨부(routes/approvals.js), 카드 파일 가져오기(routes/cards.js), 통장 파일 올리기(routes/bank-files.js) 넷뿐이다. app.js 가 이 밖의 multipart POST 를 막는 데 쓴다.
 // 여기에 주소를 더하면 그 경로는 반드시 receiveFile() 로 본문을 읽고 토큰을 검사해야 한다.
-export const UPLOAD_PATH = /^\/(?:(?:posts|approvals)\/\d+\/attachments|cards\/import)\/?$/i;
+export const UPLOAD_PATH = /^\/(?:(?:posts|approvals)\/\d+\/attachments|(?:cards|payments)\/import)\/?$/i;
 
 // 주소의 id 는 숫자만 받는다. 아니면 null (→ 404).
 const parseId = (v) => (/^\d{1,15}$/.test(String(v)) ? Number(v) : null);

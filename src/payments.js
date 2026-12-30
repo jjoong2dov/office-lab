@@ -109,8 +109,31 @@ export async function findPayment(db, id) {
   return { ...payment, settlements, dues };
 }
 
+// 이 날들에 들어온 입금 (취소한 것도). 통장 파일의 줄과 같은 돈인지 볼 때 쓴다. 번호순.
+export async function paymentsOn(db, days) {
+  return (await db.query(
+    `SELECT p.id, to_char(p.paid_on, 'YYYY-MM-DD') AS paid_on, p.payer_name, p.amount, c.payment_id IS NOT NULL AS cancelled
+       FROM payments_in p LEFT JOIN payment_in_cancels c ON c.payment_id = p.id WHERE p.paid_on = ANY($1::date[]) ORDER BY p.id`, [days])).rows;
+}
+
+// 번호로 고른 입금. 순서는 정하지 않는다.
+export async function paymentsByIds(db, ids) {
+  return (await db.query(`${PAYMENTS} WHERE p.id = ANY($1::bigint[])`, [ids])).rows;
+}
+
+// 보낸 이름마다 가장 최근에 정한 거래처 { payer_name, partner_id }. 최근에 정한 것부터. 취소한 입금은 보지 않는다.
+export async function decidedPayers(db) {
+  return (await db.query(
+    `SELECT payer_name, partner_id FROM (
+       SELECT DISTINCT ON (p.payer_name) p.id, p.payer_name, p.partner_id, p.partner_set_at FROM payments_in p
+        WHERE p.partner_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_in_cancels c WHERE c.payment_id = p.id)
+        ORDER BY p.payer_name, p.partner_set_at DESC, p.id DESC) x
+      ORDER BY partner_set_at DESC, id DESC`)).rows;
+}
+
 // ── 잠그기 ────────────────────────────────────
-async function lockPayment(client, id) {
+// 통장 줄을 입금에 이을 때는 bank-files.js 도 부른다.
+export async function lockPayment(client, id) {
   if (toId(id) === null) fail(404, '없는 입금입니다.');
   const { rowCount } = await client.query('SELECT 1 FROM payments_in WHERE id = $1 FOR UPDATE', [id]);
   if (rowCount === 0) fail(404, '없는 입금입니다.');

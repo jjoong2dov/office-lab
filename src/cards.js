@@ -4,7 +4,7 @@
 // 청구와 잇는 함수는 expenses.js 가 결재를 바꾸는 그 트랜잭션에서 부른다. 여기서 오류를 던지면 결재도 되돌려진다.
 import { TODAY, isDay } from './approval-delegation.js';
 import { record } from './audit.js';
-import { parseCsv, CsvError } from './csv-read.js';
+import { CsvError, readCsvFile } from './csv-read.js';
 import { withTransaction } from './db.js';
 
 export const CLAIM_DAYS = 30;   // 결제한 날부터 며칠 뒤까지 청구할 수 있나 (그 마지막 날도 된다)
@@ -123,34 +123,19 @@ function readRow(cells) {
 
 // 파일 내용(Buffer)을 줄로 읽는다. 하나라도 틀리면 ImportError. 줄 번호는 파일의 줄이다 (첫 줄이 1).
 export function readCardFile(content) {
-  let text;
+  let lines;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(content);
-  } catch {
-    throw new ImportError([{ line: null, reason: 'UTF-8 로 저장한 CSV 파일이 아닙니다.' }]);
-  }
-  let parsed;
-  try {
-    parsed = parseCsv(text);
+    lines = readCsvFile(content, COLUMNS);
   } catch (e) {
     if (e instanceof CsvError) throw new ImportError([{ line: e.line, reason: e.message }]);
     throw e;
   }
-  const [head, ...body] = parsed;
-  if (!head || head.length !== COLUMNS.length || head.some((c, i) => c.trim() !== COLUMNS[i])) {
-    throw new ImportError([{ line: 1, reason: `첫 줄은 ${COLUMNS.join(',')} 이어야 합니다.` }]);
-  }
-  const height = (cells) => 1 + cells.reduce((n, c) => n + c.split('\n').length - 1, 0);   // 따옴표 안의 줄바꿈까지 센 줄 수
   const rows = [];
   const problems = [];
-  let line = 1 + height(head);
-  for (const cells of body) {
-    if (cells.length > 1 || cells[0].trim() !== '') {   // 빈 줄은 건너뛴다
-      const { row, reason } = readRow(cells);
-      if (row) rows.push({ line, ...row });
-      else problems.push({ line, reason });
-    }
-    line += height(cells);
+  for (const { line, cells } of lines) {
+    const { row, reason } = readRow(cells);
+    if (row) rows.push({ line, ...row });
+    else problems.push({ line, reason });
   }
   if (rows.length + problems.length > IMPORT_MAX_LINES) {
     throw new ImportError([{ line: null, reason: `한 번에 ${IMPORT_MAX_LINES.toLocaleString('ko-KR')}줄까지 가져올 수 있습니다. 나눠서 올려 주세요.` }]);

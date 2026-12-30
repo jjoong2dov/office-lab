@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
+import { bankRowOf } from '../bank-files.js';
 import { DUE_KINDS } from '../dues.js';
 import { listPartners } from '../items.js';
 import { isKey } from '../orders.js';
@@ -11,6 +12,7 @@ import {
   PAYER_MAX, PAYMENT_MAX, PaymentError, TEXT_MAX, WRITEOFF_REASONS, allocatePayment, cancelPayment, findPayment, listPayments,
   setPaymentPartner, submitPayment, undoSettlement,
 } from '../payments.js';
+import { REASONS, suggestPartners } from '../payment-suggest.js';
 import { canReadDues, canRecordPayment } from '../policy.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
@@ -76,7 +78,7 @@ export function paymentRoutes(pool) {
     const row = (p) => `<tr data-payment="${p.id}" data-amount="${p.amount}" data-left="${p.left}"><td class="day" data-label="들어온 날">${p.paid_on}</td><td class="day" data-label="장부에 넣은 날">${p.booked_on}</td><td class="reason" data-label="보낸 이름">${esc(p.payer_name)}</td><td data-label="거래처">${p.partner === null ? '<span class="tag amber">아직 모름</span>' : esc(p.partner)}</td><td class="num" data-label="들어온 금액">${won(p.amount)}</td><td class="num" data-label="아직 안 이은 돈">${p.cancelled ? '<span class="tag gray">취소</span>' : won(p.left)}</td><td data-label="자세히"><a href="/payments/${p.id}">${p.id}번</a></td></tr>`;
     res.status(wrong ? 400 : 200).send(layout(req, {
       title: '입금', active: 'payments',
-      body: `<div class="bar"><h1>입금</h1>${canRecordPayment(req.user) ? '<a class="btn" href="/payments/new">입금 적기</a>' : ''}</div>
+      body: `<div class="bar"><h1>입금</h1>${canRecordPayment(req.user) ? '<span class="row"><a class="btn ghost" href="/payments/import">통장 파일 올리기</a><a class="btn" href="/payments/new">입금 적기</a></span>' : ''}</div>
 <p class="meta">통장에 들어온 돈입니다. 받을 돈에 이은 만큼만 받을 돈이 줄어듭니다.</p>
 ${errorLine(wrong ? '안 이은 것만 보려면 left=1 로 적어 주세요. 아래는 모든 입금입니다.' : '')}
 <div class="row tabs">${tab('모두', false)}${tab('안 이은 것만', true)}</div>
@@ -130,10 +132,22 @@ ${errorLine(error)}
   });
 
   // ── 하나 ───────────────────────────────────
+  // 거래처를 모를 때의 후보. 단추는 35편의 거래처 정하기 주소로 보낸다. 누르기 전에는 아무것도 정해지지 않는다.
+  function suggestList(req, p, found, canEdit) {
+    if (found.length === 0) return '<div class="card"><p class="meta">보낸 이름과 금액으로 짐작할 수 있는 거래처가 없습니다.</p></div>';
+    const why = (c) => c.why.map((w) => REASONS[w]).join(' · ') + (c.why.join() === 'amount' ? '. 금액만 같은 것은 우연일 수 있습니다' : '');
+    const button = (c) => (canEdit ? `<form method="post" action="/payments/${p.id}/partner">${csrfField(req)}<input type="hidden" name="partner" value="${c.id}"><button class="btn" aria-label="${esc(c.name)}: 이 거래처로">이 거래처로</button></form>` : '');
+    return `<div class="card"><p class="meta">짐작한 후보입니다. 맞는지는 사람이 보고 정합니다. 정해도 받을 돈에 저절로 잇지 않습니다.</p>
+<ul>${found.map((c) => `<li data-suggest="${c.id}" data-why="${c.why.join(' ')}"><b>${esc(c.name)}</b>${c.stopped ? ' <span class="tag gray">사용 중지</span>' : ''}<br><span class="meta">${why(c)}.</span>${button(c)}</li>`).join('\n')}</ul></div>`;
+  }
+
   // typed 는 막힌 요청에서 적었던 것 (있으면 제안값 대신 보인다)
   async function paymentPage(req, p, { error = '', typed = null } = {}) {
     const canEdit = canRecordPayment(req.user) && !p.cancelled;
     const untouched = canEdit && BigInt(p.linked) === 0n;
+    const bank = await bankRowOf(pool, p.id);
+    const suggest = p.partner_id === null && !p.cancelled
+      ? `<h2>거래처 후보</h2>\n${suggestList(req, p, (await suggestPartners(pool, [p])).get(p.id), untouched)}` : '';
     const valueOf = (d) => (typed ? pick(typed, [`alloc_${d.id}`])[`alloc_${d.id}`] : d.proposed > 0n ? d.proposed : '');
     const dueRow = (d) => `<tr><td class="day" data-label="받을 날">${d.due_on}${d.days_late > 0 ? ` <span class="tag red">${d.days_late}일 지남</span>` : ''}</td><td class="reason" data-label="무엇"><a href="/dues/${d.id}">받을 돈 ${d.id}</a> ${DUE_KINDS[d.kind]}${d.note ? `<br><span class="meta">${esc(d.note)}</span>` : ''}</td><td class="num" data-label="남은 금액">${won(d.balance)}</td><td data-label="이을 금액">${canEdit ? `<input type="number" name="alloc_${d.id}" value="${esc(valueOf(d))}" min="0" max="${d.balance}" step="1" aria-label="받을 돈 ${d.id}에 이을 금액">` : ''}</td></tr>`;
     const table = p.dues.length === 0 ? '<div class="card"><p class="meta">이 거래처에서 받을 돈이 없습니다.</p></div>'
@@ -157,8 +171,10 @@ ${errorLine(error)}
 <dt>들어온 금액</dt><dd><b>${won(p.amount)}</b></dd>
 <dt>아직 안 이은 돈</dt><dd><b data-left="${p.left}">${won(p.left)}</b></dd>
 ${p.memo ? `<dt>메모</dt><dd>${esc(p.memo)}</dd>` : ''}
+${bank ? `<dt>통장 거래</dt><dd>${bank.tx_no === null ? '거래번호 없음' : `거래번호 ${esc(bank.tx_no)}`}${canRecordPayment(req.user) ? ` · <a href="/payments/imports/${bank.import_id}">올린 파일 ${bank.import_id}</a>의 ${bank.line_no}번째 줄` : ''}</dd>` : ''}
 <dt>적은 사람</dt><dd>${esc(p.creator)} <span class="meta">${fmtDate(p.created_at)}</span></dd>
 ${p.cancelled ? `<dt>취소</dt><dd>${p.cancelled_on} ${esc(p.canceller)} · ${esc(p.cancel_reason)}</dd>` : ''}</dl></section>
+${suggest}
 <h2>이은 기록</h2>
 ${settlementTable(req, p.settlements)}
 ${p.cancelled ? '' : `<h2>이을 수 있는 받을 돈</h2>

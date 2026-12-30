@@ -89,7 +89,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
-scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일),
+scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일),
               backup, restore, verify-restore(백업·복원·대조)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.js(소속 이력·부서 이동·퇴사 처리·부서장), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
@@ -100,9 +100,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
-              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), purchase.js(발주·입고), counts.js(재고 조사), costs.js(원가·판매가), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
+              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), purchase.js(발주·입고), counts.js(재고 조사), costs.js(원가·판매가), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, purchases, counts, prices, closing, notifications)
+              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, purchases, counts, prices, closing, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -492,7 +492,25 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 넘치는 것, 다른 거래처, 짝이 틀린 풀기는 DB 트리거도 막는다. 잠그는 순서는 입금 → 받을 돈(번호순)이다. 500원 한도는 DB 가 보지 않는다.
 - 잇기·충당·차액 정리의 화면은 열었을 때의 남은 금액(`seen`)을 같이 보낸다. 그사이 바뀌었으면 409 라서 두 번 눌러도 한 번만 들어간다.
 - 기록: `payment.create` `payment.partner` `payment.allocate` `payment.cancel` `due.writeoff` `due.credit` `settlement.undo`. 금액·이름·메모는 남기지 않는다. 거부된 시도도 남는다.
-- 한계: 500원씩 여러 번 정리하면 한도를 피할 수 있다(`exercises/ep35.md` 에서 다룬다). 마감 담당이 정리한 큰 차액도 경영지원팀 누구나 풀 수 있다. 같은 입금을 두 사람이 따로 적으면 알려 주지 않는다. 실제로 돈을 돌려준 것은 적을 수 없다. 은행 파일을 가져오지 않아 통장과 맞는지는 사람이 본다. 목록에 쪽 나누기가 없다.
+- 한계: 500원씩 여러 번 정리하면 한도를 피할 수 있다(`exercises/ep35.md` 에서 다룬다). 마감 담당이 정리한 큰 차액도 경영지원팀 누구나 풀 수 있다. 같은 입금을 두 사람이 따로 적으면 알려 주지 않는다. 실제로 돈을 돌려준 것은 적을 수 없다. 손으로 적은 입금이 통장과 맞는지는 아래의 통장 파일을 올려야 알 수 있다. 목록에 쪽 나누기가 없다.
+
+## 통장 입금 파일
+
+은행에서 내려받은 거래 내역을 올리면(`/payments/import`) 입금으로 들어가고, 누구의 돈인지 후보와 근거가 나온다. 거래처를 정하고 받을 돈에 잇는 것은 언제나 사람이 한다.
+
+**실제 은행에 연결하지 않는다. 가상 파일(CSV)을 올려서 가져온다. 은행마다 파일 모양이 다르므로 실제 파일은 아래 모양으로 바꿔야 한다.**
+
+- 경영지원팀만 올리고 결과를 본다(아니면 403). 입금 화면의 후보와 거래번호는 영업팀도 본다.
+- 파일의 입금 줄은 `새로 넣음`, `이미 있음`, `확인 필요` 가운데 하나다. 파일의 입금 합계와 세 가지의 합계를 화면에 보이고, DB 도 커밋할 때 한 번 더 센다. 출금 줄은 건수만 센다.
+- 거래번호와 거래일이 같으면 같은 거래라 한 번만 넣는다. 금액이나 이름이 다르면 바꾸지 않고 줄 번호를 알린다.
+- `확인 필요`: 거래번호가 없는 줄은 날짜·이름·금액이 같은 입금이 있을 때, 거래번호가 있는 줄은 그런 입금이 **손으로 적은 것**일 때다. `같은 돈` 은 있던 입금에 잇고, `다른 돈` 은 새 입금을 만든다. 한 번만 정한다. 정하면 결과 화면의 건수도 옮겨 간다.
+- 한 입금은 통장 줄 하나에만 이어진다(`payment_id` 의 UNIQUE). 거래번호가 없는 줄이 이미 다른 줄에 이어진 입금과 같은 돈이면 `payment_id` 대신 그 줄의 번호(`same_row_id`)를 적는다.
+- 후보의 근거는 `name`(거래처 이름과 같음), `remembered`(같은 이름을 가장 최근에 정한 거래처), `amount`(남은 금액이 똑같은 받을 돈)이다. 이름을 견주는 규칙은 `src/payment-suggest.js` 의 `payerKey` 하나뿐이고, 빈칸과 `(주)` `㈜` `주식회사` 를 뺀다. 거래처를 정한 때는 `payments_in.partner_set_at` 에 트리거가 적는다.
+- 파일은 UTF-8 CSV, 1MB, 첫 줄을 빼고 2,000줄까지. 첫 줄은 `거래일,거래번호,보낸이름,입금액,출금액,적요` 다. 한 줄이라도 틀리면 아무것도 넣지 않고 400 과 줄 번호를 보인다. 똑같은 파일은 409.
+- 올린 파일은 읽은 뒤 바로 지운다. 계좌번호 칸은 없고, 이름과 적요에 숫자가 10개 이상 이어지면 끝 네 자리만 남긴다.
+- 기록: `bank.import`(건수만), `bank.decide`. 이름·금액·적요는 남기지 않는다. 거부된 시도도 남는다.
+- 연습: `npm run db:reset` 을 한 날에 `npm run sample:bank` 로 `samples/bank.csv` 를 만들고 `choi` 로 올린다. 다른 날에 만들면 첫 줄이 처음 입금과 날짜가 달라 `새로 넣음` 이 된다.
+- 한계: 파일을 먼저 올린 다음 같은 돈을 손으로 적으면 알려 주지 않는다. 손으로 적은 날짜나 금액이 통장과 다르면 다른 돈으로 보고 새로 넣는다. 같은 거래가 한 파일에는 거래번호 없이, 다른 파일에는 거래번호와 함께 있으면 두 번 들어갈 수 있다. `같은 돈`·`다른 돈` 을 잘못 누르면 되돌릴 수 없다(잘못 만든 입금은 취소할 수 있다). 취소한 입금의 거래는 파일을 다시 올려도 `이미 있음` 이라 손으로 적어야 한다. 이름이 같은 두 사람은 구별하지 못한다(`exercises/ep36.md` 에서 다룬다).
 
 ## 알림함
 
@@ -523,7 +541,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 충당·차액 정리·풀기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

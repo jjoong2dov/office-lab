@@ -259,7 +259,7 @@ export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
 }
 
-// 입금을 적고, 잇고, 풀고, 취소하고, 충당할 수 있는가. 경영지원팀만 true. 보는 것은 canReadDues 다.
+// 입금을 적고, 잇고, 풀고, 취소하고, 충당하고, 통장 파일을 올려 확인 필요한 줄을 정할 수 있는가. 경영지원팀만 true. 보는 것은 canReadDues 다.
 export function canRecordPayment(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
 }
