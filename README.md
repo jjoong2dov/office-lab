@@ -87,6 +87,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 37 | 거래처와 잔액 맞추기: 다른 줄을 찾고, 약속을 남긴다 | `prompts/ep37.md` | `checks/ep37-statement.test.js` | 공개 예정 |
 | 38 | 줄 돈과 지급: 받은 것과 명세서를 견주고, 남은 만큼만 보낸다 | `prompts/ep38.md` | `checks/ep38-payables.test.js` | 공개 예정 |
 | 39 | 나간 물건의 원가: 먼저 들어온 것부터 나간다 | `prompts/ep39.md` | `checks/ep39-lots.test.js` | 공개 예정 |
+| 40 | 판매차익: 같은 값에 팔았는데 왜 덜 남았나 | `prompts/ep40.md` | `checks/ep40-margins.test.js` | 공개 예정 |
 
 ## 구조
 
