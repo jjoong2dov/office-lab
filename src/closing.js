@@ -26,7 +26,7 @@ function plusMonths(month, n) {
   const [y, m] = month.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 }
-const lastDayOf = (month) => new Date(Date.parse(`${plusMonths(month, 1)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+export const lastDayOf =(month) => new Date(Date.parse(`${plusMonths(month, 1)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 // ── 세기 ─────────────────────────────────────
 // 마감할 때와 나중에 다시 셀 때 모두 이 두 함수만 쓴다.

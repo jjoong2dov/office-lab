@@ -232,6 +232,12 @@ export function canSeeCost(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('cost_viewer'));
 }
 
+// 이 폐기를 확인할 수 있는가. 원가 담당만 true 이고, 자기가 검수해서 버린 것은 false.
+// 확인이 필요한 폐기인지는 margins.js 가 따로 본다 (403 이 아니라 409).
+export function canReviewLoss(user, loss) {
+  return Boolean(loss) && canSeeCost(user) && !same(loss.checked_by, user.id);
+}
+
 // 이 결재 문서에 적힌 매입 단가를 볼 수 있는가. 자기가 적었거나 승인할 숫자이므로 올린 사람과 결재선의 사람은 역할이 없어도 본다.
 // 참조자는 문서를 읽어도 단가는 못 본다. 문서를 읽을 수 있는지는 canReadApproval 이 따로 본다.
 export function canSeeDocCost(user, doc) {

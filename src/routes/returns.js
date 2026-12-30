@@ -5,6 +5,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { ClosedMonthError } from '../db.js';
+import { lossesToReview } from '../margins.js';
 import { isKey } from '../orders.js';
 import { canShip } from '../policy.js';
 import { RETURN_DAYS, canReturn, lastReturnDay } from '../return-rules.js';
@@ -98,6 +99,8 @@ ${table}
   async function listPage(req, { error = '', failed = {} } = {}) {
     const { waiting, done } = await listReturnLines(pool);
     const can = canShip(req.user);
+    // 재고 담당에게는 확인이 필요하다는 것만 알린다. 원가는 여기로 오지 않는다.
+    const toReview = new Set(can ? (await lossesToReview(pool)).map((l) => l.id) : []);
     const about = (l) => `<td class="day" data-label="돌아온 날">${l.returned_on}</td><td data-label="거래처">${esc(l.partner_name)}<br><a class="doc-no" href="/orders/${l.order_id}#shipment-${l.shipment_id}">${esc(l.order_no)}</a></td><td data-label="품목">${esc(l.item_name)}</td><td class="num" data-label="반품 수량"><b>${num(l.qty)}</b>${esc(l.unit)}</td><td class="reason" data-label="이유">${esc(l.reason)}<br><span class="meta">${esc(l.receiver)}</span></td>`;
     const checkCell = (l) => {
       const v = failed.id === l.id ? failed : { restock: '', discard: '', note: '' };
@@ -109,7 +112,7 @@ ${qty('discard', '폐기')}
 <button class="btn">정하기</button></form></td>`;
     };
     const waitingRow = (l) => `<tr data-return-line="${l.id}" data-qty="${l.qty}">${about(l)}<td data-label="창고">${esc(l.warehouse)}</td>${can ? checkCell(l) : ''}</tr>`;
-    const doneRow = (l) => `<tr data-checked-line="${l.id}">${about(l)}<td class="num" data-label="재고로">${num(l.restock_qty)}</td><td class="num" data-label="폐기">${num(l.discard_qty)}</td><td class="reason" data-label="메모">${esc(l.note)}</td><td data-label="살펴본 사람">${esc(l.checker)}<br><span class="meta">${l.checked_on}</span></td></tr>`;
+    const doneRow = (l) => `<tr data-checked-line="${l.id}">${about(l)}<td class="num" data-label="재고로">${num(l.restock_qty)}</td><td class="num" data-label="폐기">${num(l.discard_qty)}${toReview.has(l.id) ? '<br><span class="tag amber">확인이 필요한 폐기</span>' : ''}</td><td class="reason" data-label="메모">${esc(l.note)}</td><td data-label="살펴본 사람">${esc(l.checker)}<br><span class="meta">${l.checked_on}</span></td></tr>`;
     const HEAD = '<th>돌아온 날</th><th>거래처</th><th>품목</th><th class="num">반품 수량</th><th>이유</th>';
     return layout(req, {
       title: '반품', active: 'returns',

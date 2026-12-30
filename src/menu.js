@@ -1,7 +1,7 @@
 // 왼쪽 메뉴. 앱을 추가하면 여기에 한 줄을 넣는다.
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다).
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canReadClosing, canReadPayables } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -16,6 +16,7 @@ export const MENU = [
   { key: 'orders', label: '주문', href: '/orders' },
   { key: 'returns', label: '반품', href: '/returns' },
   { key: 'sales', label: '판매', href: '/sales', visible: canReadSales, count: 'unrecorded' },   // 숫자는 아직 판매로 적지 않은 출하
+  { key: 'margins', label: '판매차익', href: '/margins', visible: canSeeCost },
   { key: 'dues', label: '받을 돈', href: '/dues', visible: canReadDues },
   { key: 'payments', label: '입금', href: '/payments', visible: canReadDues },
   { key: 'purchases', label: '발주', href: '/purchases' },
