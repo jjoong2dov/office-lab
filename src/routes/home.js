@@ -2,6 +2,7 @@ import express from 'express';
 import { verifyPassword, createSession, destroySession, requireLogin } from '../auth.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
+import { canSeeOverview } from '../overview.js';
 import { layout, esc } from '../views.js';
 import { loginPage, keptFrom } from '../login-page.js';
 import { safeNext } from '../safe-next.js';
@@ -51,6 +52,7 @@ export function homeRoutes(pool) {
       title: '홈', active: 'home',
       body: `<h1>홈</h1>
 <p class="lead">${esc(req.user.displayName)} ${esc(req.user.title)}님, 안녕하세요.</p>
+${canSeeOverview(req.user) ? '<p><a class="btn" href="/overview">한눈에 보기</a></p>' : ''}
 <div class="card"><h2>내 정보</h2>
 <dl><dt>아이디</dt><dd>${esc(req.user.username)}</dd><dt>소속</dt><dd>${esc(req.user.departmentName)}</dd><dt>직급</dt><dd>${esc(req.user.title)}</dd></dl></div>
 <h2>소속 이력</h2>

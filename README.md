@@ -105,9 +105,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), org.
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
-              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
+              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, notifications)
+              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -486,6 +486,17 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `loss.review`. 금액과 메모는 남기지 않는다. 원가 담당이 아닌 사람의 시도는 보기든 확인이든 `margin.read` 의 거부로 남는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다.
 - 한계: 마감한 달의 차익은 저장해 두지 않아서, 그 달에 나간 묶음의 빈 원가를 나중에 채우면 숫자가 바뀐다. 창고에서 상해 나감으로 적은 것과 재고 조사에서 모자란 것은 손실에 없다. 나눠서 버리면 확인 기준에 걸리지 않는다. 원가를 모르는 폐기는 채우기 전에는 기준에 걸리지 않을 수 있다. 재고 담당은 `확인이 필요한 폐기` 라는 말에서 원가가 10만 원 이상인 것을 짐작할 수 있다. 원가 담당이 한 사람뿐이고 그 사람이 버렸으면 확인할 사람이 없다. 목록에 쪽 나누기가 없다.
+
+## 한눈에 보기
+
+시즌 5의 숫자를 한 화면에 모은다(`/overview`). 칸 → 거래처 → 한 건 → 그 편의 화면으로 내려간다. 표를 새로 만들지 않고 합계도 저장하지 않는다.
+
+- 칸은 `src/overview.js` 의 `CARDS` 한 곳에 있다. 칸의 숫자도, 거래처 목록도, 한 건 목록도 그 칸의 `rows` 를 더한 것이다. `rows` 는 앞 편들의 함수를 부르고 고르기만 한다.
+- **이번 달 1일부터 오늘까지 일어난 것**(판매 금액, 판매차익, 폐기 손실, 들어온 돈, 보낸 돈)과 **오늘 남아 있는 것**(받을 돈, 받을 날이 지난 것, 돌려줄 금액, 아직 잇지 않은 입금, 줄 돈)을 나눠 적고, 서로 더하거나 빼지 않는다. 통장 잔액은 모른다.
+- 볼 수 없는 칸은 화면에 없고 DB 에서도 읽지 않는다. 주소로 열면 403 이고 `overview.read` 의 거부로 남는다. 없는 칸은 404.
+- 한 화면은 읽기 전용 `REPEATABLE READ` 트랜잭션 하나(`src/db.js` 의 `readTx`)에서 읽고, 읽은 때를 적는다. 오늘이 며칠인지도 그 트랜잭션이 시작한 때로 정한다.
+- 숫자에 들어 있지 않은 것은 칸에 붙인다: 이번 달에 보냈는데 판매로 적지 않은 출하, 원가를 몰라 빠진 판매와 폐기, 요청했지만 아직 보내지 않은 지급(줄 돈에서도 보낸 돈에서도 빠져 있다).
+- 한계: 화면마다 따로 읽으므로, 칸을 본 다음 누르는 사이에 누가 저장하면 목록의 합이 방금 본 칸과 다를 수 있다. 메뉴와 위쪽 줄의 건수는 이 트랜잭션 밖에서 읽는다. 같은 함수를 칸마다 다시 부르고 목록에 쪽 나누기가 없어, 기록이 많이 쌓이면 느려진다. 지난달은 볼 수 없다.
 
 ## 월 마감과 정정
 

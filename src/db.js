@@ -35,3 +35,19 @@ export async function withTransaction(pool, fn) {
     client.release();
   }
 }
+
+// 여러 번 읽어도 모두 같은 순간의 값이다 (41편). 읽는 동안 다른 사람이 저장한 것은 보이지 않고, 쓰려고 하면 DB 가 막는다.
+export async function readTx(pool, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}

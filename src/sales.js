@@ -50,9 +50,9 @@ export const isMonth = (v) => typeof v === 'string' && isDay(`${v}-01`);
 // 그 달(판매 날짜)의 판매와 반대 기록과 정정. 정정에는 주문이 없다. 최근 것부터. month 는 isMonth 를 통과한 글자다.
 export async function listSales(db, month) {
   return (await db.query(
-    `SELECT a.id, a.kind, a.reverses_sale_id, to_char(a.sold_on, 'YYYY-MM-DD') AS sold_on, a.partner_name, a.order_id, o.order_no, a.amount,
+    `SELECT a.id, a.kind, a.reverses_sale_id, to_char(a.sold_on, 'YYYY-MM-DD') AS sold_on, a.partner_id, a.partner_name, p.name AS partner_now, a.order_id, o.order_no, a.amount,
             to_char(a.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS written_on, a.correction_id, to_char(c.original_on, 'YYYY-MM-DD') AS original_on
-       FROM sales a LEFT JOIN sales_orders o ON o.id = a.order_id LEFT JOIN corrections c ON c.id = a.correction_id
+       FROM sales a JOIN partners p ON p.id = a.partner_id LEFT JOIN sales_orders o ON o.id = a.order_id LEFT JOIN corrections c ON c.id = a.correction_id
       WHERE a.sold_on >= $1::date AND a.sold_on < $1::date + interval '1 month'
       ORDER BY a.sold_on DESC, a.id DESC`, [`${month}-01`])).rows;
 }

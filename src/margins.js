@@ -130,9 +130,9 @@ async function readLosses(db, where, params) {
   const { rows } = await db.query(
     `SELECT z.id, to_char(z.checked_on, 'YYYY-MM-DD') AS on, z.checked_by, cu.display_name AS checker, z.discard_qty, z.note, z.unknown_qty,
             CASE WHEN z.unknown_qty = 0 THEN z.cost::text END AS cost, z.review, z.review_note, ru.display_name AS reviewer, z.reviewed_at,
-            o.item_name, o.unit, so.partner_name, so.order_no, so.id AS order_id, a.id AS sale_id
+            o.item_name, o.unit, so.partner_id, so.partner_name, p.name AS partner_now, so.order_no, so.id AS order_id, a.id AS sale_id
        FROM (${LOSSES}) z JOIN return_lines l ON l.id = z.id JOIN returns r ON r.id = l.return_id JOIN sales_order_lines o ON o.id = l.order_line_id
-       JOIN sales_orders so ON so.id = o.order_id JOIN users cu ON cu.id = z.checked_by LEFT JOIN users ru ON ru.id = z.reviewed_by
+       JOIN sales_orders so ON so.id = o.order_id JOIN partners p ON p.id = so.partner_id JOIN users cu ON cu.id = z.checked_by LEFT JOIN users ru ON ru.id = z.reviewed_by
        LEFT JOIN sales a ON a.shipment_id = r.shipment_id AND a.kind = 'sale'
       WHERE ${where} ORDER BY z.checked_on DESC, z.id DESC`, [LOSS_REVIEW_MIN, ...params]);
   return rows.map((r) => ({ ...r, cost: big(r.cost) }));

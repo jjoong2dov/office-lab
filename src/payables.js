@@ -39,13 +39,13 @@ function readText(label, value, max, { empty = false } = {}) {
 }
 
 // ── 읽기 ─────────────────────────────────────
-const BILLS = `SELECT b.id, b.partner_id, b.partner_name, b.bill_no, to_char(b.billed_on, 'YYYY-MM-DD') AS billed_on, b.supply, b.tax, b.total,
+const BILLS = `SELECT b.id, b.partner_id, b.partner_name, v.name AS partner_now, b.bill_no, to_char(b.billed_on, 'YYYY-MM-DD') AS billed_on, b.supply, b.tax, b.total,
             to_char(b.due_on, 'YYYY-MM-DD') AS due_on, (now() AT TIME ZONE 'Asia/Seoul')::date - b.due_on AS days_over, b.memo, b.created_at, u.display_name AS creator,
             bill_expected(b.id) AS expected, bill_payable(b.id) AS payable, bill_left(b.id) AS left,
             EXISTS (SELECT 1 FROM vendor_bill_notes n WHERE n.bill_id = b.id) AS looked,
             p.done, p.waiting, p.to_send,
             EXISTS (SELECT 1 FROM vendor_bills s WHERE s.id <> b.id AND (s.partner_id, s.billed_on, s.total) = (b.partner_id, b.billed_on, b.total)) AS has_similar
-       FROM vendor_bills b JOIN users u ON u.id = b.created_by
+       FROM vendor_bills b JOIN partners v ON v.id = b.partner_id JOIN users u ON u.id = b.created_by
       CROSS JOIN LATERAL (SELECT coalesce(sum(amount) FILTER (WHERE status = 'done'), 0)::bigint AS done,
                                  count(*) FILTER (WHERE status = 'requested')::int AS waiting, count(*) FILTER (WHERE status = 'approved')::int AS to_send
                             FROM payments_out WHERE bill_id = b.id) p`;
@@ -110,6 +110,14 @@ const PAYOUTS = `SELECT p.id, p.bill_id, p.amount, p.status, p.requested_by, ru.
 export async function findPayout(db, id) {
   if (toId(id) === null) return null;
   return (await db.query(`${PAYOUTS} WHERE p.id = $1`, [id])).rows[0] ?? null;
+}
+
+// 은행에서 보낸 날이 from 부터 to 까지(둘 다 넣는다)인 지급. 최근에 보낸 것부터. 요청하거나 승인만 한 것은 넣지 않는다.
+export async function sentPayouts(db, { from, to }) {
+  return (await db.query(
+    `SELECT x.*, b.bill_no, b.partner_id, v.name AS partner_now
+       FROM (${PAYOUTS} WHERE p.status = 'done' AND p.sent_on BETWEEN $1::date AND $2::date) x
+       JOIN vendor_bills b ON b.id = x.bill_id JOIN partners v ON v.id = b.partner_id ORDER BY x.sent_on DESC, x.id DESC`, [from, to])).rows;
 }
 
 // ── 명세서 적기 ──────────────────────────────────

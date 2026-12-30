@@ -9,6 +9,7 @@ import { requestId } from './audit.js';
 import { withCounts } from './notifications.js';
 import { withUnrecorded } from './sales.js';
 import { homeRoutes } from './routes/home.js';
+import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
 import { adminRoutes } from './routes/admin.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
@@ -77,6 +78,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withCounts(pool));   // 위쪽 줄의 숫자 두 개
   app.use(withUnrecorded(pool));   // 메뉴의 판매 옆 숫자
   app.use(homeRoutes(pool));
+  app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(adminRoutes(pool));
   app.use(fileRoutes(pool, dir));
