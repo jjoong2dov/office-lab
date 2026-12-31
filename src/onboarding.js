@@ -243,7 +243,7 @@ export async function cancelOnboarding(pool, { id, note, req }) {
   await withTransaction(pool, async (client) => {
     const o = await lockWaiting(client, id);
     const text = oneLine(note, NOTE_MAX, '취소하는 이유는');
-    if (o.user_id !== null) await closeNewUser(client, { userId: o.user_id });
+    if (o.user_id !== null) await closeNewUser(client, { userId: o.user_id, req });
     await client.query(
       `UPDATE onboardings SET status = 'cancelled', cancel_note = $2, closed_by = $3, closed_at = now() WHERE id = $1`, [o.id, text, req.user.id]);
     await record(client, req, { action: 'onboarding.cancel', resourceType: 'onboarding', resourceId: o.id });

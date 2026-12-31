@@ -135,11 +135,11 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약), assets.js(비품의 예약·내주기·반납·받기), contracts.js(계약의 통지기한. 무엇을 챙길지 정하는 contractState 와 needsLook 은 DB 도 시계도 쓰지 않는다),
-              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), routines.js(매달 하는 일과 회차 만들기), routine-days.js(매달 하는 일의 날짜 계산. DB 도 시계도 쓰지 않는다), meetings.js(회의록과 다음 회의로 이어지는 할 일), handover.js(남은 업무 넘기기), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글), todos.js(홈의 할 일. 종류마다 어디서 읽는지의 배열과 순서), menu-counts.js(메뉴의 숫자를 읽는 틀),
+              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), routines.js(매달 하는 일과 회차 만들기), routine-days.js(매달 하는 일의 날짜 계산. DB 도 시계도 쓰지 않는다), meetings.js(회의록과 다음 회의로 이어지는 할 일), courses.js(교육 신청과 대기. 누가 올라가는지 정하는 whoMovesUp 은 DB 도 시계도 쓰지 않는다), handover.js(남은 업무 넘기기), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글), todos.js(홈의 할 일. 종류마다 어디서 읽는지의 배열과 순서), menu-counts.js(메뉴의 숫자를 읽는 틀),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), quote-calc.js(견적의 금액. DB 도 시계도 쓰지 않는다), quotes.js(견적과 차수, 주문으로 옮기기), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(돈의 약속을 적는 연락 기록), partner-logs.js(거래처의 담당, 연락 기록과 다음 연락), inquiries.js(고객 문의. 넘겼는지 정하는 isOver 는 DB 도 시계도 쓰지 않는다), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, routines, meetings, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, contracts, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, inquiries, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, routines, meetings, courses, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, contracts, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, inquiries, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -939,6 +939,24 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다.
 - 한계: 묶음을 고르지 않고 같은 이름을 새로 적으면 이어지지 않고, 나중에 합칠 수 없다. 잘못 넣은 참석자를 빼거나 끝낸 일을 되돌릴 수 없다. 회의록을 고치면 앞의 글은 남지 않는다. 날짜가 지나도 알려 주지 않는다. 자료 전부 꺼내기의 묶음에는 회의록이 들어간다.
 
+## 교육 신청과 대기
+
+교육 신청을 앱에서 받는다(`/courses`). 확정된 사람이 취소하면 **같은 트랜잭션 안에서** 대기 1번이 확정된다.
+
+- 경영지원팀이 만들고, 만든 사람이 담당이다. 재직자는 누구나 보고 자기 이름으로만 신청한다.
+- 순서는 서버에 저장된 순서(신청의 `id`)다. 순번은 저장하지 않고 볼 때마다 센다. 다시 신청하면 새 줄이라 맨 뒤다.
+- 누가 올라가는지는 `src/courses.js` 의 `whoMovesUp` 하나가 정한다. 취소, 정원 늘리기, 퇴사 처리가 모두 이것을 쓴다. 신청 마감 뒤에 난 자리도 대기자에게 간다.
+- 취소는 교육 전날까지 된다. 대기자가 취소하면 뒤의 순번만 당겨진다. 두 번 눌러도 한 명만 올라간다.
+- **잠그는 순서**: 사람의 신청 자물쇠 → 교육 줄(번호 순서) → 사용자 줄. 퇴사 처리도 사용자 줄보다 교육 줄을 먼저 잠근다.
+- 퇴사 처리와, 오지 않은 새 직원의 계정 막기에서 앞으로의 신청이 취소되고 대기자가 올라간다.
+- **알려 주는 것은 앱의 홈뿐이다.** 그 교육 화면을 열면 빠지고 `seen_at` 이 남는다. 담당의 화면에는 아직 안 본 사람이 따로 보인다. 그 사람에게는 담당이 직접 연락한다.
+- 본인에게는 `확정` 이나 `대기 N번` 만, 명단과 이력은 담당에게만 보인다. 신청 이유도 취소한 까닭도 묻지 않는다.
+- 담당은 정원을 늘리거나 까닭을 적고 교육을 취소한다. 이름·날짜·장소·마감일·대기 인원을 고치는 화면은 없다.
+- 이력(`course_events`)은 추가만 된다. 저절로 올라간 것은 `actor_id` 가 비어 있고 `cause_id` 가 까닭이 된 취소나 정원 늘리기를 가리킨다.
+- 기록: `course.create`, `course.signup`, `course.cancel`, `course.promote`(누가는 비어 있다), `course.seats`, `course.off`. 이름과 글은 넣지 않는다. 403 은 `denied` 다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다.
+- 한계: 앱을 안 열면 확정된 것을 모른다. 전날 저녁에 난 자리도 바로 넘어가므로 모르고 못 올 수 있다. 담당이 퇴사하면 명단을 보거나 정원을 늘리거나 교육을 취소할 사람이 없다. 잘못 적은 교육은 취소하고 다시 만들어야 하고, 만들기를 두 번 누르면 둘 생긴다. DB 에서 정원이나 날짜를 직접 고치는 것은 막지 않고, 그렇게 난 자리는 다음 취소나 정원 늘리기 때 채워진다. 기록 화면을 보는 감사 담당은 누가 신청하고 취소했는지 안다.
+
 ## 남은 업무 넘기기
 
 옮기거나 나가는 사람의 안 끝난 업무 요청을 새 담당자에게 넘긴다 (`/handover`). 업무 요청 화면과 인사 발령 화면에서 들어간다. 결재, 게시판 글, 자료실의 담당자, 회의실 예약은 넘기지 않는다.
@@ -1016,9 +1034,9 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 홈(`/`)은 지금 내가 해야 끝나는 일을 한 줄씩 모은다. 누르면 그 일을 하는 화면으로 간다. 끝냄 버튼은 없고, 원래 화면에서 끝내면 저절로 빠진다.
 
-- 모으는 것은 아홉이다: 결재할 문서(대신 맡은 것 포함), 내 차례인 업무 요청, 확인할 공지, 돌려줄 날이 오늘이거나 지난 비품, 연락할 날이 오늘이거나 지난 거래처(영업팀에게만), 통지기한 앞에 챙길 계약(볼 계약이 있는 사람과 경영지원팀에게만), 내가 맡았고 우리가 답할 차례인 고객 문의(영업팀에게만), 내가 맡았고 할 날짜가 3일 안이거나 지난 매달 하는 일(맡은 사람이 없어진 것은 부서장에게), 회의에서 내가 맡은 안 끝난 일. 저장하지 않고 볼 때마다 각 화면의 목록이 쓰는 함수로 읽는다. 종류를 더하는 일은 `src/todos.js` 의 `SOURCES` 에 한 줄을 더하는 것이다.
+- 모으는 것은 열이다: 결재할 문서(대신 맡은 것 포함), 내 차례인 업무 요청, 확인할 공지, 돌려줄 날이 오늘이거나 지난 비품, 연락할 날이 오늘이거나 지난 거래처(영업팀에게만), 통지기한 앞에 챙길 계약(볼 계약이 있는 사람과 경영지원팀에게만), 내가 맡았고 우리가 답할 차례인 고객 문의(영업팀에게만), 내가 맡았고 할 날짜가 3일 안이거나 지난 매달 하는 일(맡은 사람이 없어진 것은 부서장에게), 회의에서 내가 맡은 안 끝난 일, 대기에서 확정됐거나 취소됐는데 아직 안 열어 본 교육. 저장하지 않고 볼 때마다 각 화면의 목록이 쓰는 함수로 읽는다. 종류를 더하는 일은 `src/todos.js` 의 `SOURCES` 에 한 줄을 더하는 것이다.
 - 순서: 기한이 지난 것 → 오늘까지 → 그 뒤 기한이 이른 것 → 기한 없는 것. 기한이 같거나 없으면 오래 기다린 것부터(`sortTodos`). 20줄까지 보이고 나머지는 건수만 적는다.
-- 기다리기 시작한 때: 결재는 앞 단계가 끝난 때(첫 단계면 올린 때), 업무 요청은 차례가 나에게 온 때(받기와 날짜 바꾸기는 차례를 옮기지 않는다), 공지는 확인을 요청받은 때, 비품은 내준 때, 연락할 거래처는 그 기록을 적은 때, 계약은 넣은 때, 고객 문의는 마지막 답 뒤에 고객이 처음 말한 것을 적은 때, 매달 하는 일은 원래 날짜, 회의의 할 일은 처음 적힌 때다.
+- 기다리기 시작한 때: 결재는 앞 단계가 끝난 때(첫 단계면 올린 때), 업무 요청은 차례가 나에게 온 때(받기와 날짜 바꾸기는 차례를 옮기지 않는다), 공지는 확인을 요청받은 때, 비품은 내준 때, 연락할 거래처는 그 기록을 적은 때, 계약은 넣은 때, 고객 문의는 마지막 답 뒤에 고객이 처음 말한 것을 적은 때, 매달 하는 일은 원래 날짜, 회의의 할 일은 처음 적힌 때, 교육은 확정되거나 취소된 때다.
 - **하나를 불러오지 못해도 나머지는 보인다.** 못 불러온 것은 0건이 아니라 불러오지 못했다고 적는다. 종류마다 연결과 트랜잭션이 따로이고 한꺼번에 네 개까지만 읽는다(`AT_ONCE`). 그 종류를 읽기 시작한 때부터 2초가 넘으면 `statement_timeout` 으로 DB 의 작업까지 멈춘다(`db.js` 의 `readWithin`). 까닭은 서버 로그에만 남는다.
 - 메뉴와 위쪽 줄의 숫자도 같은 방법으로 하나씩 읽는다. 1초 안에 못 세면 그 숫자만 `?` 다.
 - 남의 할 일을 보는 화면은 없다. 부서장에게도 없다. 홈을 연 것은 기록하지 않는다.

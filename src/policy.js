@@ -691,6 +691,16 @@ export function canChangeAction(user, action) {
   return canChangeActionOwner(user, action) || (Boolean(user && action) && same(action.owner_id, user.id));
 }
 
+// 교육(73편)을 만들 수 있는가. 경영지원팀만 true. 보고 신청하는 것은 재직자 누구나 된다.
+export function canCreateCourse(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 교육의 명단을 보고, 정원을 늘리고, 교육을 취소할 수 있는가. 담당(만든 사람)만 true. 같은 경영지원팀이어도 false.
+export function canManageCourse(user, course) {
+  return Boolean(user && course) && same(course.owner_id, user.id);
+}
+
 // 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));

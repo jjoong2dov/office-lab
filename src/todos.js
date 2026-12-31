@@ -4,6 +4,7 @@ import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
 import { listToReturn } from './assets.js';
 import { STATES, listContracts } from './contracts.js';
+import { listMyNews } from './courses.js';
 import { readWithin } from './db.js';
 import { listMyInquiries } from './inquiries.js';
 import { listMyActions } from './meetings.js';
@@ -82,6 +83,14 @@ async function loadActions(db, user) {
   }));
 }
 
+// 대기하다 확정됐거나 취소된 교육 (73편). 그 교육 화면을 열면 빠진다. 알려 주는 것은 여기뿐이다.
+async function loadCourses(db, user) {
+  return (await listMyNews(db, user)).map((c) => ({
+    id: c.id, title: `${c.is_off ? '교육이 취소됐습니다' : '대기하던 교육이 확정됐습니다'}: ${c.name}`,
+    action: '확인하기', due: c.held_on, since: c.since, waiting: null, href: `/courses/${c.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -95,6 +104,7 @@ export const SOURCES = [
   { kind: 'inquiry', label: '고객 문의', what: '내가 답할 고객 문의', href: '/inquiries?box=ours', load: loadInquiries, visible: canUseInquiries },
   { kind: 'routine', label: '매달 하는 일', what: `${HOME_DAYS}일 안에 할 매달 하는 일`, href: '/routines', load: loadRoutines, prepare: (pool, timeoutMs) => makeRuns(pool, { timeoutMs }) },
   { kind: 'action', label: '회의의 할 일', what: '회의에서 내가 맡은 일', href: '/meetings', load: loadActions },
+  { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 

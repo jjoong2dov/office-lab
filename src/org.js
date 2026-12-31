@@ -5,6 +5,7 @@
 // 날짜를 주지 않았을 때의 오늘은 DB 시계의 한국 날짜다 (44편). 발령이 한국 날짜로 반영되므로, DB 의 시간대가 달라도 어긋나지 않게 한다.
 
 import { record } from './audit.js';
+import { leaveCourses, lockCoursesOf } from './courses.js';
 import { withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
 
@@ -82,6 +83,7 @@ export async function hasOtherAdmin(client, userId) {
 
 // 퇴사 처리. 계정 행은 지우지 않는다 (글의 작성자는 계속 users.id 로 이어진다). 한 트랜잭션에서
 //   1) users.status = 'left', left_on = onDate  2) 열린 소속을 ends_on = onDate 로 닫고  3) 그 사람의 세션을 모두 지운다.
+//   4) 앞으로의 교육 신청을 취소하고 대기자를 올린다 (73편).
 // left_on 과 ends_on 은 모두 '그날부터 직원이 아닌 날'이다 (당일은 기간에 포함하지 않는다).
 // onDate 를 주지 않으면 오늘이다. 이미 퇴사한 사람, 없는 사용자는 오류를 던지고 아무것도 바꾸지 않는다.
 export async function offboardUser(pool, { userId, onDate, req } = {}) {
@@ -90,6 +92,8 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
     await client.query('BEGIN');
     if (req) await lockAdmins(client);
 
+    // 교육 줄은 사용자 줄보다 먼저 잠근다. 신청·취소와 같은 순서라 서로 기다리다 멈추지 않는다.
+    const courseIds = await lockCoursesOf(client, userId);
     // 부서 이동과 동시에 일어나지 않게 사용자 줄을 잠근다.
     const user = (await client.query('SELECT id, status FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
     if (!user) throw new Error('없는 사용자입니다.');
@@ -112,6 +116,7 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
     // 이미 열려 있던 로그인도 끊는다.
     const gone = await client.query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
     await record(client, req, { action: 'user.offboard', resourceType: 'user', resourceId: user.id, result: 'ok' });
+    await leaveCourses(client, { userId: user.id, courseIds, req });
 
     await client.query('COMMIT');
     return { userId: user.id, onDate: day, sessions: gone.rowCount };
@@ -138,13 +143,15 @@ export async function createNewUser(client, { username, passwordHash, displayNam
 
 // 오지 않은 새 직원의 계정을 막는다. 퇴사 처리와 같은 상태(left)가 되고, 열린 소속은 시작한 날로 닫아 길이 0 의 줄로 남는다.
 // 하루도 직원이 아니었으므로 left_on 도 그 시작한 날이다. 이미 퇴사 처리한 계정이면 그대로 둔다. 부르는 쪽의 트랜잭션 안에서만 부른다.
-export async function closeNewUser(client, { userId }) {
+export async function closeNewUser(client, { userId, req }) {
+  const courseIds = await lockCoursesOf(client, userId);   // 첫날이 지났으면 교육을 신청해 두었을 수 있다 (73편)
   const { rows: [user] } = await client.query('SELECT status FROM users WHERE id = $1 FOR UPDATE', [userId]);
   if (user.status === 'left') return;
   const { rows: [closed] } = await client.query(
     'UPDATE org_assignments SET ends_on = starts_on WHERE user_id = $1 AND ends_on IS NULL RETURNING ends_on::text AS day', [userId]);
   await client.query(`UPDATE users SET status = 'left', left_on = $2::date WHERE id = $1`, [userId, closed.day]);
   await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+  await leaveCourses(client, { userId, courseIds, req });
 }
 
 // 부서장을 바꾼다. 한 트랜잭션에서
