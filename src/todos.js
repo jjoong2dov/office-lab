@@ -9,6 +9,7 @@ import { readWithin } from './db.js';
 import { listMyInquiries } from './inquiries.js';
 import { listMyActions } from './meetings.js';
 import { waitingNotices } from './notices.js';
+import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { canSeeContracts, canUseInquiries, canUsePartnerLogs, displayTitle } from './policy.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
@@ -91,6 +92,17 @@ async function loadCourses(db, user) {
   }));
 }
 
+// 회사로 온 내 택배 (74편). 다른 사람이 대신 가져갔으면 그 사람에게 받을 때까지 남는다.
+async function loadParcels(db, user) {
+  return (await listMyParcels(db, user)).map((p) => {
+    const held = p.status === 'held';
+    return {
+      id: p.id, title: held ? PARCEL_KINDS[p.kind] : `${PARCEL_KINDS[p.kind]}: ${p.place}`, action: held ? `${p.holder_name}에게 받기` : '가져가기',
+      due: null, since: held ? p.taken_at : p.created_at, waiting: null, href: `/parcels/${p.id}`,
+    };
+  });
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -105,6 +117,7 @@ export const SOURCES = [
   { kind: 'routine', label: '매달 하는 일', what: `${HOME_DAYS}일 안에 할 매달 하는 일`, href: '/routines', load: loadRoutines, prepare: (pool, timeoutMs) => makeRuns(pool, { timeoutMs }) },
   { kind: 'action', label: '회의의 할 일', what: '회의에서 내가 맡은 일', href: '/meetings', load: loadActions },
   { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
+  { kind: 'parcel', label: '택배', what: '내가 받을 택배', href: '/parcels', load: loadParcels },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 

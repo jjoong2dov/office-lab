@@ -701,6 +701,41 @@ export function canManageCourse(user, course) {
   return Boolean(user && course) && same(course.owner_id, user.id);
 }
 
+// 택배(74편)를 가져갈 수 있는가. 받을 사람 본인과, 지금 받을 사람과 같은 부서인 사람만 true. 화면의 단추와 저장이 모두 이것을 쓴다.
+// 상태와 받을 사람의 퇴사는 보지 않는다. 그것은 아무도 못 하는 일이라 parcels.js 가 409 로 먼저 답한다.
+export function canTakeParcel(user, parcel) {
+  return Boolean(user && parcel) && (same(parcel.owner_id, user.id) || same(parcel.owner_department_id, user.departmentId));
+}
+
+// 대신 가져간 사람에게서 '받았음' 을 누를 수 있는가. 받을 사람만 true. 대신 가져간 사람은 끝낼 수 없다.
+export function canGetParcel(user, parcel) {
+  return Boolean(user && parcel) && same(parcel.owner_id, user.id);
+}
+
+// '여기 다시 둠' 을 누를 수 있는가. 지금 대신 가지고 있는 사람만 true.
+export function canPutBackParcel(user, parcel) {
+  return Boolean(user && parcel) && same(parcel.holder_id, user.id);
+}
+
+// 택배를 모두 보고 돌려보낼 수 있는가. 경영지원팀만 true.
+export function canManageParcels(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 둔 곳을 옮겨 적을 수 있는가. 적은 사람, 받을 사람, 경영지원팀만 true.
+export function canMoveParcel(user, parcel) {
+  return Boolean(user && parcel) && (same(parcel.created_by, user.id) || same(parcel.owner_id, user.id) || canManageParcels(user));
+}
+
+// 택배 하나를 볼 수 있는가. 받을 사람, 적은 사람, 지금 가지고 있는 사람, 경영지원팀은 늘 true.
+// 지금 받을 사람과 같은 부서인 사람은 안 끝난 것과 자기가 가져간 적이 있는 것만 true. taker_ids 는 가져간 적이 있는 사람들이다.
+export function canSeeParcel(user, parcel) {
+  if (!user || !parcel) return false;
+  if (canMoveParcel(user, parcel) || canPutBackParcel(user, parcel)) return true;
+  return same(parcel.owner_department_id, user.departmentId)
+    && (['here', 'held'].includes(parcel.status) || parcel.taker_ids.some((id) => same(id, user.id)));
+}
+
 // 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));

@@ -41,6 +41,8 @@ export const TABLE_NOTES = {
   courses: '교육과 정원, 취소된 까닭',
   course_signups: '교육의 신청과 대기 (화면에서는 담당만 명단을 본다). 대기 순서는 번호 순서다',
   course_events: '교육의 신청, 취소, 대기에서 확정, 정원 늘리기, 교육 취소의 이력',
+  parcels: '회사로 온 택배·우편·등기와 지금 상태',
+  parcel_events: '택배가 도착하고, 가져가고, 받고, 다시 두고, 옮기고, 돌려보낸 이력',
   requests: '승인 요청',
   calendar_entries: '달력에 넣은 외근과 바쁨',
   rooms: '회의실',
