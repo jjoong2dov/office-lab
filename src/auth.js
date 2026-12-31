@@ -15,6 +15,9 @@ export async function hashPassword(password) {
   return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
 }
 
+// 아직 비밀번호가 없는 계정의 password_hash (58편). 해시의 모양이 아니라서 아래 verifyPassword 가 어떤 비밀번호에도 false 다.
+export const NO_PASSWORD = 'none';
+
 export async function verifyPassword(password, stored) {
   const [kind, saltHex, keyHex] = String(stored).split('$');
   if (kind !== 'scrypt' || !saltHex || !keyHex) return false;

@@ -6,8 +6,11 @@ import { spawn } from 'node:child_process';
 // 백업 목록표(manifest)의 형식 번호. 형식을 바꾸면 올린다.
 export const MANIFEST_VERSION = 1;
 
-// 행 수·내용을 남기지 않는 표: migration 기록(따로 목록으로 남긴다)과 로그인 세션(백업하지 않는다).
-export const SKIP_TABLES = ['schema_migrations', 'sessions'];
+// 표 구조만 백업하고 내용은 넣지 않는 표: 로그인 세션과, 명단 미리 보기의 줄(58편. 넣기 전의 이름과 아이디이고 곧 지울 것이다).
+export const NO_DATA_TABLES = ['sessions', 'people_import_rows'];
+
+// 행 수·내용을 남기지 않는 표: migration 기록(따로 목록으로 남긴다)과 내용을 백업하지 않는 표.
+export const SKIP_TABLES = ['schema_migrations', ...NO_DATA_TABLES];
 
 // 첨부 파일의 디스크 이름은 서버가 만든 UUID 뿐이다. 이 모양이 아니면 백업·복원에서 다루지 않는다.
 export const STORAGE_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

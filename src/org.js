@@ -108,7 +108,7 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
 }
 
 // 새 직원의 계정과 소속 이력. 첫날(startsOn)부터 로그인할 수 있고, 소속과 입사일도 그날부터다. 번호를 돌려준다.
-// 이미 있는 아이디면 아무것도 넣지 않고 null. 부르는 쪽(onboarding.js)의 트랜잭션 안에서만 부르고, 기록도 그쪽이 남긴다.
+// 이미 있는 아이디면 아무것도 넣지 않고 null. 부르는 쪽(onboarding.js, people-import.js)의 트랜잭션 안에서만 부르고, 기록도 그쪽이 남긴다.
 export async function createNewUser(client, { username, passwordHash, displayName, title, departmentId, startsOn }) {
   const { rows: [user] } = await client.query(
     `INSERT INTO users(username, display_name, title, password_hash, department_id, starts_on, hired_on)

@@ -37,13 +37,15 @@ async function readHead(file, bytes = 16) {
   }
 }
 
-const removeFile = (file) => (file ? fs.promises.rm(file.path, { force: true }) : Promise.resolve());
+// 메모리로 받은 파일(inMemory)은 path 가 없어 지울 것이 없다.
+const removeFile = (file) => (file?.path ?fs.promises.rm(file.path, { force: true }) : Promise.resolve());
 
 // 파일 하나(필드 file)를 받는 미들웨어. 본문을 읽은 뒤 CSRF 토큰을 검사하고(403), 파일이 없으면 400, maxBytes 를 넘으면 413.
 // fail(req, res, status, message) 은 오류 화면이다. 통과하면 req.file 이 있고, 저장하는 쪽은 아래 saveUpload 를, 읽기만 하는 쪽은 takeUpload 를 쓴다.
-export function receiveFile(filesDir, fail, { maxBytes = FILE_MAX_BYTES } = {}) {
+// inMemory 면 디스크에 쓰지 않고 내용을 req.file.buffer 로 준다. filesDir 은 쓰지 않는다. maxBytes 만큼 메모리를 쓰므로 작은 파일에만 쓴다.
+export function receiveFile(filesDir, fail, { maxBytes = FILE_MAX_BYTES, inMemory = false } = {}) {
   const upload = multer({
-    storage: multer.diskStorage({
+    storage: inMemory ? multer.memoryStorage() : multer.diskStorage({
       destination: filesDir,
       filename: (req, file, cb) => cb(null, crypto.randomUUID()),
     }),

@@ -46,7 +46,7 @@ export function peopleRoutes(pool) {
     const none = short ? `${SEARCH_MIN}글자부터 찾을 수 있습니다.` : '찾은 사람이 없습니다.';
     res.send(layout(req, {
       title: '직원', active: 'people',
-      body: `<div class="bar"><h1>직원</h1><div class="row"><a class="btn ghost" href="/people/me">내 정보</a>${canManagePeople(req.user) ? '<a class="btn ghost" href="/people/requests">처리할 요청</a>' : ''}
+      body: `<div class="bar"><h1>직원</h1><div class="row"><a class="btn ghost" href="/people/me">내 정보</a>${canManagePeople(req.user) ? '<a class="btn ghost" href="/people/requests">처리할 요청</a><a class="btn ghost" href="/people/import">명단 올리기</a>' : ''}
 ${people.length === 0 ? '' : `<a class="btn ghost" href="/people.csv${q === '' ? '' : `?q=${esc(encodeURIComponent(q))}`}">CSV 내려받기</a>`}</div></div>
 <form class="row search" method="get" action="/people"><input type="search" name="q" value="${esc(q)}" maxlength="100" aria-label="찾을 말" placeholder="${SEARCH_MIN}글자부터"><button class="primary">찾기</button>${q === '' ? '' : '<a href="/people">모두 보기</a>'}</form>
 <p class="meta">내가 볼 수 있는 칸만 나오고, 찾기도 그 칸에서만 합니다.</p>

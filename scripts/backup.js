@@ -5,7 +5,7 @@
 //  - DB 스냅숏 하나를 열어 두고(pg_export_snapshot), pg_dump 와 목록표의 행 수·첨부 목록을 모두 그 스냅숏에서 읽는다.
 //  - 파일 묶음에는 그 스냅숏의 첨부 행(attachments, approval_attachments, library_files)이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
 //    (파일은 디스크에 먼저 쓰고 행을 나중에 넣으므로, 스냅숏에 있는 행의 파일은 이미 디스크에 있다.)
-// 세션(sessions)은 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
+// 세션(sessions)과 명단 미리 보기의 줄(people_import_rows)은 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
 // 다 만든 뒤에야 폴더 이름을 <시각> 으로 바꾼다. 중간에 실패하면 .partial 폴더를 지우고 오류를 낸다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,7 +14,7 @@ import pg from 'pg';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/db.js';
 import {
-  MANIFEST_VERSION, STORAGE_KEY, pgToolArgs, run, sha256File, fixSessionFormat, tableStats, migrationNames, attachmentRows,
+  MANIFEST_VERSION, NO_DATA_TABLES, STORAGE_KEY, pgToolArgs, run, sha256File, fixSessionFormat, tableStats, migrationNames, attachmentRows,
 } from './backup-common.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,7 +51,7 @@ export async function backup({ databaseUrl, filesDir, outDir }) {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const snapshot = (await client.query('SELECT pg_export_snapshot() AS s')).rows[0].s;
     const { dbArg, env } = pgToolArgs(databaseUrl);
-    await run('pg_dump', ['-Fc', `--snapshot=${snapshot}`, '--exclude-table-data=sessions',
+    await run('pg_dump', ['-Fc', `--snapshot=${snapshot}`, ...NO_DATA_TABLES.map((t) => `--exclude-table-data=${t}`),
       '-f', path.join(work, 'db.dump'), dbArg], { env });
 
     // 2. 같은 스냅숏에서 목록표에 쓸 것을 읽는다
