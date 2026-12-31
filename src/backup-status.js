@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { countNew } from './errors.js';
 import { countInto } from './menu-counts.js';
 import { canSeeOps } from './policy.js';
 
@@ -118,11 +119,11 @@ export async function backupState(db, { now = new Date(), outDir } = {}) {
   };
 }
 
-// 메뉴의 운영 옆 숫자: 늦었으면 1. 운영 담당에게만.
+// 메뉴의 운영 옆 숫자: 백업이 늦었으면 1, 거기에 새 오류의 수(64편)를 더한다. 운영 담당에게만.
 export function withBackups(pool, outDir) {
   return async (req, res, next) => {
     if (canSeeOps(req.user)) {
-      await countInto(pool, req, 'backups', async (db) => ((await backupState(db, { outDir })).late ? 1 : 0));
+      await countInto(pool, req, 'backups', async (db) => ((await backupState(db, { outDir })).late ? 1 : 0) + await countNew(db));
     }
     next();
   };

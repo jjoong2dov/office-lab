@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadUser, requireLogin, checkCsrf, isMultipart, CSRF_MESSAGE } from './auth.js';
-import { ClosedMonthError } from './db.js';
-import { layout, notFound } from './views.js';
+import { lastErrorHandler } from './error-page.js';
+import { notFound } from './views.js';
 import { requestId } from './audit.js';
 import { withCounts } from './notifications.js';
 import { withUnrecorded } from './sales.js';
@@ -87,7 +87,8 @@ function prepareFilesDir(given) {
   return dir;
 }
 
-export function createApp(pool, { filesDir, backupDir } = {}) {
+// extraRoutes: 확인 스크립트가 끼우는 경로 (64편). 처음 값은 없다.
+export function createApp(pool, { filesDir, backupDir, extraRoutes } = {}) {
   const dir = prepareFilesDir(filesDir);
   const backups = resolveBackupDir(backupDir);   // 읽기만 한다
   const app = express();
@@ -174,18 +175,9 @@ export function createApp(pool, { filesDir, backupDir } = {}) {
   app.use(payslipRoutes(pool));
   app.use(opsRoutes(pool, backups));
   app.use(notificationRoutes(pool));
+  if (extraRoutes) app.use(extraRoutes);
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다
-  app.use((err, req, res, next) => {   // eslint-disable-line no-unused-vars
-    // 경로가 잊고 받지 않은 마감 오류. 500 이 되지 않게 여기서도 받는다.
-    if (err instanceof ClosedMonthError || err.code === 'MC001') {
-      return res.status(409).send(layout(req, {
-        title: '마감한 달', body: `<div class="empty"><h1>적을 수 없습니다</h1><p>${new ClosedMonthError().message}</p><p><a href="/">홈으로</a></p></div>`,
-      }));
-    }
-    delete err.body;   // 본문을 읽다 난 오류에는 보낸 내용이 통째로 붙어 온다. 비밀번호와 번호가 로그에 남지 않게 뺀다 (59편)
-    console.error(err);
-    res.status(500).send('서버 오류가 났습니다.');
-  });
+  app.use(lastErrorHandler(pool));   // 예상하지 못한 오류에 번호를 준다 (64편)
   return app;
 }

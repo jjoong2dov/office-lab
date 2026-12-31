@@ -9,6 +9,7 @@ import pg from 'pg';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/db.js';
 import { NOT_REMOVED, REASONS, readLast, resolveBackupDir, tryLock, unlock, writeLast } from '../src/backup-status.js';
+import { removeOldReports } from '../src/errors.js';
 import { backup } from './backup.js';
 import { checkBackup } from './restore.js';
 
@@ -86,6 +87,16 @@ async function removeOld(client, dir, keep, say) {
   return allGone;
 }
 
+// 30일이 지난 오류 기록을 지운다 (64편). 백업이 됐는지와 상관없고, 못 지워도 백업의 결과를 바꾸지 않는다.
+async function removeErrors(client, say) {
+  try {
+    await client.query(`SET lock_timeout = '5s'`);
+    await removeOldReports(client);
+  } catch (e) {
+    if (e.code !== '42P01') say(`지난 오류 기록을 지우지 못했습니다: ${e.message}`);   // 표가 없으면 64편 앞의 DB 다
+  }
+}
+
 // → { status: 'ok'|'failed'|'skipped', reason, folder }. folder 는 이름만. 실패해도 던지지 않는다 (잘못 부른 것만 던진다).
 export async function runDaily({ databaseUrl, filesDir, outDir, keep = KEEP, backupFn = backup }) {
   if (!Number.isInteger(keep) || keep < 1) throw new Error('남길 수(keep)는 1 이상의 정수여야 합니다.');
@@ -130,6 +141,7 @@ export async function runDaily({ databaseUrl, filesDir, outDir, keep = KEEP, bac
       if (locked) await importLast(client, dir);
     } catch (e2) { say(`결과를 표에 적지 못했습니다: ${e2.message}`); }
     saveFile('failed', reason);
+    if (locked) await removeErrors(client, say);
     await close(client, locked);
     return { status: 'failed', reason, folder };
   } finally {
@@ -149,6 +161,7 @@ export async function runDaily({ databaseUrl, filesDir, outDir, keep = KEEP, bac
     await importLast(client, dir);   // 도는 사이에 DB 에 연결하지 못한 다른 것이 파일에 적었을 수 있다
   } catch (e) { say(`결과를 표에 마저 적지 못했습니다: ${e.message}`); }
   saveFile('ok', reason);
+  await removeErrors(client, say);
   await close(client, true);
   return { status: 'ok', reason, folder };
 }

@@ -110,7 +110,7 @@ export async function sendStored(res, next, filesDir, row, beforeSend) {
     'Cache-Control': 'private, no-store',
   });
   const stream = fs.createReadStream(file);
-  stream.on('error', (e) => (res.headersSent ? res.destroy(e) : next(e)));
+  stream.on('error', next);   // 보내던 중이면 마지막 오류 처리가 기록하고 연결을 끊는다 (64편)
   stream.pipe(res);
   return true;
 }

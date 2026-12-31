@@ -44,5 +44,5 @@ export const MENU = [
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },
   { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers, count: 'roles' },   // 숫자는 살펴볼 역할
   { key: 'audit', label: '기록', href: '/audit', visible: canReadAudit },
-  { key: 'ops', label: '운영', href: '/ops/backups', visible: canSeeOps, count: 'backups' },   // 숫자는 마지막 백업 성공이 늦었으면 1
+  { key: 'ops', label: '운영', href: '/ops/backups', visible: canSeeOps, count: 'backups' },   // 숫자는 마지막 백업 성공이 늦었으면 1, 더하기 새 오류의 수
 ];

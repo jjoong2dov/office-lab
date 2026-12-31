@@ -541,7 +541,7 @@ export function canSeeLoanNotes(user, loan) {
   return Boolean(user && loan) && (same(loan.user_id, user.id) || canManageAssets(user));
 }
 
-// 운영 화면(62편. 매일 도는 백업의 상태)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
+// 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));
 }

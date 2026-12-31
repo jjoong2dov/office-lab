@@ -1,4 +1,4 @@
-// 운영 화면: 매일 도는 백업의 상태(62편)와, 버전·멈춤·올리기의 결과(63편)를 보여 주기만 한다. 운영 담당이 아니면 없는 주소와 같은 404.
+// 운영 화면: 매일 도는 백업의 상태(62편)와, 버전·멈춤·올리기의 결과(63편)를 보여 주기만 한다. 오류(64편)는 errors.js 에 있다. 운영 담당이 아니면 없는 주소와 같은 404.
 // 백업 파일을 받거나 지우는 길은 만들지 않는다. 폴더의 전체 경로도 보여 주지 않는다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
@@ -8,18 +8,20 @@ import { canSeeOps } from '../policy.js';
 import { STEPS } from '../release-steps.js';
 import { VERSION } from '../version.js';
 import { layout, esc, fmtDate, fmtSize, notFound } from '../views.js';
+import { addErrorRoutes } from './errors.js';
 
 const STATUS = {
   running: ['도는 중', 'amber'], ok: ['성공', ''], failed: ['실패', 'red'], skipped: ['건너뜀', 'gray'], cut: ['중간에 멈춤', 'red'],
 };
 const tag = (status) => `<span class="tag ${STATUS[status][1]}">${STATUS[status][0]}</span>`;
 
-const TABS = [['/ops/backups', '매일 도는 백업'], ['/ops/releases', '버전과 멈춤']];
+const TABS = [['/ops/backups', '매일 도는 백업'], ['/ops/releases', '버전과 멈춤'], ['/ops/errors', '오류']];
 const tabs = (here) => `<p class="tabs">${TABS.map(([href, name]) => (href === here ? `<b>${name}</b>` : `<a href="${href}">${name}</a>`)).join(' · ')}</p>`;
 
 export function opsRoutes(pool, backupDir) {
   const r = express.Router();
   r.use('/ops', requireLogin, (req, res, next) => (canSeeOps(req.user) ? next() : notFound(req, res)));
+  addErrorRoutes(r, pool, tabs);
 
   r.get('/ops/backups', async (req, res) => {
     const { last, late, failedSince, notRemoved, runs } = await backupState(pool, { outDir: backupDir });
