@@ -46,10 +46,10 @@ export async function listWarehouses(db) {
 }
 
 // 이름이나 코드에 q 가 든 품목. 사용 중지한 것은 맨 아래.
-// low_at 은 부족 기준(없으면 null), stock 은 { 창고 번호: 수량 } 이고 기록이 없는 창고는 없다.
+// low_at 은 부족 기준, fill_to 는 채울 수량(없으면 null), stock 은 { 창고 번호: 수량 } 이고 기록이 없는 창고는 없다.
 export async function listItems(db, q = '') {
   const { rows } = await db.query(
-    `SELECT id, code, name, unit, low_at, stopped_at FROM items
+    `SELECT id, code, name, unit, low_at, fill_to, stopped_at FROM items
       WHERE strpos(lower(name), lower($1)) > 0 OR strpos(lower(code), lower($1)) > 0
       ORDER BY stopped_at IS NOT NULL, code`, [q]);
   const stock = await stockByItem(db);
@@ -58,7 +58,7 @@ export async function listItems(db, q = '') {
 
 export async function findItem(db, id) {
   if (toId(id) === null) return null;
-  return (await db.query('SELECT id, code, name, unit, low_at, stopped_at FROM items WHERE id = $1', [id])).rows[0] ?? null;
+  return (await db.query('SELECT id, code, name, unit, low_at, fill_to, stopped_at FROM items WHERE id = $1', [id])).rows[0] ?? null;
 }
 
 export async function listPartners(db, q = '') {
@@ -90,16 +90,40 @@ function checkLowAt(value) {
   return Number(text);
 }
 
+// 채울 수량 (79편). 다시 주문할 때 여기까지 채운다. 칸이 오지 않았으면 undefined(그대로 둔다), 비웠으면 null.
+function checkFillTo(value) {
+  if (value === undefined) return undefined;
+  const text = value.trim();
+  if (text === '') return null;
+  if (!/^\d{1,10}$/.test(text) || Number(text) < 1 || Number(text) > QTY_MAX) fail(400, `채울 수량은 1부터 ${QTY_MAX.toLocaleString('ko-KR')} 사이의 정수로 적거나 비워 주세요.`);
+  return Number(text);
+}
+
+// 부족 기준과 채울 수량의 짝. 하나만 고쳐도 저장된 다른 하나와 견준다. DB 의 CHECK 와 같은 규칙이다.
+function checkLevels({ low_at: lowAt, fill_to: fillTo }) {
+  if (fillTo === null) return;
+  if (lowAt === null) fail(400, '채울 수량은 부족 기준이 있어야 적을 수 있습니다. 부족 기준을 적거나 채울 수량도 비워 주세요.');
+  if (fillTo <= lowAt) fail(400, `채울 수량(${fillTo.toLocaleString('ko-KR')})은 부족 기준(${lowAt.toLocaleString('ko-KR')})보다 커야 합니다.`);
+}
+
+// 품목 화면을 연 때의 두 수. 고치기 폼의 숨은 칸(levels)으로 갔다가 돌아온다. 그사이 바뀌었으면 옛 값으로 덮지 않는다.
+export const levelsOf = (item) => `${item.low_at ?? ''}/${item.fill_to ?? ''}`;
+
 // 품목과 거래처에서 다른 것. check 는 값의 규칙을 보고 저장할 값을 돌려준다. locked 는 거래가 있으면 못 바꾸는 칸이다.
+// checkRow(고친 뒤의 줄, { row: 잠그고 읽은 지금 줄, values }) 는 고칠 때 줄을 잠근 다음에 본다.
 const TYPES = {
   item: {
-    table: 'items', columns: ['code', 'name', 'unit', 'low_at'], locked: ['code', 'unit'], hasHistory: itemHasHistory,
+    table: 'items', columns: ['code', 'name', 'unit', 'low_at', 'fill_to'], locked: ['code', 'unit'], hasHistory: itemHasHistory,
     duplicate: '이미 있는 코드입니다.',
     lockedMessage: '거래가 있는 품목의 코드와 단위는 바꿀 수 없습니다. 다른 코드나 단위가 필요하면 새 품목을 만들어 주세요.',
     deleteMessage: '거래가 있는 품목은 지울 수 없습니다. 더 쓰지 않으면 사용 중지해 주세요.',
-    check({ code, name, unit, low_at: lowAt }) {
+    check({ code, name, unit, low_at: lowAt, fill_to: fillTo }) {
       if (!new RegExp(`^${CODE_PATTERN}$`).test(code.trim())) fail(400, '코드는 영문 대문자, 숫자, - 로 2자에서 20자 사이로 적어 주세요.');
-      return { code: code.trim(), name: checkText('이름', name, NAME_MAX), unit: checkText('단위 이름', unit, UNIT_MAX), low_at: checkLowAt(lowAt) };
+      return { code: code.trim(), name: checkText('이름', name, NAME_MAX), unit: checkText('단위 이름', unit, UNIT_MAX), low_at: checkLowAt(lowAt), fill_to: checkFillTo(fillTo) };
+    },
+    checkRow(next, { row, values }) {
+      if (values.levels !== undefined && values.levels !== levelsOf(row)) fail(409, '그사이 다른 사람이 부족 기준이나 채울 수량을 바꿨습니다. 품목 화면을 다시 열어 지금 값을 확인하고 고쳐 주세요.');
+      checkLevels(next);
     },
   },
   partner: {
@@ -145,12 +169,13 @@ export async function create(pool, type, { values, req }) {
 
 // 고친다. 값이 undefined 인 칸은 그대로 둔다. 바뀐 칸이 없으면 아무것도 하지 않고 기록도 남기지 않는다.
 export async function update(pool, type, { id, values, req }) {
-  const { table, columns, locked, hasHistory, check, lockedMessage } = TYPES[type];
+  const { table, columns, locked, hasHistory, check, checkRow, lockedMessage } = TYPES[type];
   const clean = check(values);
   await refuseDuplicate(type, () => withTransaction(pool, async (client) => {
     const row = await lockRow(client, type, id);
     const fields = columns.filter((c) => clean[c] !== undefined && clean[c] !== row[c]);
     if (fields.length === 0) return;
+    checkRow?.({ ...row, ...Object.fromEntries(fields.map((c) => [c, clean[c]])) }, { row, values });
     if (fields.some((c) => locked.includes(c)) && await hasHistory(client, id)) fail(409, lockedMessage);
     await client.query(
       `UPDATE ${table} SET ${fields.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`,

@@ -40,6 +40,23 @@ export async function listPurchases(db, status = null) {
   return rows.map(withRemaining);
 }
 
+// 진행 중인 발주를 품목마다 (79편). Map(품목 번호 → [{ id, po_no, ordered_on, remaining, … }]), 오래된 것부터. 단가는 없다.
+export async function openPurchasesByItem(db) {
+  return Map.groupBy((await listPurchases(db, 'open')).filter((p) => p.remaining > 0).reverse(), (p) => p.item_id);
+}
+
+// 결재 중인 발주 요청을 품목마다 (79편). Map(품목 번호 → { count, qty }). 누가 올렸는지와 단가는 읽지 않는다.
+export async function pendingRequestsByItem(db) {
+  const { rows } = await db.query(
+    `SELECT q.item_id, d.field_values->>'qty' AS qty FROM purchase_requests q JOIN approval_docs d ON d.id = q.doc_id WHERE d.status = 'in_progress'`);
+  const found = new Map();
+  for (const r of rows) {
+    const { count, qty } = found.get(r.item_id) ?? { count: 0, qty: 0 };
+    found.set(r.item_id, { count: count + 1, qty: qty + toQty(r.qty) });   // 올릴 때 checkAmounts 를 지난 글자다
+  }
+  return found;
+}
+
 // 발주 하나와 입고 기록. 취소한 입고에는 cancel_reason 이 있다. 없으면 null.
 // withCost(policy.js 의 canSeeCost) 일 때만 unit_price 가 있다.
 export async function findPurchase(db, id, { withCost = false } = {}) {
@@ -119,6 +136,15 @@ export const purchaseEffects = {
     '품목 코드와 거래처 이름은 품목·거래처 화면에 있는 그대로 적어 주세요. 발주 하나에 품목 하나입니다.',
     `수량은 1부터 ${num(PO_QTY_MAX)} 사이의 정수를 쉼표 없이 적습니다. 마지막 승인이 끝나면 발주가 생기고, 재고는 물건을 받을 때 늘어납니다.`,
   ],
+
+  // 쓰기 화면의 ?item=<품목 번호>&qty=<수량> (79편). 하나라도 틀리면 아무것도 채우지 않는다. qty 가 아예 없으면 품목만 채운다.
+  async prefill(db, { query }) {
+    const { item: itemId, qty } = query;
+    if (typeof itemId !== 'string' || toId(itemId) === null) return null;
+    if (qty !== undefined && !(typeof qty === 'string' && /^[1-9]\d{0,9}$/.test(qty) && Number(qty) <= PO_QTY_MAX)) return null;
+    const { rows: [item] } = await db.query('SELECT code FROM items WHERE id = $1 AND stopped_at IS NULL', [itemId]);
+    return item ? { values: { item_code: item.code, ...(qty === undefined ? {} : { qty }) } } : null;
+  },
 
   async submitted(client, { docId, values }) {
     checkAmounts(values, 400);

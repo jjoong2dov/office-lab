@@ -96,7 +96,7 @@ export const TABLE_NOTES = {
   card_transactions: '카드 내역',
   card_claim_links: '카드 내역과 경비 청구를 이은 것',
   // 품목과 재고
-  items: '품목',
+  items: '품목. low_at 은 부족 기준이고 fill_to 는 다시 주문할 때 채울 수량이다 (비어 있으면 정하지 않은 것)',
   item_costs: '품목의 원가',
   item_prices: '품목의 판매가',
   partner_prices: '거래처 하나와 품목 하나에 약속한 값과 그 기간. 그만 쓴 것도 까닭과 함께 있다',

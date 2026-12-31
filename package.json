@@ -28,6 +28,7 @@
     "sample:repairs": "node scripts/sample-repairs.js",
     "sample:deals": "node scripts/sample-deals.js",
     "sample:budget": "node scripts/sample-budget.js",
+    "sample:reorder": "node scripts/sample-reorder.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",

@@ -21,6 +21,7 @@ import { withInquiries } from './inquiries.js';
 import { makeAtStart } from './routines.js';
 import { withParcels } from './parcels.js';
 import { tryForget, withRepairs } from './repairs.js';
+import { withReorder } from './reorder.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
 import { prepareExportDir, tidyAtStart } from './exports.js';
@@ -58,6 +59,7 @@ import { contractRoutes } from './routes/contracts.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
+import { reorderRoutes } from './routes/reorder.js';
 import { quoteRoutes } from './routes/quotes.js';
 import { orderRoutes } from './routes/orders.js';
 import { returnRoutes } from './routes/returns.js';
@@ -148,6 +150,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withInquiries(pool));   // 메뉴의 고객 문의 옆 숫자
   app.use(withParcels(pool));   // 메뉴의 택배 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
+  app.use(withReorder(pool));   // 메뉴의 다시 주문할 것 옆 숫자
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
   app.use(homeRoutes(pool));
@@ -182,6 +185,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(calendarRoutes(pool));
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
+  app.use(reorderRoutes(pool));
   app.use(quoteRoutes(pool));
   app.use(orderRoutes(pool));
   app.use(returnRoutes(pool));

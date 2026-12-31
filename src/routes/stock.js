@@ -3,9 +3,11 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
-import { ClosedMonthError } from '../db.js';
+import { ClosedMonthError, readTx } from '../db.js';
 import { findItem, listItems, listWarehouses } from '../items.js';
 import { canManageItems, canReadCounts } from '../policy.js';
+import { openPurchasesByItem } from '../purchase.js';
+import { countIncoming } from '../reorder.js';
 import { waitingByItem } from '../returns.js';
 import {
   ENTRY_KINDS, MOVE_KINDS, NOTE_MAX, QTY_MAX, StockError, findEntry, isLow, movableItems, reverseEntry, stockHistory,
@@ -58,14 +60,20 @@ export function stockRoutes(pool) {
   r.get('/stock', async (req, res) => {
     const q = pick(req.query, ['q']).q.replace(/\p{Cc}/gu, '').trim().slice(0, 100);
     const lowOnly = req.query.low === '1';
-    const [found, warehouses, waiting] = await Promise.all([listItems(pool, q), listWarehouses(pool), waitingByItem(pool)]);
+    // 재고와 오는 중은 같은 순간의 것으로 읽는다 (79편)
+    const { found, open, today } = await readTx(pool, async (db) => ({ found: await listItems(db, q), open: await openPurchasesByItem(db), today: await todayInSeoul(db) }));
+    const [warehouses, waiting] = await Promise.all([listWarehouses(pool), waitingByItem(pool)]);
+    const incomingMark = (i) => {
+      const n = countIncoming(open.get(i.id) ?? [], today);
+      return n > 0 ? `<span class="tag amber" data-incoming="${n}">오는 중 ${num(n)}${esc(i.unit)}</span> ` : '';
+    };
     const items = lowOnly ? found.filter(isLow) : found;
     const query = new URLSearchParams();
     if (q) query.set('q', q);
     if (!lowOnly) query.set('low', '1');
     const row = (i) => `<tr data-item="${esc(i.code)}"><td data-label="코드"><a href="/items/${i.id}">${esc(i.code)}</a></td><td data-label="이름">${esc(i.name)}${stoppedTag(i)}${waitingMark(waiting.get(i.id))}</td>
 ${warehouses.map((w) => `<td data-qty="${esc(w.name)}" class="num" data-label="${esc(w.name)}"><a href="/stock/${i.id}?warehouse=${w.id}">${num(i.stock[w.id] ?? 0)}</a></td>`).join('')}
-<td data-total="${totalOf(i)}" class="num" data-label="합계">${isLow(i) ? '<span class="tag red">부족</span> ' : ''}<b>${num(totalOf(i))}</b> ${esc(i.unit)}</td><td class="num" data-label="기준">${i.low_at === null ? '' : num(i.low_at)}</td></tr>`;
+<td data-total="${totalOf(i)}" class="num" data-label="합계">${isLow(i) ? `<span class="tag red">부족</span> ${incomingMark(i)}` : ''}<b>${num(totalOf(i))}</b> ${esc(i.unit)}</td><td class="num" data-label="기준">${i.low_at === null ? '' : num(i.low_at)}</td></tr>`;
     const empty = lowOnly ? '부족한 품목이 없습니다.' : q ? '찾는 품목이 없습니다.' : '품목이 없습니다.';
     res.send(layout(req, {
       title: '재고', active: 'stock',

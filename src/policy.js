@@ -258,6 +258,11 @@ export function canShip(user) {
   return canManageItems(user);
 }
 
+// 다시 주문할 것(79편)을 볼 수 있는가. 재고 담당과 경영지원팀만 true. 아니면 403 이 아니라 없는 주소와 같은 404 다.
+export function canSeeReorder(user) {
+  return canManageItems(user) || (Boolean(user) && user.departmentName === SUPPORT);
+}
+
 // 발주한 물건을 받고, 입고를 취소하고, 나머지를 마무리할 수 있는가. 재고 담당만 true. 발주를 올리는 것은 결재라 여기서 묻지 않는다.
 export function canReceive(user) {
   return canManageItems(user);

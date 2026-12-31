@@ -132,7 +132,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
-scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람), sample-contracts(연습용 계약 여섯 건), sample-inquiries(연습용 고객 문의 네 건), sample-routines(연습용 매달 하는 일 둘과 지난 석 달의 회차), sample-parcels(연습용 택배 세 건), sample-vehicles(연습용 회사 차 둘과 운행 여섯 건), sample-repairs(연습용 수리 접수 다섯 건), sample-deals(연습용 약속한 값 둘), sample-budget(연습용 부서 예산 두 달과 경비 셋), sample-error(연습용 오류 기록 세 건),
+scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람), sample-contracts(연습용 계약 여섯 건), sample-inquiries(연습용 고객 문의 네 건), sample-routines(연습용 매달 하는 일 둘과 지난 석 달의 회차), sample-parcels(연습용 택배 세 건), sample-vehicles(연습용 회사 차 둘과 운행 여섯 건), sample-repairs(연습용 수리 접수 다섯 건), sample-deals(연습용 약속한 값 둘), sample-budget(연습용 부서 예산 두 달과 경비 셋), sample-reorder(연습용 부족한 품목 셋과 오는 중인 발주 둘), sample-error(연습용 오류 기록 세 건),
               backup, backup-daily(매일 도는 백업), restore, verify-restore(백업·복원·대조), pause(입력 멈추기와 열기), release(새 버전 올리기와 코드만 되돌리기), export-verify(꺼낸 묶음 확인)
 src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), role-reviews.js(따로 준 역할 살펴보기. 까닭을 정하는 whyReview 는 DB 도 시계도 쓰지 않는다), backup-status.js(매일 도는 백업의 마지막 것 넷과 늦었는지), pause.js(입력 멈춤과 저장 요청의 잠금), version.js(지금 버전, migration 목록 견주기, /healthz), release-steps.js(올리기 단계의 이름), errors.js(오류 번호·화면의 모양·기록), error-page.js(마지막 오류 처리와 오류 화면), exports.js(자료 꺼내기의 시작·끝·뒷정리), export-bundle.js(묶음 만들기와 확인, 빼는 표와 칸), export-tables.js(표마다 한 줄 설명), tar.js(tar 쓰기와 읽기. DB 도 디스크도 쓰지 않는다), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
@@ -143,9 +143,9 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약), assets.js(비품의 예약·내주기·반납·받기), contracts.js(계약의 통지기한. 무엇을 챙길지 정하는 contractState 와 needsLook 은 DB 도 시계도 쓰지 않는다),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), routines.js(매달 하는 일과 회차 만들기), routine-days.js(매달 하는 일의 날짜 계산. DB 도 시계도 쓰지 않는다), meetings.js(회의록과 다음 회의로 이어지는 할 일), courses.js(교육 신청과 대기. 누가 올라가는지 정하는 whoMovesUp 은 DB 도 시계도 쓰지 않는다), parcels.js(회사로 온 택배. 누가 가져갈 수 있는지는 policy.js 의 canTakeParcel 하나가 정한다), vehicles.js(회사 차 운행일지. 확인할 것인지 정하는 gapToCheck 는 DB 도 시계도 쓰지 않는다), handover.js(남은 업무 넘기기), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글), todos.js(홈의 할 일. 종류마다 어디서 읽는지의 배열과 순서), menu-counts.js(메뉴의 숫자를 읽는 틀),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), quote-calc.js(견적의 금액. DB 도 시계도 쓰지 않는다), quotes.js(견적과 차수, 주문으로 옮기기), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
-              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(돈의 약속을 적는 연락 기록), partner-logs.js(거래처의 담당, 연락 기록과 다음 연락), inquiries.js(고객 문의. 넘겼는지 정하는 isOver 는 DB 도 시계도 쓰지 않는다), repairs.js(고객이 맡긴 물건의 수리 접수. 고객에게 물어봐야 하는지 정하는 mustAsk 는 DB 도 시계도 쓰지 않는다), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), partner-prices.js(거래처에 약속한 값. 단가를 고르는 choosePrice 는 DB 도 시계도 쓰지 않는다), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
+              return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(돈의 약속을 적는 연락 기록), partner-logs.js(거래처의 담당, 연락 기록과 다음 연락), inquiries.js(고객 문의. 넘겼는지 정하는 isOver 는 DB 도 시계도 쓰지 않는다), repairs.js(고객이 맡긴 물건의 수리 접수. 고객에게 물어봐야 하는지 정하는 mustAsk 는 DB 도 시계도 쓰지 않는다), purchase.js(발주·입고), reorder.js(다시 주문할 것. 오는 중을 세는 countIncoming 과 나누는 reorderState 는 DB 도 시계도 쓰지 않는다), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), partner-prices.js(거래처에 약속한 값. 단가를 고르는 choosePrice 는 DB 도 시계도 쓰지 않는다), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, routines, meetings, courses, parcels, vehicles, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, budgets, cards, rooms, assets, contracts, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, inquiries, repairs, purchases, payables, counts, prices, deals, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, routines, meetings, courses, parcels, vehicles, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, budgets, cards, rooms, assets, contracts, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, inquiries, repairs, purchases, reorder, payables, counts, prices, deals, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -668,6 +668,23 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `purchase.create`, `receipt.confirm`, `receipt.cancel`, `purchase.close`. 이름·단가·이유는 남기지 않는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 양식과 처음 발주를 넣는다.
 - 한계: 승인된 발주의 수량·단가는 고칠 수 없다. 경영지원팀 부서장은 결재선이 비어 발주를 올릴 수 없다. 올린 사람과 받는 사람이 같은 것은 막지 않는다. 받은 날은 적는 사람의 말을 믿는다. 품목 코드와 거래처 이름을 손으로 적는다. 오래 안 온 발주를 알리지 않고, 목록에 쪽 나누기와 찾기가 없다. 물건값을 내는 일은 아래 줄 돈과 지급에서 다룬다.
+
+## 다시 주문할 것
+
+지금 재고만 보면 이미 주문해 둔 것을 또 주문한다. **지금 재고에 오는 중인 수량을 더하고도 부족 기준 이하인 것**만 다시 주문할 것으로 보인다(`/reorder`).
+
+- 부족 기준은 재고의 것(`items.low_at`)이다. 모든 창고의 합이 기준 이하인 품목만 나온다. 기준이 없거나 사용 중지한 품목은 나오지 않는다.
+- 오는 중은 `진행 중` 인 발주의 안 온 수량이다. 언제 주문했든 모두 더한다. 세는 것은 `src/reorder.js` 의 `countIncoming`, 나누는 것은 `reorderState` 하나다. 화면과 메뉴의 숫자가 같이 쓰고, 재고 화면의 `오는 중` 도 `countIncoming` 으로 센다.
+- `다시 주문할 것` 은 더해도 기준 이하, `기다리면 되는 것` 은 더하면 기준을 넘는 것이다. 발주 번호, 며칠 전에 주문했는지, 안 온 수량이 보인다.
+- 채울 수량(`items.fill_to`)은 품목 화면에서 정한다. 주문할 수량 = 채울 수량 − (지금 재고 + 오는 중). 부족 기준보다 커야 하고 부족 기준 없이는 적을 수 없다(400, DB CHECK). 비워 두면 `수량은 직접 정하세요` 다.
+- 품목 화면을 연 뒤 다른 사람이 부족 기준이나 채울 수량을 바꿨으면 저장은 409 다.
+- 결재 중인 발주 요청은 더하지 않고 건수와 수량만 보인다. 반려될 수 있어서다.
+- 저절로 주문하지 않는다. `발주 요청 쓰기` 는 품목과 수량을 채운 쓰기 화면(`?item=<번호>&qty=<수량>`)을 열 뿐이다. 하나라도 틀리면 두 칸 모두 빈칸이다. 발주 하나는 100,000까지라 넘으면 그만큼만 채운다.
+- 재고 담당과 경영지원팀만 본다. 다른 사람에게는 없는 주소와 같은 404 다. 매입 단가는 원가 담당에게도 보이지 않는다.
+- 기록: 채울 수량을 바꾼 것은 `item.update` 의 바뀐 칸 이름으로 남는다. 보기만 하는 화면은 기록하지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다.
+- 해 보기: `npm run sample:reorder` 뒤에 `moon` 으로 `다시 주문할 것` 을 연다. 연습용 셋 가운데 테이프만 다시 주문할 것이고, 토너와 종이컵은 기다리면 되는 것이다.
+- 한계: 오래전에 주문하고 잊은 발주도 오는 중으로 믿는다. 결재 중인 요청이 있어도 단추는 그대로 있어 두 번 올릴 수 있다. 창고마다의 부족은 보지 않고, 받은 주문 때문에 곧 나갈 수량도 빼지 않는다. 알림은 가지 않는다.
 
 ## 재고 조사
 
