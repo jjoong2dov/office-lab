@@ -125,6 +125,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 75 | 회사 차 운행일지: 앞사람 기록과 이어지는지 본다 | `prompts/ep75.md` | `checks/ep75-vehicles.test.js` | 공개 예정 |
 | 76 | 수리 접수번호: 번호 하나로 지금 있는 곳 | `prompts/ep76.md` | `checks/ep76-repairs.test.js` | 공개 예정 |
 | 77 | 거래처에 약속한 값: 견적에 저절로 들어온다 | `prompts/ep77.md` | `checks/ep77-deals.test.js` | 공개 예정 |
+| 78 | 부서 경비 예산: 결재 중인 돈까지 빼고 남은 돈 | `prompts/ep78.md` | `checks/ep78-budgets.test.js` | 공개 예정 |
 
 ## 구조
 
