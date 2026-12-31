@@ -749,6 +749,14 @@ export function canReadTrip(user, trip) {
 // 돌아온 계기판을 적거나 고칠 수 있는가. 볼 수 있는 사람과 같다: 탄 사람과, 대신 적는 경영지원팀.
 export const canWriteTrip = canReadTrip;
 
+// 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
+export function canUseRepairs(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 맡긴 물건을 맡을 수 있는 사람(SQL 조건): 영업팀의 재직자. 거래처의 담당과 같은 조건이다.
+export const repairOwnerOk = partnerOwnerOk;
+
 // 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));

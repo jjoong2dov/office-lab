@@ -20,6 +20,7 @@ import { withContracts } from './contracts.js';
 import { withInquiries } from './inquiries.js';
 import { makeAtStart } from './routines.js';
 import { withParcels } from './parcels.js';
+import { tryForget, withRepairs } from './repairs.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
 import { prepareExportDir, tidyAtStart } from './exports.js';
@@ -65,6 +66,7 @@ import { statementRoutes } from './routes/statements.js';
 import { contactRoutes } from './routes/contacts.js';
 import { partnerLogRoutes } from './routes/partner-logs.js';
 import { inquiryRoutes } from './routes/inquiries.js';
+import { repairRoutes } from './routes/repairs.js';
 import { bankFileRoutes } from './routes/bank-files.js';
 import { paymentRoutes } from './routes/payments.js';
 import { purchaseRoutes } from './routes/purchases.js';
@@ -109,6 +111,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   const bundles = prepareExportDir(exportDir, dir);
   tidyAtStart(pool, bundles);   // 꺼내다 멈춘 것과 지난 것 (65편). 기다리지 않는다
   makeAtStart(pool);   // 꺼져 있던 동안의 매달 하는 일 (71편). 기다리지 않는다
+  tryForget(pool);   // 돌려준 지 오래된 수리 접수의 이름 지우기 (76편). 기다리지 않는다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -142,6 +145,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withContracts(pool));   // 메뉴에 계약을 보일지
   app.use(withInquiries(pool));   // 메뉴의 고객 문의 옆 숫자
   app.use(withParcels(pool));   // 메뉴의 택배 옆 숫자
+  app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
   app.use(homeRoutes(pool));
@@ -184,6 +188,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(contactRoutes(pool));
   app.use(partnerLogRoutes(pool));
   app.use(inquiryRoutes(pool));
+  app.use(repairRoutes(pool));
   app.use(bankFileRoutes(pool, dir));   // /payments/:id 보다 먼저 와야 /payments/import 를 입금 번호로 읽지 않는다
   app.use(paymentRoutes(pool));
   app.use(purchaseRoutes(pool));

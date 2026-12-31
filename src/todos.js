@@ -11,7 +11,8 @@ import { listMyActions } from './meetings.js';
 import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
-import { canSeeContracts, canUseInquiries, canUsePartnerLogs, displayTitle } from './policy.js';
+import { canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { BOXES, listTasks } from './tasks.js';
 import { listMyLateTrips } from './vehicles.js';
@@ -111,6 +112,17 @@ async function loadTrips(db, user) {
   }));
 }
 
+// 내가 맡은 수리 접수 가운데 고객에게 금액을 물어볼 것과 돌아온 것 (76편). 고객 이름은 넣지 않는다.
+async function loadRepairs(db, user) {
+  return (await listMyRepairs(db, user)).map((r) => {
+    const ready = r.status === 'ready';
+    return {
+      id: r.id, title: `${r.repair_no} ${r.item}`, action: ready ? '고객에게 연락하기' : '고객에게 금액 묻기',
+      due: null, since: ready ? r.status_since : r.asked_at, waiting: null, href: `/repairs/${r.id}`,
+    };
+  });
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -127,6 +139,7 @@ export const SOURCES = [
   { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
   { kind: 'parcel', label: '택배', what: '내가 받을 택배', href: '/parcels', load: loadParcels },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
+  { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 

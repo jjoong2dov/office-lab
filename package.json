@@ -25,6 +25,7 @@
     "sample:routines": "node scripts/sample-routines.js",
     "sample:parcels": "node scripts/sample-parcels.js",
     "sample:vehicles": "node scripts/sample-vehicles.js",
+    "sample:repairs": "node scripts/sample-repairs.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
