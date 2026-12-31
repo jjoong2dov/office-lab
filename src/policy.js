@@ -670,6 +670,27 @@ export function canSeeLoanNotes(user, loan) {
   return Boolean(user && loan) && (same(loan.user_id, user.id) || canManageAssets(user));
 }
 
+// 회의록(72편)을 볼 수 있는가. 그 회의의 참석자만 true 이고, 부서장이어도 참석하지 않았으면 false. people_ids 에는 적은 사람도 들어 있다.
+export function canReadMeeting(user, meeting) {
+  return Boolean(user && meeting) && meeting.people_ids.some((id) => same(id, user.id));
+}
+
+// 회의록을 고칠 수 있는가. 적은 사람만 true.
+export function canEditMeeting(user, meeting) {
+  return canReadMeeting(user, meeting) && same(meeting.written_by, user.id);
+}
+
+// 회의의 할 일에서 맡은 사람을 바꿀 수 있는가. 그 일이 처음 적혔거나 이어진 회의의 회의록을 적은 사람만 true.
+// 맡은 사람이 정말 퇴사했는지는 meetings.js 가 따로 본다 (403 이 아니라 409).
+export function canChangeActionOwner(user, action) {
+  return Boolean(user && action) && action.writer_ids.some((id) => same(id, user.id));
+}
+
+// 회의의 할 일을 끝내고, 안 하기로 하고, 날짜를 바꿀 수 있는가. 맡은 사람과 위의 회의록을 적은 사람만 true.
+export function canChangeAction(user, action) {
+  return canChangeActionOwner(user, action) || (Boolean(user && action) && same(action.owner_id, user.id));
+}
+
 // 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));
