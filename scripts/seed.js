@@ -159,6 +159,9 @@ export const LOW_AT = [['TONER-01', 6], ['PAPER-A4', 20]];
 // 거래처 (25편): 이름, 종류. 모두 지어낸 이름이다.
 export const PARTNERS = [['가람문구', 'customer'], ['나래디자인', 'customer'], ['다온종이', 'supplier']];
 
+// 거래처의 담당 (66편). 다온종이는 담당이 없다.
+export const PARTNER_OWNERS = [['가람문구', 'lee'], ['나래디자인', 'kim']];
+
 // 주문 (27편): 거래처, 며칠 전, 만든 사람, [품목 코드, 수량, 단가]. 보낸 것은 아래 FIRST_SHIPMENT 에 있다.
 export const ORDERS = [['가람문구', 5, 'lee', [['PAPER-A4', 100, 21000], ['PEN-BK', 50, 700]]]];
 
@@ -673,6 +676,13 @@ export async function seed(pool) {
            FROM partners p, users u, (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) t
           WHERE p.name = $1 AND p.kind <> 'supplier' AND u.username = 'choi'`, [partner, sentAgo, dueIn]);
       if (head) await addOpeningDue(client, { ...head, total: String(total), note });
+    }
+  });
+  // 거래처의 담당. 하나도 없을 때만 넣는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM partner_owners LIMIT 1')).rowCount > 0) return;
+    for (const row of PARTNER_OWNERS) {
+      await client.query('INSERT INTO partner_owners(partner_id, user_id) SELECT p.id, u.id FROM partners p, users u WHERE p.name = $1 AND u.username = $2', row);
     }
   });
   // 비품. 하나도 없을 때만 넣는다.

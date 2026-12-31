@@ -1,4 +1,5 @@
 // 권한 판단은 이 파일에만 둔다. 경로(routes)는 직접 비교하지 않고 여기 함수를 부른다.
+import { employed } from './employed.js';
 import { WRITEOFF_FREE_MAX } from './payments.js';
 
 // 게시판을 볼 수 있는가 (읽기·쓰기 공통).
@@ -333,6 +334,35 @@ export function canFreezeStatement(user) {
 // 약속한 날이 많이 지난 거래처를 알림함에서 보는가. 지금 영업팀과 경영지원팀의 부서장만 true.
 export function canSeeLatePromises(user) {
   return Boolean(user) && user.isHead === true && [SALES, SUPPORT].includes(user.departmentName);
+}
+
+// 거래처 연락 기록(66편)의 화면을 쓸 수 있는가. 영업팀만 true. 어느 거래처에든 적을 수 있다. 돈의 약속을 적는 연락 기록(37편, canReadDues)과는 따로다.
+export function canUsePartnerLogs(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 거래처의 담당이 될 수 있는 사람(SQL 조건): 영업팀의 재직자. users 의 별칭을 받는다.
+// 담당으로 적혀 있어도 이 조건에 맞지 않으면 담당으로 치지 않는다. 아래 함수들의 owner 는 이 조건을 거친 지금 담당({ user_id })이나 null 이다.
+export const partnerOwnerOk = (u) => `(${employed(u)} AND ${u}.department_id IN (SELECT id FROM departments WHERE name = '${SALES}'))`;
+
+// 이 연락 기록(과 거기 딸린 다음 연락)을 볼 수 있는가. 적은 사람과 그 거래처의 지금 담당만 true. 부서장도 아니다.
+export function canReadPartnerLog(user, log, owner) {
+  if (!log || !canUsePartnerLogs(user)) return false;
+  return same(log.created_by, user.id) || same(owner?.user_id, user.id);
+}
+
+// 위의 규칙을 SQL 로 적은 것. 둘은 늘 같은 결과여야 하므로 하나를 바꾸면 같이 바꾼다. 영업팀인지는 부르기 전에 canUsePartnerLogs 로 본다.
+// 기록의 별칭과, 보는 사람의 번호, 지금 담당의 번호(없으면 NULL)가 든 자리를 받는다.
+export const readablePartnerLog = (log, me, owner) => `(${log}.created_by = ${me} OR coalesce(${owner} = ${me}, false))`;
+
+// 이 거래처의 다음 연락을 끝내고 미룰 수 있는가. 지금 담당만 true. 적은 사람이어도 담당이 아니면 false.
+export function canCloseFollow(user, owner) {
+  return canUsePartnerLogs(user) && same(owner?.user_id, user.id);
+}
+
+// 이 거래처의 담당을 바꿀 수 있는가. 지금 담당과 영업팀 부서장만 true. 담당이 없으면 부서장만.
+export function canChangePartnerOwner(user, owner) {
+  return canUsePartnerLogs(user) && (user.isHead === true || same(owner?.user_id, user.id));
 }
 
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.

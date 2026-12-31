@@ -8,7 +8,8 @@ import {
   CODE_PATTERN, ItemError, NAME_MAX, PARTNER_KINDS, UNIT_MAX, create, findItem, findPartner,
   listItems, listPartners, listWarehouses, remove, selectableItems, setStopped, update,
 } from '../items.js';
-import { canManageItems, canSeeCost, canSeePrice } from '../policy.js';
+import { ownerNames } from '../partner-logs.js';
+import { canManageItems, canSeeCost, canSeePrice, canUsePartnerLogs } from '../policy.js';
 import { ENTRY_KINDS, QTY_MAX, StockError, itemEntries, itemHasHistory, todayInSeoul, writeOpening } from '../stock.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
@@ -166,7 +167,9 @@ ${errorLine(error)}
   // editing 은 고치다 틀린 거래처의 번호. 없으면 values 와 error 는 새로 만들기의 것이다.
   async function partnersPage(req, { values = pick({}, PARTNER_FIELDS), error = '', editing = null } = {}) {
     const q = readQuery(req);
-    const partners = await listPartners(pool, q);
+    const sales = canUsePartnerLogs(req.user);   // 담당과 연락 기록(66편)은 영업팀에게만 보인다
+    const [partners, owners] = await Promise.all([listPartners(pool, q), sales ? ownerNames(pool) : new Map()]);
+    const ownerCells = (p) => `<td data-label="담당">${owners.has(p.id) ? esc(owners.get(p.id)) : '<span class="tag amber">담당을 정해 주세요</span>'}</td><td data-label="연락"><a href="/partners/${p.id}/logs">연락 기록</a></td>`;
     const manage = canManageItems(req.user);
     const creating = editing === null;
     const editCell = (p) => {
@@ -187,8 +190,8 @@ ${creating ? errorLine(error) : ''}<form method="post" action="/partners">${csrf
 ${partnerInputs(creating ? values : pick({}, PARTNER_FIELDS))}
 <button class="primary">만들기</button></form></details>` : ''}
 ${search('/partners', q, '이름')}
-${partners.length ? `<table class="cards"><thead><tr><th>이름</th><th>종류</th><th>상태</th>${manage ? '<th>고치기</th>' : ''}</tr></thead><tbody>
-${partners.map((p) => `<tr data-partner="${p.id}"><td data-label="이름">${esc(p.name)}</td><td data-label="종류">${PARTNER_KINDS[p.kind]}</td><td data-label="상태">${state(p)}</td>${manage ? editCell(p) : ''}</tr>`).join('\n')}
+${partners.length ? `<table class="cards"><thead><tr><th>이름</th><th>종류</th><th>상태</th>${sales ? '<th>담당</th><th>연락</th>' : ''}${manage ? '<th>고치기</th>' : ''}</tr></thead><tbody>
+${partners.map((p) => `<tr data-partner="${p.id}"><td data-label="이름">${esc(p.name)}</td><td data-label="종류">${PARTNER_KINDS[p.kind]}</td><td data-label="상태">${state(p)}</td>${sales ? ownerCells(p) : ''}${manage ? editCell(p) : ''}</tr>`).join('\n')}
 </tbody></table>` : `<div class="card"><p class="meta">${q ? '찾는 거래처가 없습니다.' : '거래처가 없습니다.'}</p></div>`}`,
     });
   }

@@ -5,7 +5,8 @@ import { seoulToday } from './approval-delegation.js';
 import { listToReturn } from './assets.js';
 import { readWithin } from './db.js';
 import { waitingNotices } from './notices.js';
-import { displayTitle } from './policy.js';
+import { listMyFollows } from './partner-logs.js';
+import { canUsePartnerLogs, displayTitle } from './policy.js';
 import { BOXES, listTasks } from './tasks.js';
 
 // load 는 [{ id, title, action, due, since, waiting, href }] 를 돌려준다.
@@ -42,13 +43,23 @@ async function loadAssets(db, user) {
   }));
 }
 
-// 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, href 는 그 종류의 원래 화면이다.
+// 내가 담당인 거래처의 다음 연락 가운데 오늘이거나 지난 것 (66편)
+async function loadFollows(db, user) {
+  return (await listMyFollows(db, user)).filter((f) => f.is_due).map((f) => ({
+    id: f.id, title: `${f.partner}: ${f.what}`, action: '연락하기', due: f.due, since: f.created_at, waiting: null, href: `/partners/${f.partner_id}/logs#log-${f.log_id}`,
+  }));
+}
+
+// 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
+// visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 export const SOURCES = [
-  { kind: 'approval', label: '결재', href: '/approvals?box=todo', load: loadApprovals },
-  { kind: 'task', label: '업무 요청', href: '/tasks?box=turn', load: loadTasks },
-  { kind: 'notice', label: '공지', href: '/boards', load: loadNotices },
-  { kind: 'asset', label: '비품', href: '/assets', load: loadAssets },
+  { kind: 'approval', label: '결재', what: '결재할 문서', href: '/approvals?box=todo', load: loadApprovals },
+  { kind: 'task', label: '업무 요청', what: '내 차례인 업무 요청', href: '/tasks?box=turn', load: loadTasks },
+  { kind: 'notice', label: '공지', what: '확인할 공지', href: '/boards', load: loadNotices },
+  { kind: 'asset', label: '비품', what: '오늘까지 돌려줄 비품', href: '/assets', load: loadAssets },
+  { kind: 'follow', label: '연락할 곳', what: '오늘까지 연락할 거래처', href: '/follow-ups', load: loadFollows, visible: canUsePartnerLogs },
 ];
+export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 
 // 기한이 지난 것 → 오늘까지 → 그 뒤 기한이 이른 것 → 기한 없는 것. 기한이 같거나 없으면 오래 기다린 것부터.
 export function sortTodos(items, today) {
@@ -57,12 +68,31 @@ export function sortTodos(items, today) {
   return [...items].sort((a, b) => group(a) - group(b) || day(a) - day(b) || new Date(a.since) - new Date(b.since));
 }
 
-// 종류마다 다른 연결로 동시에 읽는다. 하나가 실패하거나 늦어도 나머지는 그대로다.
+// 홈 한 번이 함께 쓰는 연결은 이만큼까지다. 종류가 더 많으면 나머지는 앞의 것이 끝나기를 기다린다.
+const AT_ONCE = 4;
+
+// list 의 순서대로 fn 을 하되 한꺼번에 max 개까지만 돌린다. 결과는 list 의 순서다. fn 은 던지지 않아야 한다.
+async function mapAtMost(list, max, fn) {
+  const out = [];
+  let next = 0;
+  const lane = async () => {
+    while (next < list.length) {
+      const i = next++;
+      out[i] = await fn(list[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(max, list.length) }, lane));
+  return out;
+}
+
+// 종류마다 다른 연결로 AT_ONCE 개씩 함께 읽는다. 하나가 실패하거나 늦어도 나머지는 그대로다.
+// timeoutMs 는 그 종류를 읽기 시작한 때부터 센다. 차례를 기다린 시간은 들어가지 않는다.
 // items 에는 kind 와 late(기한이 지났나)를 붙인다. failed 는 못 불러온 종류. 까닭은 서버 로그에만 남긴다.
-export async function loadTodos(pool, user, { sources = SOURCES, timeoutMs = 2000 } = {}) {
+export async function loadTodos(pool, user, { sources: given = SOURCES, timeoutMs = 2000 } = {}) {
+  const sources = sourcesFor(user, given);
   const failed = [];
   let today = '';
-  const lists = await Promise.all(sources.map(async ({ kind, load }) => {
+  const lists = await mapAtMost(sources, AT_ONCE, async ({ kind, load }) => {
     try {
       return await readWithin(pool, timeoutMs, async (db) => {
         const now = await seoulToday(db);   // 오늘은 DB 시계다. 어느 종류가 실패해도 알 수 있게 종류마다 읽는다
@@ -75,6 +105,6 @@ export async function loadTodos(pool, user, { sources = SOURCES, timeoutMs = 200
       failed.push(kind);
       return [];
     }
-  }));
+  });
   return { items: sortTodos(lists.flat(), today), failed: sources.map((s) => s.kind).filter((kind) => failed.includes(kind)) };
 }

@@ -52,6 +52,7 @@ import { saleRoutes } from './routes/sales.js';
 import { dueRoutes } from './routes/dues.js';
 import { statementRoutes } from './routes/statements.js';
 import { contactRoutes } from './routes/contacts.js';
+import { partnerLogRoutes } from './routes/partner-logs.js';
 import { bankFileRoutes } from './routes/bank-files.js';
 import { paymentRoutes } from './routes/payments.js';
 import { purchaseRoutes } from './routes/purchases.js';
@@ -158,6 +159,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(dueRoutes(pool));
   app.use(statementRoutes(pool, dir));
   app.use(contactRoutes(pool));
+  app.use(partnerLogRoutes(pool));
   app.use(bankFileRoutes(pool, dir));   // /payments/:id 보다 먼저 와야 /payments/import 를 입금 번호로 읽지 않는다
   app.use(paymentRoutes(pool));
   app.use(purchaseRoutes(pool));

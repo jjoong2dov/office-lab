@@ -115,6 +115,10 @@ textarea.short { min-height:90px; } details.card form { margin:0; }
 .todos { list-style:none; margin:0 0 14px; padding:0; } .todos li { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
 .todos li > a { font-weight:700; margin:0 8px; } .todos p { margin:4px 0 0; }
 
+/* 거래처 연락 기록. 연락할 곳에서 누르고 온 기록을 칠한다. */
+.logs > li { padding:14px 12px; border-top:1px solid var(--line); } .logs > li:target { background:var(--warn-soft); } .logs p { margin:4px 0; }
+.logs [data-follow] { margin-top:8px; padding:8px 14px; border-left:4px solid var(--accent); background:var(--bg); }
+
 /* 재고. 서로 가리키는 줄의 링크를 누르면 그 줄을 칠한다. */
 tr:target td { background:var(--warn-soft); }
 

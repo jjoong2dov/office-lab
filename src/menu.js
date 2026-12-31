@@ -2,7 +2,7 @@
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { canSeeOverview } from './overview.js';
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -40,6 +40,7 @@ export const MENU = [
   { key: 'counts', label: '재고 조사', href: '/counts', visible: canReadCounts },
   { key: 'closing', label: '마감', href: '/closing', visible: canReadClosing },
   { key: 'partners',label: '거래처', href: '/partners' },
+  { key: 'follow-ups', label: '연락할 곳', href: '/follow-ups', visible: canUsePartnerLogs },
   { key: 'leave-admin', label: '연차 관리', href: '/leave/users', visible: canManageLeave },
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },
   { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers, count: 'roles' },   // 숫자는 살펴볼 역할
