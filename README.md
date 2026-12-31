@@ -117,8 +117,8 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람),
-              backup, backup-daily(매일 도는 백업), restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), role-reviews.js(따로 준 역할 살펴보기. 까닭을 정하는 whyReview 는 DB 도 시계도 쓰지 않는다), backup-status.js(매일 도는 백업의 마지막 것 넷과 늦었는지), approval-line.js(결재선 규칙 풀기),
+              backup, backup-daily(매일 도는 백업), restore, verify-restore(백업·복원·대조), pause(입력 멈추기와 열기), release(새 버전 올리기와 코드만 되돌리기)
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), role-reviews.js(따로 준 역할 살펴보기. 까닭을 정하는 whyReview 는 DB 도 시계도 쓰지 않는다), backup-status.js(매일 도는 백업의 마지막 것 넷과 늦었는지), pause.js(입력 멈춤과 저장 요청의 잠금), version.js(지금 버전, migration 목록 견주기, /healthz), release-steps.js(올리기 단계의 이름), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -937,7 +937,7 @@ npm run verify-restore -- <백업 폴더> postgres://.../office_lab_restore /srv
 
 백업 한 벌은 폴더 하나다.
 
-- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`), 틀린 로그인의 수와 비밀 값(`login_pauses`, `app_secrets`), 매일 도는 백업의 결과(`backup_runs`, `restore_checks`)는 표 구조만 있고 내용은 넣지 않는다.
+- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`), 틀린 로그인의 수와 비밀 값(`login_pauses`, `app_secrets`), 매일 도는 백업의 결과(`backup_runs`, `restore_checks`), 멈춤과 올리기의 결과(`app_pause`, `releases`)는 표 구조만 있고 내용은 넣지 않는다.
 - `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글), `approval_attachments`(결재), `library_files`(자료실의 모든 버전) 행이 가리키는 파일만 넣는다.
 - `manifest.json` — 만든 시각, 원본 DB, 적용된 migration 목록, 표마다 행 수와 내용 지문(md5), 첨부 파일마다 저장 이름·크기·sha256, 두 묶음의 sha256.
 
@@ -984,5 +984,41 @@ DB 와 파일은 같은 시점의 것을 한 벌로 다룬다. DB 스냅숏 하�
 - 운영 담당(`operator`)이 `운영`(`/ops/backups`)에서 `마지막 시도`, `마지막 성공`, `마지막 실패`, `마지막 복원 확인` 을 따로 본다. 마지막 성공이 24시간(`LATE_HOURS`)보다 오래됐거나 없으면 `어젯밤 백업이 없습니다` 가 나오고 메뉴에 1 이 붙는다. 다른 사람은 시스템 관리자도 404 다.
 - `마지막 복원 확인` 은 `npm run restore` 가 대조까지 마친 때다. `backup:daily` 가 만든 백업이고 `DATABASE_URL` 이 그 원본 DB 일 때만 적는다. **백업이 성공했다는 것과 되살릴 수 있다는 것은 다르다.**
 - 한계: **컴퓨터가 꺼져 있으면 백업도 이 화면의 알림도 없다. 같은 컴퓨터에 둔 백업은 그 컴퓨터가 고장 나면 같이 없어진다.** 다른 곳에 옮기는 것은 이 예제에 없다. 화면을 열지 않으면 늦은 것을 모른다(메일이나 문자를 보내지 않는다). DB 에 며칠 내리 연결하지 못하면 파일에는 마지막 하나만 남는다. 확인에서 걸린 폴더와 도는 중에 꺼져 남은 `.partial` 폴더는 저절로 지우지 않는다. DB 를 되살리거나 새로 만들면 표가 비므로, 그 전에 만든 백업은 모르는 폴더가 되어 사람이 지워야 한다. `backup-daily.log` 는 저절로 줄지 않는다.
+
+## 새 버전 올리기와 되돌리기
+
+돌아가는 것은 두 가지다. **코드만** 앞 버전으로 바꾸면 방금 입력한 것이 그대로 있고, **자료를** 백업한 때로 돌리면 그 뒤에 입력한 것이 없어진다. `npm run rollback` 은 코드만 바꾼다.
+
+버전마다 폴더를 따로 두고, 서버는 `current` 링크의 코드로 켠다.
+
+```
+/srv/office-lab/
+  v1/  v2/              버전 폴더. 저마다 npm ci 까지 해 둔다
+  current -> v1         지금 것. 처음 한 번만 손으로 만든다: ln -s v1 current
+  previous -> …         바로 앞의 것. release 가 만든다
+  files/  backups/      첨부와 백업. 버전 폴더 밖에 둔다
+```
+
+`.env` 는 버전 폴더마다 있어야 한다(또는 환경 변수로 준다). `FILES_DIR` 과 `BACKUP_DIR` 은 **버전 폴더 밖의 전체 경로**로 적는다. 기본값은 버전 폴더 안이라 새 버전에서 첨부가 안 보이게 되므로, `release` 가 받지 않는다. 버전 폴더들이 있는 곳은 `APPS_DIR` 이고, 없으면 지금 코드 폴더의 바로 위다.
+
+```sh
+cd /srv/office-lab/current
+npm run pause -- "새 버전을 올립니다"      # '이제 멈췄습니다' 가 나와야 멈춘 것이다
+npm run release -- /srv/office-lab/v2
+# 서버를 다시 켠다. 켜고 끄는 방법은 회사마다 달라 이 명령이 하지 않는다
+cd /srv/office-lab/current && npm run resume
+```
+
+이상하면 `npm run rollback` 을 하고 서버를 다시 켠다.
+
+- **멈춤**: 저장 요청(GET·HEAD·OPTIONS 가 아닌 모든 요청)은 503 이고 저절로 다시 보내지 않는다. 로그인과 로그아웃, 보는 것은 된다. 모든 화면의 맨 위에 까닭과 멈춘 때가 나온다. 날짜가 된 인사 발령도 멈춘 동안 반영하지 않는다(`orders:apply` 도).
+- 저장 요청은 DB 의 공유 잠금을 얻은 뒤에 멈췄는지 보고, 응답이 끝날 때까지 쥔다. 브라우저가 도중에 끊겨도 저장이 끝날 때까지 쥔다. `pause` 는 멈춤을 켜고 하던 저장이 모두 끝나기를 30초까지 기다린다. 못 기다리면 도로 연다(앞서 멈춰 있었으면 그대로 둔다).
+- **`release`**: 멈췄는지 → 하루치 백업 → 새 코드의 migration 적용 → 새 코드를 다른 포트에 띄워 `/healthz` → `current` 바꾸기. 안 되면 그 단계에서 끝나고 `current` 는 그대로다. 성공해도 실패해도 입력은 멈춘 채로 있다. **이미 적용한 migration 은 되돌리지 않는다.**
+- **앞 코드가 쓰는 표나 칸을 지우거나 뜻을 바꾸는 migration 은 이 방법으로 올릴 수 없다.** migration 을 적용한 때부터 서버를 다시 켤 때까지 앞 코드가 새 표를 보고 돈다. 더하기만 하는 것이어야 한다.
+- **`rollback`**: `current` 를 바로 앞 폴더로 바꾼다. 앞 버전의 `migrations/` 목록과 DB 에 적용된 목록이 똑같지 않으면 되돌리지 않고 다른 것을 적는다. 그래서 새 버전이 migration 을 하나라도 더했으면 되돌리지 못한다. 고친 새 버전을 다시 올리거나, 백업으로 자료까지 되돌릴지는 사람이 정한다. 한 단계만 되돌린다. 멈추지 않아도 된다.
+- **`GET /healthz`**: 로그인 없이 `{"ok":true,"version":"…"}`. DB 에 연결되고 migration 목록이 코드와 같으면 200, 아니면 503 과 `"ok":false`. 버전은 `package.json` 의 것이므로 올릴 때마다 바꾼다. migration 이 있는 버전을 올리면, 서버를 다시 켤 때까지 앞 코드의 `/healthz` 는 503 이다. 이것으로 서버를 저절로 끄고 켜게 해 두었으면 알아 둔다.
+- `npm run db:migrate` 도 멈춘 동안에만 된다. 빈 DB 와 `db:reset` 은 그대로 된다. 이 편 앞의 DB(`app_pause` 가 없다)는 멈출 방법이 없어 멈췄는지 보지 않고 하므로, **서버를 끄고** 한다. 이 README 의 다른 곳에 있는 `db:migrate` 도 같다.
+- 운영 담당은 `운영` 의 `버전과 멈춤`(`/ops/releases`)에서 떠 있는 서버의 버전, 입력 상태, 최근 10번의 결과를 본다. `app_pause` 와 `releases` 의 내용은 백업에 넣지 않는다.
+- 한계: 멈춘 동안에도 화면을 여는 것에 딸린 기록(열람 기록, 마지막으로 쓴 때, 명세서를 처음 연 때 등)과 로그인은 DB 에 남는다. `db:seed`, `transfer`, `offboard`, `set-head`, `sample:*` 와 직접 치는 SQL 은 멈춤을 보지 않는다. `/healthz` 가 된다고 저장이 되는 것은 아니다. migration 은 이름만 견주므로 적용한 뒤 파일을 고친 것은 모른다. 저장은 한 번에 다섯까지 돌고(`HOLD_MAX`) 나머지는 기다린다. 느리게 올라오는 파일 다섯 개가 그 자리를 다 쓸 수 있고, 그동안 `pause` 도 못 끝난다. 누가 멈추고 열었는지, 올리기가 실패한 자세한 까닭은 표에 남지 않는다(까닭은 명령의 출력에만). `pause` 를 기다리다 명령을 억지로 끄면 멈춘 채로 남을 수 있으니 `resume` 으로 연다. DB 에 연결하지 못하면 `rollback` 도 하지 않는다.
 
 MIT License.

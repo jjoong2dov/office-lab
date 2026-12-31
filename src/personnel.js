@@ -7,6 +7,7 @@ import { withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
 import { countInto } from './menu-counts.js';
 import { setHeadIn, transferIn } from './org.js';
+import { whileOpen } from './pause.js';
 import { canManagePersonnel } from './policy.js';
 
 export const TITLE_MAX = 50;
@@ -44,11 +45,21 @@ export async function applyDueOrders(pool, { today, req } = {}) {
   return applied;
 }
 
+// 입력을 멈춘 동안에는 하지 않는다 (63편). → { paused, applied }. 날짜가 된 것이 없으면 잠금도 얻지 않는다.
+export async function applyDueWhileOpen(pool, { req } = {}) {
+  const { rowCount } = await pool.query(`SELECT 1 FROM personnel_orders WHERE status = 'scheduled' AND effective_on <= ${TODAY} LIMIT 1`);
+  if (rowCount === 0) return { paused: false, applied: [] };
+  // 저장 요청은 이미 잠금을 쥐고 있다. 하나 더 얻으려 하면 작은 묶음에서 서로 기다릴 수 있다.
+  if (req?.holdsWrite) return { paused: false, applied: await applyDueOrders(pool, { req }) };
+  const { paused, result = [] } = await whileOpen(pool, () => applyDueOrders(pool, { req }));
+  return { paused, applied: result };
+}
+
 // 요청마다 사용자를 읽기 전에 부른다. 여기서 난 오류로 화면을 막지 않는다.
 export function applyBeforeRequest(pool) {
   return async (req, res, next) => {
     try {
-      await applyDueOrders(pool, { req });
+      await applyDueWhileOpen(pool, { req });
     } catch (e) {
       console.error('날짜가 된 발령을 확인하지 못했습니다.', e);
     }

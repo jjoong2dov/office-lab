@@ -18,6 +18,8 @@ import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
+import { holdWrites } from './pause.js';
+import { healthz } from './version.js';
 import { homeRoutes } from './routes/home.js';
 import { searchRoutes } from './routes/search.js';
 import { overviewRoutes } from './routes/overview.js';
@@ -92,8 +94,10 @@ export function createApp(pool, { filesDir, backupDir } = {}) {
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
   app.use(express.static(path.join(root, 'public')));
+  app.get('/healthz', healthz(pool));   // 로그인도 멈춤도 보지 않는다
   // 결재 문서 한 건은 본문 2만 자와 입력 칸 20개 × 2천 자까지다. 한글은 주소 부호화로 한 글자가 9바이트가 된다.
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+  app.use(holdWrites(pool));   // 아래의 모든 저장보다 먼저. 본문을 받은 뒤라, 느리게 보내는 요청이 잠금을 쥐고 있지 않는다 (파일 올리기는 뒤에서 받는다)
   app.use(applyBeforeRequest(pool));   // 날짜가 된 인사 발령을 먼저 반영한다. 그래야 아래에서 읽는 사용자가 새 소속이다
   app.use(loadUser(pool));
   app.use(checkCsrf);

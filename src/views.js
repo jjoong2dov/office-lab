@@ -18,6 +18,9 @@ export function fmtSize(bytes) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// 입력을 멈춘 동안 모든 화면의 맨 위에 (63편). 로그인 화면에도 나온다. req.paused 는 pause.js 의 holdWrites 가 넣는다.
+const pausedNotice = (p) => (p ? `<p class="notice" data-paused><b>입력을 잠깐 멈췄습니다</b> · ${esc(p.reason)} · ${fmtDate(p.paused_at)}부터. 보는 것은 됩니다.</p>\n` : '');
+
 // 메뉴는 한 벌이다. 좁은 화면에서는 details.menu 가 닫혀 있는 동안 CSS 가 .who 와 .side 를 숨긴다.
 // 둘을 details 안에 넣지 않은 것은, 넓은 화면에서 닫힌 details 의 속을 보이게 할 수 없는 브라우저가 있기 때문이다.
 // 위쪽의 찾기 칸(54편)은 주소로 보내는 GET 이라 CSRF 토큰을 넣지 않는다. find 는 그 칸에 남겨 둘 말이고, 찾기 화면만 준다.
@@ -31,7 +34,7 @@ export function layout(req, { title, active = '', find = '', body }) {
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · 예제상사</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-<header class="top">
+${pausedNotice(req.paused)}<header class="top">
   <a class="brand" href="/">예제상사 <small>사내 시스템</small></a>
   ${u ? `<form id="find" class="find" method="get" action="/search" role="search"><input type="search" name="q" value="${esc(find)}" maxlength="${QUERY_MAX}" aria-label="게시판과 자료실에서 찾기" placeholder="게시판·자료실"><button>찾기</button></form>
   <nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
