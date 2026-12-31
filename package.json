@@ -19,6 +19,7 @@
     "sample:month": "node scripts/sample-month.js",
     "sample:pay": "node scripts/sample-pay.js",
     "sample:payslips": "node scripts/sample-payslips.js",
+    "sample:assets": "node scripts/sample-assets.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
     "restore": "node scripts/restore.js",

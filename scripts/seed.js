@@ -48,6 +48,7 @@ export const ROLES = [
   ['yoon', 'hr_manager'],   // 42편. 입사 예정자를 넣고 계정을 만든다. 시스템 관리자(choi)와 다른 사람이다.
   ['choi', 'payroll_manager'],   // 47편. 월급을 계산하고 금액을 적는다. 시스템 관리자라서가 아니라 이 역할이 있어서 본다.
   ['yoon', 'payroll_approver'],   // 47편. 월급 화면을 본다. 확정은 48편에서 한다.
+  ['moon', 'asset_admin'],   // 55편. 비품을 넣고, 내주고, 받는다. 자기가 빌린 것은 받지 못한다.
 ];
 
 // 입사일 (17편)
@@ -180,6 +181,14 @@ export const OPENING_DUES = [
 
 // 처음 입금 (35편): 보낸 이름, 거래처, 며칠 전에 들어왔나, 금액. 위의 330,000원보다 만 원 적고, 아직 잇지 않았다.
 export const FIRST_PAYMENT = ['가람문구', '가람문구', 2, 320000];
+
+// 비품 (55편): 코드, 이름, 비고. 한 대마다 번호가 있는 것만.
+export const ASSETS = [
+  ['NB-01', '노트북', '14인치'],
+  ['NB-02', '노트북', '14인치'],
+  ['NB-03', '노트북', '16인치'],
+  ['PJ-01', '빔프로젝터', 'HDMI 케이블 포함'],
+];
 
 export const ALL_BOARD ='전사 공지';   // department_id 가 NULL 인, 전 직원이 보는 게시판
 export const POSTS = [
@@ -662,6 +671,11 @@ export async function seed(pool) {
           WHERE p.name = $1 AND p.kind <> 'supplier' AND u.username = 'choi'`, [partner, sentAgo, dueIn]);
       if (head) await addOpeningDue(client, { ...head, total: String(total), note });
     }
+  });
+  // 비품. 하나도 없을 때만 넣는다.
+  await withTransaction(pool, async (client) => {
+    if ((await client.query('SELECT 1 FROM assets LIMIT 1')).rowCount > 0) return;
+    for (const row of ASSETS) await client.query('INSERT INTO assets(code, name, note) VALUES ($1, $2, $3)', row);
   });
   // 처음 입금. 하나도 없을 때만 넣는다. 거래처가 없거나 매입만 하면 넣지 않는다.
   await withTransaction(pool, async (client) => {

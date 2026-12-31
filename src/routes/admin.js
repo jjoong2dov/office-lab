@@ -12,7 +12,7 @@ import { beforeStart, employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const TITLE_MAX = 50;
-const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당', form_admin: '양식 관리자', leave_admin: '연차 담당', card_admin: '카드 담당', stock_admin: '재고 담당', count_approver: '재고 조사 승인자', cost_viewer: '원가 담당', closer: '마감 담당', payer: '지급 담당', pay_approver: '지급 승인자', hr_manager: '인사 담당', payroll_manager: '급여 담당', payroll_approver: '급여 확정' };
+const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당', form_admin: '양식 관리자', leave_admin: '연차 담당', card_admin: '카드 담당', stock_admin: '재고 담당', count_approver: '재고 조사 승인자', cost_viewer: '원가 담당', closer: '마감 담당', payer: '지급 담당', pay_approver: '지급 승인자', hr_manager: '인사 담당', payroll_manager: '급여 담당', payroll_approver: '급여 확정', asset_admin: '비품 담당' };
 // 변경을 하는 주소 (/admin 뒤쪽). 관리자가 아닌 사람의 시도를 기록할 때 쓴다.
 const CHANGE_PATH = /^\/users\/(\d{1,15})\/(transfer|offboard)\/?$/i;
 const REASSIGN_PATH = /^\/approvals\/(\d{1,15})\/reassign\/?$/i;

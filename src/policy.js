@@ -479,3 +479,29 @@ export function canReadLeave(user, targetUserId) {
 export function canAdjustLeave(user, targetUserId) {
   return canManageLeave(user) && !same(targetUserId, user.id);
 }
+
+// 비품(55편)을 넣고, 내주고, 쓰지 않음으로 바꿀 수 있는가. roles 에 asset_admin 이 있을 때만 true. 재고 담당(stock_admin)과는 따로다.
+// 누가 무엇을 빌려 쓰고 있는지는 재직자 모두가 보므로 따로 묻지 않는다.
+export function canManageAssets(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('asset_admin'));
+}
+
+// 돌아온 물건을 '받았음' 할 수 있는가. 비품 담당만 true 이고, 자기가 빌린 것은 담당이어도 false.
+export function canReceiveLoan(user, loan) {
+  return Boolean(loan) && canManageAssets(user) && !same(loan.user_id, user.id);
+}
+
+// '반납했어요' 를 누를 수 있는가. 빌린 본인만 true. 담당도 대신 누르지 않는다 (물건을 손에 받았으면 바로 '받았음' 이다).
+export function canReturnLoan(user, loan) {
+  return Boolean(user && loan) && same(loan.user_id, user.id);
+}
+
+// 예약을 취소할 수 있는가. 예약한 본인과 비품 담당만 true.
+export function canCancelLoan(user, loan) {
+  return Boolean(user && loan) && (same(loan.user_id, user.id) || canManageAssets(user));
+}
+
+// 어디에 두었는지와 상태 메모를 볼 수 있는가. 빌린 본인과 비품 담당만 true.
+export function canSeeLoanNotes(user, loan) {
+  return Boolean(user && loan) && (same(loan.user_id, user.id) || canManageAssets(user));
+}
