@@ -116,6 +116,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 66 | 거래처 연락 기록: 다시 연락하기로 한 날과 그때 메모 | `prompts/ep66.md` | `checks/ep66-partner-logs.test.js` | 공개 예정 |
 | 67 | 견적서와 차수: 고쳐 보내도 먼저 보낸 것이 남는다 | `prompts/ep67.md` | `checks/ep67-quotes.test.js` | 공개 예정 |
 | 68 | 견적 그대로 주문: 값을 다시 치지 않는다 | `prompts/ep68.md` | `checks/ep68-quote-order.test.js` | 공개 예정 |
+| 69 | 해지 통지기한 챙기기: 끝나는 날보다 먼저 | `prompts/ep69.md` | `checks/ep69-contracts.test.js` | 공개 예정 |
 
 ## 구조
 
