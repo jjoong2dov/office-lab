@@ -775,6 +775,26 @@ export function canManageFaults(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
 }
 
+// 방문 손님(85편)을 모두 보고, '지금 옴' 으로 바로 적고, 지울 때가 된 기록을 지울 수 있는가. 경영지원팀만 true.
+// 오기로 한 손님을 적는 것은 재직자 누구나 되므로 따로 묻지 않는다.
+export function canManageVisits(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// '왔음' 과 '나감' 을 누를 수 있는가. 만날 사람과 경영지원팀만 true. 적은 사람이라고 되지 않는다.
+export function canReceiveVisit(user, visit) {
+  return Boolean(user && visit) && (same(visit.host_id, user.id) || canManageVisits(user));
+}
+
+// 방문을 볼 수 있는가. 만날 사람, 적은 사람, 경영지원팀만 true. 아니면 없는 주소와 같은 404 다. 손님 이름은 필요한 사람만 본다.
+// 목록은 visits.js 의 seenRows 가 같은 규칙을 SQL 로 적은 것이다. 하나를 바꾸면 같이 바꾼다.
+export function canReadVisit(user, visit) {
+  return canReceiveVisit(user, visit) || (Boolean(user && visit) && same(visit.created_by, user.id));
+}
+
+// 취소할 수 있는가. 볼 수 있는 사람과 같다: 적은 사람, 만날 사람, 경영지원팀.
+export const canCancelVisit = canReadVisit;
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

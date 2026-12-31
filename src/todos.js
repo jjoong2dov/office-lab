@@ -19,6 +19,7 @@ import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { BOXES, listTasks } from './tasks.js';
 import { listMyLateTrips } from './vehicles.js';
+import { listMyVisits } from './visits.js';
 
 // load 는 [{ id, title, action, due, since, waiting, href }] 를 돌려준다.
 //   due 'YYYY-MM-DD' 나 null, since 나를 기다리기 시작한 때, waiting 기다리는 사람의 이름이나 null
@@ -156,6 +157,18 @@ async function loadFaults(db, user) {
   });
 }
 
+// 방문 손님 (85편): 오늘 올 손님과, 나간 확인이 빠진 것. 손님의 이름과 소속은 넣지 않는다.
+async function loadVisits(db, user) {
+  return (await listMyVisits(db, user)).map((v) => {
+    const coming = v.status === 'planned';
+    const time = coming ? v.planned_time : `${seoulParts(v.arrived_at)[1]}에 옴`;
+    return {
+      id: v.id, title: ['손님 1명', time].filter(Boolean).join(' · '), action: coming ? '오늘 손님' : '나간 확인하기',
+      due: coming ? v.planned_on : v.arrived_on, since: coming ? v.created_at : v.arrived_at, waiting: null, href: `/visits/${v.id}`,
+    };
+  });
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -174,6 +187,7 @@ export const SOURCES = [
   { kind: 'memo', label: '전화 메모', what: '내가 다시 걸 전화', href: '/memos', load: loadMemos },
   { kind: 'drink', label: '커피 주문', what: '고르거나 주문할 커피와 바뀐 내 커피', href: '/drinks', load: loadDrinks },
   { kind: 'fault', label: '고장 신고', what: '고쳤다는 것을 확인하거나 살펴볼 고장', href: '/faults', load: loadFaults },
+  { kind: 'visit', label: '방문 손님', what: '오늘 올 손님과 나간 확인이 빠진 방문', href: '/visits', load: loadVisits },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
