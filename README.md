@@ -128,6 +128,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 78 | 부서 경비 예산: 결재 중인 돈까지 빼고 남은 돈 | `prompts/ep78.md` | `checks/ep78-budgets.test.js` | 공개 예정 |
 | 79 | 다시 주문할 것: 오는 중인 것부터 확인한다 | `prompts/ep79.md` | `checks/ep79-reorder.test.js` | 공개 예정 |
 | 80 | 세트 만들기: 낱개 재고도 같이 준다 | `prompts/ep80.md` | `checks/ep80-bundles.test.js` | 공개 예정 |
+| 81 | 만료일이 빠른 것부터: 늦게 들어왔어도 먼저 나간다 | `prompts/ep81.md` | `checks/ep81-expiry.test.js` | 공개 예정 |
 
 ## 구조
 
