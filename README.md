@@ -98,6 +98,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 48 | 월급 확정 전 점검: 지난달과 달라진 항목만 | `prompts/ep48.md` | `checks/ep48-pay-review.test.js` | 공개 예정 |
 | 49 | 월급 명세서: 모두에게 전달됐는지까지 | `prompts/ep49.md` | `checks/ep49-payslips.test.js` | 공개 예정 |
 | 50 | 공지 확인: 내용이 바뀌면 다시 확인받는다 | `prompts/ep50.md` | `checks/ep50-notices.test.js` | 공개 예정 |
+| 51 | 부서 달력: 이번 주 누가 없고 언제 회의인지 | `prompts/ep51.md` | `checks/ep51-calendar.test.js` | 공개 예정 |
 
 ## 구조
 
