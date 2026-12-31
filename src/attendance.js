@@ -73,6 +73,22 @@ export async function dayHistory(db, userId, workOn) {
       ORDER BY at`, [userId, workOn])).rows;
 }
 
+// 아직 처리되지 않은 정정 (46편). 모두의 것이다.
+export async function pendingCorrectionsIn(db, from, to) {
+  return (await db.query(
+    `SELECT user_id, to_char(work_on, 'YYYY-MM-DD') AS work_on, kind FROM attendance_corrections
+      WHERE status = 'pending' AND work_on BETWEEN $1::date AND $2::date ORDER BY work_on, id`, [from, to])).rows;
+}
+
+// since 뒤에 승인된 정정 (46편)
+export async function correctionsSince(db, userIds, from, to, since) {
+  return (await db.query(
+    `SELECT user_id, to_char(work_on, 'YYYY-MM-DD') AS work_on, kind, decided_at AS at, to_char(corrected_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS time
+       FROM attendance_corrections
+      WHERE status = 'approved' AND decided_at > $4 AND user_id = ANY($1::bigint[]) AND work_on BETWEEN $2::date AND $3::date
+      ORDER BY decided_at, id`, [userIds, from, to, since])).rows;
+}
+
 // 하루의 두 칸: { in, out }
 async function dayOf(db, userId, workOn) {
   return Object.fromEntries((await cellsOf(db, userId, workOn, workOn)).map((c) => [c.kind, c]));

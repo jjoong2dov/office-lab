@@ -55,7 +55,7 @@ export function findChecks({ days, rules }) {
 
 // ── 읽기 ─────────────────────────────────────
 export const checkKey = (c) => `${c.userId}:${c.workOn}:${c.kind}`;
-const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
+export const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
 
 // 지금 그 부서의 부서장. 재직 중이고 지금 그 부서에 있어야 한다 (auth.js 의 isHead 와 같은 뜻).
 const HEAD = `SELECT h.user_id FROM department_heads h JOIN users x ON x.id = h.user_id AND x.department_id = h.department_id
@@ -63,7 +63,7 @@ const HEAD = `SELECT h.user_id FROM department_heads h JOIN users x ON x.id = h.
 
 // 사람과, 누가 정하는지를 가리는 데 쓰는 값. userIds 를 주지 않으면 모두(퇴사한 사람도)다.
 //   head_id 지금 부서의 부서장, other_head_id 번호가 가장 작은 다른 부서의 부서장. 없으면 null.
-async function peopleOf(db, userIds = null) {
+export async function peopleOf(db, userIds = null) {
   const { rows } = await db.query(
     `SELECT u.id AS user_id, u.display_name, u.title, d.name AS department_name,
             to_char(coalesce(u.hired_on, u.starts_on), 'YYYY-MM-DD') AS first_on, to_char(u.left_on, 'YYYY-MM-DD') AS left_on,
@@ -78,7 +78,7 @@ async function peopleOf(db, userIds = null) {
 const inService = (person, day) => (person.first_on === null || day >= person.first_on) && (person.left_on === null || day < person.left_on);
 
 // 사람마다 from 부터 to 까지(어제까지만)의 하루하루. findChecks 가 받는 모양이다.
-async function daysOf(db, people, from, to, today) {
+export async function daysOf(db, people, from, to, today) {
   const last = to < today ? to : addDays(today, -1);
   if (people.length === 0 || last < from) return [];
   const ids = people.map((p) => p.user_id);
@@ -110,6 +110,22 @@ async function writtenOf(db, userIds, from, to) {
   return rows;
 }
 
+// 적힌 확인거리마다 쓰이는 결론 하나 (46편). 답만 있고 결론이 없으면 verdict 가 null 이다. 정한 순서대로 준다.
+export async function conclusionsOf(db, userIds, from, to) {
+  return (await db.query(
+    `SELECT w.user_id AS "userId", to_char(w.work_on, 'YYYY-MM-DD') AS "workOn", w.kind, v.verdict,
+            to_char(v.start_at, 'HH24:MI') AS start_at, to_char(v.end_at, 'HH24:MI') AS end_at
+       FROM (SELECT user_id, work_on, kind FROM work_check_answers UNION SELECT user_id, work_on, kind FROM work_check_verdicts) w
+       LEFT JOIN LATERAL (SELECT * FROM work_check_verdicts x
+                           WHERE x.user_id = w.user_id AND x.work_on = w.work_on AND x.kind = w.kind ORDER BY x.id DESC LIMIT 1) v ON true
+      WHERE w.user_id = ANY($1::bigint[]) AND w.work_on BETWEEN $2::date AND $3::date ORDER BY v.id`, [userIds, from, to])).rows;
+}
+
+// 근무를 마감한 달 'YYYY-MM' 의 모음 (46편). 그 달에는 답도 결론도 적지 못한다. 실제로 막는 것은 DB 트리거다.
+async function closedMonths(db) {
+  return new Set((await db.query(`SELECT to_char(month, 'YYYY-MM') AS month FROM work_closings`)).rows.map((r) => r.month));
+}
+
 // 찾은 것과 적힌 것을 합친다. state: waiting(답 기다림), answered(답이 왔고 결론 없음), decided(결론 있음).
 async function checksOf(db, people, from, to, today) {
   const days = await daysOf(db, people, from, to, today);
@@ -120,7 +136,7 @@ async function checksOf(db, people, from, to, today) {
   return { days, checks: [...checks.values()] };
 }
 
-const monthEnd = (month) => addDays(`${addDays(`${month}-01`, 31).slice(0, 7)}-01`, -1);
+export const monthEnd = (month) => addDays(`${addDays(`${month}-01`, 31).slice(0, 7)}-01`, -1);
 const monthBefore = (day) => addDays(`${day.slice(0, 7)}-01`, -1).slice(0, 7);
 
 // 화면에서 온 달. 비어 있으면 지난달이고, 모양이 틀렸거나 앞으로 올 달이면 오류다.
@@ -146,7 +162,7 @@ export async function listMonth(db, viewer, rawMonth) {
     const person = byId.get(c.userId);
     return { ...c, person, day: byDay.get(`${c.userId}:${c.workOn}`) ?? null, mine: canAnswerWorkCheck(viewer, person), canDecide: canDecideWorkCheck(viewer, person) };
   }).sort((a, b) => (a.workOn < b.workOn ? -1 : a.workOn > b.workOn ? 1 : 0));
-  return { month, thisMonth: today.slice(0, 7), total: looked.size, checks: rows };
+  return { month, thisMonth: today.slice(0, 7), closed: (await closedMonths(db)).has(month), total: looked.size, checks: rows };
 }
 
 // 확인거리 하나와 지금까지의 일(시간 순서). 볼 수 없거나 없는 확인거리면 null.
@@ -157,7 +173,7 @@ export async function findCheck(db, viewer, { userId, workOn, kind }) {
   const { days, checks } = await checksOf(db, [person], workOn, workOn, await seoulToday(db));
   const check = checks.find((c) => c.kind === kind);
   if (!check) return null;
-  return { ...check, person, day: days[0] ?? null };
+  return { ...check, person, day: days[0] ?? null, closed: (await closedMonths(db)).has(workOn.slice(0, 7)) };
 }
 
 // 그 하루에 있었던 일을 모두 시간 순서로. type: punch, correction, leave, answer, verdict.
@@ -184,6 +200,7 @@ async function selfDay(db, userId, on) {
   const [person] = await peopleOf(db, [userId]);
   const [day] = await daysOf(db, [person], on, on, today);
   if (!day) fail(400, `입사일(${person.first_on})보다 앞선 날은 더할 수 없습니다.`);
+  if ((await closedMonths(db)).has(on.slice(0, 7))) fail(409, '근무를 마감한 달입니다. 빠진 것은 인사 담당에게 정정을 부탁해 주세요.');
   return day;
 }
 const hasSelf = async (db, userId, on) => (await db.query(
@@ -200,13 +217,15 @@ export function withWorkChecks(pool) {
     const today = await seoulToday(pool);
     const me = await peopleOf(pool, [req.user.id]);
     const { checks } = await checksOf(pool, me, `${monthBefore(today)}-01`, today, today);
-    const { rows: answered } = await pool.query(
-      `SELECT DISTINCT a.user_id, a.work_on, a.kind FROM work_check_answers a
+    const closed = await closedMonths(pool);   // 마감한 달은 할 수 있는 일이 없어 세지 않는다
+    const { rows } = await pool.query(
+      `SELECT DISTINCT a.user_id, to_char(a.work_on, 'YYYY-MM') AS month, a.work_on, a.kind FROM work_check_answers a
         WHERE a.user_id <> $1 AND NOT EXISTS (
           SELECT 1 FROM work_check_verdicts v WHERE v.user_id = a.user_id AND v.work_on = a.work_on AND v.kind = a.kind)`, [req.user.id]);
+    const answered = rows.filter((a) => !closed.has(a.month));
     const people = answered.length === 0 ? [] : await peopleOf(pool, [...new Set(answered.map((a) => a.user_id))]);
     const decidable = new Set(people.filter((p) => canDecideWorkCheck(req.user, p)).map((p) => p.user_id));
-    req.counts.work_checks = checks.filter((c) => c.state === 'waiting').length + answered.filter((a) => decidable.has(a.user_id)).length;
+    req.counts.work_checks = checks.filter((c) => c.state === 'waiting' && !closed.has(c.workOn.slice(0, 7))).length + answered.filter((a) => decidable.has(a.user_id)).length;
     next();
   };
 }

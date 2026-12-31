@@ -71,6 +71,15 @@ export async function leaveHistory(db, userId, onDay) {
        FROM leave_entries WHERE user_id = $1 AND on_day = $2::date AND kind IN ('use', 'cancel') ORDER BY created_at, id`, [userId, onDay])).rows;
 }
 
+// since 뒤에 적힌 휴가 사용과 취소 (46편). 이유는 읽지 않는다.
+export async function leaveSince(db, userIds, from, to, since) {
+  return (await db.query(
+    `SELECT user_id, to_char(on_day, 'YYYY-MM-DD') AS work_on, kind, created_at AS at, abs(days)::float8 AS days
+       FROM leave_entries
+      WHERE kind IN ('use', 'cancel') AND created_at > $4 AND user_id = ANY($1::bigint[]) AND on_day BETWEEN $2::date AND $3::date
+      ORDER BY created_at, id`, [userIds, from, to, since])).rows;
+}
+
 // from 부터 to 까지의 회사 쉬는 날 (45편). 토·일은 들어 있지 않다.
 export async function holidaysBetween(db, from, to) {
   return (await db.query(

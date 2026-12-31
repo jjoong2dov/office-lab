@@ -174,6 +174,15 @@ export async function listLeaveRequests(db, userId) {
   }));
 }
 
+// 기간이 from ~ to 에 걸치는, 처리되지 않은 휴가 신청과 취소 요청 (46편). 모두의 것이다. type: request, cancel.
+export async function pendingLeavesIn(db, from, to) {
+  return (await db.query(
+    `SELECT q.*, CASE q.status WHEN 'pending' THEN 'request' ELSE 'cancel' END AS type FROM (${REQUEST}) q
+      WHERE q.start_on <= $2 AND q.last_on >= $1
+        AND (q.status = 'pending' OR EXISTS (SELECT 1 FROM leave_cancels c WHERE c.request_id = q.id AND c.status = 'pending'))
+      ORDER BY q.start_on, q.id`, [from, to])).rows;
+}
+
 // 연차 화면의 링크에 쓸 양식 번호. 양식이 아직 없으면 undefined.
 export async function leaveFormIds(db) {
   const { rows } = await db.query(`SELECT code, id FROM approval_forms WHERE code IN ('LEAVE', 'LEAVE_CANCEL')`);

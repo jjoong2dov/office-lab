@@ -12,6 +12,7 @@ export const MENU = [
   { key: 'approvals', label: '결재', href: '/approvals' },
   { key: 'attendance', label: '출퇴근', href: '/attendance' },
   { key: 'work-checks', label: '근무 확인', href: '/work-checks', count: 'work_checks' },   // 숫자는 내가 답할 것과 내가 정할 것
+  { key: 'work-months', label: '월 근무', href: '/work-months' },
   { key: 'leave', label: '연차', href: '/leave' },
   { key: 'expenses', label: '경비', href: '/expenses' },
   { key: 'cards', label: '카드 내역', href: '/cards' },

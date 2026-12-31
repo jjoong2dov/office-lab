@@ -383,6 +383,23 @@ export function canReadWorkCheck(user, person) {
   return canAnswerWorkCheck(user, person) || same(person.head_id, user.id) || isHr(user) || canDecideWorkCheck(user, person);
 }
 
+// 이 사람의 월 근무(46편)를 볼 수 있는가. 본인, 지금 속한 부서의 부서장, 인사 담당만 true. person 은 근무 확인과 같은 모양이다.
+// 확인거리의 결론만 맡은 다른 부서의 부서장(other_head_id)은 그 확인거리만 보고 한 달치는 보지 못한다.
+export function canReadWorkMonth(user, person) {
+  if (!user || !person) return false;
+  return same(person.user_id, user.id) || same(person.head_id, user.id) || isHr(user);
+}
+
+// 월 근무를 마감할 수 있는가. 인사 담당만 true. 판매·재고의 마감(canCloseMonth)과는 따로다.
+export function canCloseWorkMonth(user) {
+  return isHr(user);
+}
+
+// 마감한 달의 이 사람 것에 정정을 적을 수 있는가. 인사 담당만 true 이고, 자기 것은 false.
+export function canAdjustWorkMonth(user, person) {
+  return Boolean(person) && isHr(user) && !same(person.user_id, user.id);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

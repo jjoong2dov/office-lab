@@ -3,7 +3,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
-import { readTx } from '../db.js';
+import { ClosedMonthError, readTx } from '../db.js';
 import { canAnswerWorkCheck, canDecideWorkCheck } from '../policy.js';
 import {
   KINDS, TEXT_MAX, VERDICTS, WorkCheckError, addAnswer, addSelf, addVerdict, checkKey, findCheck, historyOf, isOffDay, listMonth, readSelfDay,
@@ -18,6 +18,9 @@ const NOTICE = '<p class="notice">출퇴근 기록으로 만든 검토용 목록
 const RULES = `<p class="meta">이 회사가 정한 근무 시각은 평일 ${WORK_RULES.start}~${WORK_RULES.end}, 점심 ${WORK_RULES.breakStart}~${WORK_RULES.breakEnd} 입니다. 퇴근이 ${WORK_RULES.lateOutMinutes}분 이상 늦게 찍힌 날을 묻습니다.
 늦게 찍혔다고 일했다고 정하지 않고, 미리 신청하지 않았다고 빼지도 않습니다. 저절로 끝나는 것은 없고, 결론은 사람이 근거와 함께 적습니다. 수당은 여기서 다루지 않습니다.</p>`;
 
+// 화면에 보여 줄 업무 오류인가. 그사이 근무를 마감했으면(46편) DB 가 막고 ClosedMonthError 가 온다.
+const isExpected = (e) => e instanceof WorkCheckError || e instanceof ClosedMonthError;
+const closedNote = (month) => `<p class="notice">근무를 마감한 달이라 답과 결론을 더 적을 수 없습니다. 고칠 일은 <a href="/work-months?month=${month}">월 근무</a>에서 인사 담당이 정정으로 적습니다.</p>`;
 const textOf = (v) => (typeof v === 'string' ? v : '');
 const pick = (body, names) => Object.fromEntries(names.map((k) => [k, textOf(body?.[k])]));
 const tag = ([label, color]) => `<span class="tag${color}">${label}</span>`;
@@ -53,11 +56,12 @@ export function workCheckRoutes(pool) {
     try {
       list = await readTx(pool, (db) => listMonth(db, req.user, req.query.month));
     } catch (e) {
-      if (!(e instanceof WorkCheckError)) throw e;
+      if (!isExpected(e)) throw e;
       return errorPage(req, res, e.status, '볼 수 없는 달', e.message);
     }
-    const { month, thisMonth, total, checks } = list;
+    const { month, thisMonth, closed, total, checks } = list;
     const todo = (c) => {
+      if (closed) return '';
       if (c.mine && c.state === 'waiting') return ' <b>내가 답할 것</b>';
       return c.canDecide && c.state === 'answered' ? ' <b>내가 정할 것</b>' : '';
     };
@@ -75,6 +79,7 @@ ${rows.map(row).join('\n')}
       body: `<div class="bar"><h1>근무 확인</h1><a class="btn ghost" href="/work-checks/self">기록에 없는 것 더하기</a></div>
 ${NOTICE}
 <form class="row search" method="get" action="/work-checks"><input type="month" name="month" value="${month}" max="${thisMonth}" aria-label="달" required><button class="primary">보기</button></form>
+${closed ? closedNote(month) : ''}
 <p class="what" data-days="${total}" data-checks="${checks.length}">${month} · 전체 ${total}일 중 확인할 것 ${checks.length}건</p>
 <p class="meta">내가 볼 수 있는 사람의 어제까지만 셉니다. 전체는 사람마다 평일을 센 것이고, 회사 쉬는 날은 뺍니다.</p>
 ${open.length === 0 ? '<div class="card"><p class="meta">남은 것이 없습니다.</p></div>' : table(open)}
@@ -108,7 +113,7 @@ ${RULES}`,
     try {
       res.send(selfPage(req, values, await readSelfDay(pool, req.user.id, values.on)));
     } catch (e) {
-      if (!(e instanceof WorkCheckError)) throw e;
+      if (!isExpected(e)) throw e;
       res.status(e.status).send(selfPage(req, values, { error: e.message }));
     }
   });
@@ -118,7 +123,7 @@ ${RULES}`,
     try {
       res.redirect(hrefOf(await addSelf(pool, { values, req })));
     } catch (e) {
-      if (!(e instanceof WorkCheckError)) throw e;
+      if (!isExpected(e)) throw e;
       res.status(e.status).send(selfPage(req, values, { error: e.message }));
     }
   });
@@ -170,8 +175,9 @@ ${NOTICE}
 ${events.length === 0 ? '<div class="card"><p class="meta">그날의 기록이 없습니다.</p></div>' : `<table class="cards"><thead><tr><th>언제</th><th>무엇</th><th>내용</th></tr></thead><tbody>
 ${events.map(eventRow).join('\n')}
 </tbody></table>`}
-${canAnswerWorkCheck(req.user, check.person) ? answerForm : ''}
-${canDecideWorkCheck(req.user, check.person) ? verdictForm : ''}
+${check.closed ? closedNote(check.workOn.slice(0, 7)) : ''}
+${!check.closed && canAnswerWorkCheck(req.user, check.person) ? answerForm : ''}
+${!check.closed && canDecideWorkCheck(req.user, check.person) ? verdictForm : ''}
 ${RULES}`,
     });
   }
@@ -200,7 +206,7 @@ ${RULES}`,
       try {
         await run(pool, { check, values, req });
       } catch (e) {
-        if (!(e instanceof WorkCheckError)) throw e;
+        if (!isExpected(e)) throw e;
         return res.status(e.status).send(await detailPage(req, check, { form: action, values, error: e.message }));
       }
       res.redirect(hrefOf(check));
