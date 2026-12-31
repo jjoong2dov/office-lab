@@ -112,11 +112,11 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
-              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자),
+              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications), routes/pay-run-views.js(올린 월급의 화면 조각)
+              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -726,6 +726,18 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - **이미 있던 문서의 알림은 만들지 않는다.** 앞 편의 DB 를 이어 쓸 때(`npm run db:migrate`)도, `scripts/seed.js` 가 넣는 처음 자료도 그렇다. 그런 문서는 `결재할 문서` 에서 본다.
 - 한계: 차례가 온 뒤에 결재를 맡은 사람에게는 알림이 가지 않는다(`결재할 문서` 에는 나온다). 앞 단계를 처리한 사람이 다음 단계도 처리할 사람이면 자기가 한 일이라 알리지 않는다. 최근 50개보다 오래된 알림을 보는 화면이 없고, `모두 읽음` 은 그것까지 읽음으로 바꾼다. 알림을 지우는 기능이 없어 계속 쌓인다.
 
+## 공지 확인
+
+게시판의 글에 글쓴이가 `확인받기` 를 켜면 그 글이 공지가 되고, 글쓴이가 담당자가 된다. 끄지 못한다.
+
+- 대상은 켜는 순간 그 게시판을 볼 수 있는 재직자다(담당자 빼고). 나중에 입사하거나 옮겨 온 사람은 저절로 들어오지 않는다.
+- `확인했음` 은 버튼을 누른 기록이고, 보고 있던 버전에 남는다. 그사이 새 버전이 올라왔으면 409 와 바뀐 점을 보여 준다. 열어 본 것은 확인이 아니다.
+- 담당자가 본문을 고치면 새 버전이 된다. `다시 확인받기` 를 고르면 모두 처음부터고, 고르지 않으면 앞선 확인이 그대로 유효하다. 유효한 확인의 뜻은 `src/notices.js` 의 `validAck` 하나뿐이다.
+- 누가 아직인지(`/posts/<번호>/notice/people`)는 담당자만 본다. 퇴사했거나 그 게시판을 볼 수 없게 된 사람은 전에 확인했어도 `대상에서 빠짐` 이고, 기다리는 수에 넣지 않는다.
+- `posts` 의 본문은 켤 때 그대로 두고, 글 상세는 가장 최근 버전을 보여 준다. 공지의 표 네 개는 추가만 된다(DB 트리거).
+- 기록: `notice.open`, `notice.ack`, `notice.revise`. 404·403 은 `denied` 다. 다만 확인 현황을 열려다 받은 403 은 기록하지 않는다. 본문과 바뀐 점의 글은 넣지 않는다.
+- 한계: 담당자가 퇴사하거나 그 게시판을 볼 수 없게 되면 고치거나 현황을 볼 사람이 없다. 첨부는 버전에 들어가지 않아, 파일을 더 붙여도 다시 확인받지 않는다. 부서를 옮겼다가 돌아온 대상은 다시 대상으로 센다. 알림을 보내지 않고, 기한도 재촉도 없다.
+
 ## 휴대폰에서 결재
 
 같은 주소의 같은 화면이 너비 640px 이하에서 모양만 바뀐다. 기능과 권한은 컴퓨터와 같다. 브라우저 스크립트 없이 HTML 과 CSS 만 쓴다.
@@ -742,7 +754,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

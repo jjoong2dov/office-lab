@@ -1,4 +1,4 @@
-// 부서 게시판. 여섯 경로 모두 서버에서 canReadBoard() 를 거친다. (첨부 올리기·내려받기는 routes/files.js)
+// 부서 게시판. 여섯 경로 모두 서버에서 canReadBoard() 를 거친다. (첨부 올리기·내려받기는 routes/files.js, 공지 확인은 routes/notices.js)
 // 글 목록·내보내기·글 저장·글 상세는 허용된 것도 거부된 것도 기록한다 (audit.js). 기록에 제목·본문은 넣지 않는다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
@@ -6,6 +6,8 @@ import { canReadBoard, canAttachToPost } from '../policy.js';
 import { withTransaction } from '../db.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
+import { loadNotice, waitingPosts } from '../notices.js';
+import { noticeSection, openForm } from './notice-views.js';
 import { toCsv } from '../csv-write.js';
 import { contentDisposition, FILE_MAX_BYTES } from '../file-store.js';
 
@@ -66,11 +68,12 @@ ${boards.map((b) => `<tr><td><a href="/boards/${b.id}">${esc(b.name)}</a></td>
          FROM posts p JOIN users u ON u.id = p.author_id
         WHERE p.board_id = $1
         ORDER BY p.created_at DESC, p.id DESC`, [board.id]);
+    const need = new Set(await waitingPosts(pool, req.user.id));   // 내가 확인할 공지
     res.send(layout(req, {
       title: board.name, active: 'boards',
       body: `<div class="bar"><h1>${esc(board.name)}</h1><div class="row"><a class="btn ghost" href="/boards/${board.id}/export.csv">CSV 내보내기</a><a class="btn" href="/boards/${board.id}/new">글쓰기</a></div></div>
 ${rows.length ? `<table><thead><tr><th>제목</th><th>작성자</th><th>소속</th><th>날짜</th></tr></thead><tbody>
-${rows.map((p) => `<tr><td><a href="/posts/${p.id}">${esc(p.title)}</a></td><td>${esc(p.display_name)} ${esc(p.author_title)}${leftTag(p.author_status)}</td>
+${rows.map((p) => `<tr><td><a href="/posts/${p.id}">${esc(p.title)}</a>${need.has(Number(p.id)) ? ' <span class="tag" data-need="1">확인 필요</span>' : ''}</td><td>${esc(p.display_name)} ${esc(p.author_title)}${leftTag(p.author_status)}</td>
 <td>${esc(p.author_department_name)}</td><td class="meta">${esc(fmtDate(p.created_at))}</td></tr>`).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">아직 글이 없습니다.</p></div>'}
 <p><a href="/boards">← 게시판 목록</a></p>`,
@@ -135,31 +138,45 @@ ${rows.map((p) => `<tr><td><a href="/posts/${p.id}">${esc(p.title)}</a></td><td>
 
   // 글 상세. 없는 글과 볼 수 없는 글은 같은 404 로 답한다.
   r.get('/posts/:id', requireLogin, async (req, res) => {
-    const id = parseId(req.params.id);
-    if (id === null) return notFound(req, res);
-    const { rows } = await pool.query(
-      `SELECT p.id, p.author_id, p.title, p.body, p.created_at, u.display_name, u.status AS author_status, p.author_title,
-              p.author_department_name, b.id AS board_id, b.name AS board_name, b.department_id
-         FROM posts p JOIN boards b ON b.id = p.board_id
-         JOIN users u ON u.id = p.author_id
-        WHERE p.id = $1`, [id]);
-    const p = rows[0];
-    if (!p) return notFound(req, res);
-    // 글이 실제로 있는데 볼 수 없을 때만 거부로 기록한다. 응답은 없는 글과 똑같은 404 다.
-    if (!canReadBoard(req.user, { id: p.board_id, department_id: p.department_id })) {
-      await record(pool, req, { action: 'post.read', resourceType: 'post', resourceId: p.id, result: 'denied' });
-      return notFound(req, res);
-    }
-    await record(pool, req, { action: 'post.read', resourceType: 'post', resourceId: p.id, result: 'ok' });
-    // 첨부 목록. 내려받기 주소는 첨부 번호로만 만든다 (저장 이름은 화면에 내보내지 않는다).
-    const { rows: files } = await pool.query(
-      'SELECT id, original_name, size_bytes FROM attachments WHERE post_id = $1 ORDER BY id', [p.id]);
-    res.send(layout(req, {
-      title: p.title, active: 'boards',
-      body: `<p class="meta"><a href="/boards/${p.board_id}">${esc(p.board_name)}</a></p>
+    const post = await findPost(pool, req, req.params.id, 'post.read');
+    if (!post) return notFound(req, res);
+    await sendPost(pool, req, res, post);
+  });
+
+  return r;
+}
+
+// 볼 수 있는 글만 돌려준다. 없거나 볼 수 없으면 null — 둘을 구분하지 않는다. 공지의 주소(routes/notices.js)도 이것으로 찾는다.
+// 글이 실제로 있는데 볼 수 없을 때만 deniedAction 으로 거부를 기록한다.
+export async function findPost(pool, req, rawId, deniedAction) {
+  const id = parseId(rawId);
+  if (id === null) return null;
+  const { rows: [p] } = await pool.query(
+    `SELECT p.id, p.author_id, p.title, p.body, p.created_at, u.display_name, u.status AS author_status, p.author_title,
+            p.author_department_name, b.id AS board_id, b.name AS board_name, b.department_id
+       FROM posts p JOIN boards b ON b.id = p.board_id
+       JOIN users u ON u.id = p.author_id
+      WHERE p.id = $1`, [id]);
+  if (!p) return null;
+  if (canReadBoard(req.user, { id: p.board_id, department_id: p.department_id })) return p;
+  await record(pool, req, { action: deniedAction, resourceType: 'post', resourceId: p.id, result: 'denied' });
+  return null;
+}
+
+// 글 상세를 보낸다. 본문을 보여 주는 것이므로 늘 읽은 것으로 기록한다.
+// 공지(50편)면 posts 의 본문 대신 가장 최근 버전의 본문이 나온다. ack, revise 는 받지 못한 확인과 고치기를 되돌려 줄 때 쓴다 (notice-views.js).
+export async function sendPost(pool, req, res, p, { status = 200, ack, revise } = {}) {
+  await record(pool, req, { action: 'post.read', resourceType: 'post', resourceId: p.id, result: 'ok' });
+  const notice = await loadNotice(pool, p.id, req.user.id);
+  // 첨부 목록. 내려받기 주소는 첨부 번호로만 만든다 (저장 이름은 화면에 내보내지 않는다).
+  const { rows: files } = await pool.query(
+    'SELECT id, original_name, size_bytes FROM attachments WHERE post_id = $1 ORDER BY id', [p.id]);
+  res.status(status).send(layout(req, {
+    title: p.title, active: 'boards',
+    body: `<p class="meta"><a href="/boards/${p.board_id}">${esc(p.board_name)}</a></p>
 <h1>${esc(p.title)}</h1>
 <p class="meta">${esc(p.display_name)} ${esc(p.author_title)}${leftTag(p.author_status)} · <span class="tag">${esc(p.author_department_name)}</span> · ${esc(fmtDate(p.created_at))}</p>
-<div class="card post-body">${esc(p.body)}</div>
+${notice ? noticeSection(req, notice, { ack, revise }) : `<div class="card post-body">${esc(p.body)}</div>`}
 <div class="card"><h2>첨부 파일</h2>
 ${files.length ? `<table><thead><tr><th>이름</th><th>크기</th><th>내려받기</th></tr></thead><tbody>
 ${files.map((f) => `<tr><td>${esc(f.original_name)}</td><td class="meta">${esc(fmtSize(f.size_bytes))}</td>
@@ -172,11 +189,9 @@ ${csrfField(req)}
 <div class="row"><button class="primary">올리기</button></div>
 </form>` : ''}
 </div>
+${notice ? '' : openForm(req, p)}
 <p><a class="btn ghost" href="/boards/${p.board_id}">목록으로</a></p>`,
-    }));
-  });
-
-  return r;
+  }));
 }
 
 function writePage(req, board, { error = '', title = '', body = '' } = {}) {

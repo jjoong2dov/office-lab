@@ -7,7 +7,7 @@ import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSa
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
   { key: 'overview', label: '한눈에 보기', href: '/overview', visible: canSeeOverview },
-  { key: 'boards', label: '게시판', href: '/boards' },
+  { key: 'boards', label: '게시판', href: '/boards', count: 'notices' },   // 숫자는 내가 확인할 공지
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },
   { key: 'attendance', label: '출퇴근', href: '/attendance' },

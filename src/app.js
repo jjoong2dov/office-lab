@@ -13,9 +13,11 @@ import { withPeople } from './people.js';
 import { applyBeforeRequest, withPersonnel } from './personnel.js';
 import { withWorkChecks } from './work-checks.js';
 import { withPayslips } from './payslips.js';
+import { withNotices } from './notices.js';
 import { homeRoutes } from './routes/home.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
+import { noticeRoutes } from './routes/notices.js';
 import { adminRoutes } from './routes/admin.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
@@ -95,9 +97,11 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withPersonnel(pool));   // 메뉴의 인사 발령 옆 숫자
   app.use(withWorkChecks(pool));   // 메뉴의 근무 확인 옆 숫자
   app.use(withPayslips(pool));   // 메뉴의 내 명세서 옆 숫자
+  app.use(withNotices(pool));   // 메뉴의 게시판 옆 숫자
   app.use(homeRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
+  app.use(noticeRoutes(pool));
   app.use(adminRoutes(pool));
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));

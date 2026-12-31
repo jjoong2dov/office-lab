@@ -17,6 +17,18 @@ export function canAttachToPost(user, post) {
   return Number(post.author_id) === Number(user.id);
 }
 
+// 이 글에 확인받기(50편)를 켤 수 있는가. 글쓴이만 true. 글을 볼 수 있는지는 canReadBoard 로 먼저 본다.
+export function canOpenNotice(user, post) {
+  if (!user || !post) return false;
+  return Number(post.author_id) === Number(user.id);
+}
+
+// 이 공지의 담당자인가. 본문을 고치고 누가 아직인지 보는 것은 담당자만 한다. 부서장도, 시스템 관리자도 아니다.
+export function canManageNotice(user, notice) {
+  if (!user || !notice) return false;
+  return Number(notice.owner_id) === Number(user.id);
+}
+
 // 계정·조직을 관리할 수 있는가 (관리 화면: 부서 이동, 퇴사 처리).
 // roles 에 system_admin 이 있을 때만 true. 이 역할이 주는 것은 이것 하나뿐이다 — 게시판 열람은 위의 canReadBoard 가 따로 정한다.
 export function canManageUsers(user) {
