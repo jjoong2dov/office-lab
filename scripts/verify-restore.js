@@ -4,7 +4,7 @@
 //  - 표마다 행 수와 내용 지문(md5)이 같은가, 빠지거나 더 생긴 표는 없는가
 //  - 세션이 비어 있는가 (복원한 시스템에서는 모두 다시 로그인한다)
 //  - 목록표의 파일마다 있는가, 크기·sha256 이 같은가
-//  - DB 의 첨부 행(attachments, approval_attachments)과 폴더의 파일이 서로 빠짐없이 짝이 맞는가 (행만 있는 것, 파일만 있는 것이 없는가)
+//  - DB 의 첨부 행(attachments, approval_attachments, library_files)과 폴더의 파일이 서로 빠짐없이 짝이 맞는가 (행만 있는 것, 파일만 있는 것이 없는가)
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';

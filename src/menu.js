@@ -9,6 +9,7 @@ export const MENU = [
   { key: 'overview', label: '한눈에 보기', href: '/overview', visible: canSeeOverview },
   { key: 'boards', label: '게시판', href: '/boards', count: 'notices' },   // 숫자는 내가 확인할 공지
   { key: 'tasks', label: '업무 요청', href: '/tasks', count: 'tasks' },   // 숫자는 지금 내 차례인 일
+  { key: 'library', label: '자료실', href: '/library' },
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },
   { key: 'attendance', label: '출퇴근', href: '/attendance' },

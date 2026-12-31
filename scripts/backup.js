@@ -3,7 +3,7 @@
 //
 // DB 와 파일은 같은 시점의 것이어야 한다. 그래서
 //  - DB 스냅숏 하나를 열어 두고(pg_export_snapshot), pg_dump 와 목록표의 행 수·첨부 목록을 모두 그 스냅숏에서 읽는다.
-//  - 파일 묶음에는 그 스냅숏의 첨부 행(attachments, approval_attachments)이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
+//  - 파일 묶음에는 그 스냅숏의 첨부 행(attachments, approval_attachments, library_files)이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
 //    (파일은 디스크에 먼저 쓰고 행을 나중에 넣으므로, 스냅숏에 있는 행의 파일은 이미 디스크에 있다.)
 // 세션(sessions)은 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
 // 다 만든 뒤에야 폴더 이름을 <시각> 으로 바꾼다. 중간에 실패하면 .partial 폴더를 지우고 오류를 낸다.
@@ -61,7 +61,7 @@ export async function backup({ databaseUrl, filesDir, outDir }) {
     const atts = await attachmentRows(client);
     await client.query('COMMIT');
 
-    // 3. 첨부 파일: 행마다 파일이 있어야 하고 크기가 맞아야 한다. 원본이 이미 어긋나 있으면 백업하지 않는다.
+    // 3. 첨부 파일: 행마다 파일이 있어야 하고 크기가 맞아야 한다. 자료실은 DB 에 적힌 sha256 과도 맞아야 한다. 원본이 이미 어긋나 있으면 백업하지 않는다.
     const files = [];
     for (const a of atts) {
       if (!STORAGE_KEY.test(a.key)) throw new Error(`저장 이름이 UUID 가 아닌 첨부가 있습니다: ${a.key}`);
@@ -72,7 +72,9 @@ export async function backup({ databaseUrl, filesDir, outDir }) {
       if (st.size !== Number(a.size_bytes)) {
         throw new Error(`첨부 파일 크기가 DB 와 다릅니다: ${a.key} (DB ${a.size_bytes}, 디스크 ${st.size})`);
       }
-      files.push({ storage_key: a.key, size: st.size, sha256: await sha256File(file) });
+      const sha256 = await sha256File(file);
+      if (a.sha256 !== null && a.sha256 !== sha256) throw new Error(`첨부 파일 내용(sha256)이 DB 와 다릅니다: ${a.key}`);
+      files.push({ storage_key: a.key, size: st.size, sha256 });
     }
 
     // 4. 파일 묶음: 위 목록에 있는 파일만 넣는다

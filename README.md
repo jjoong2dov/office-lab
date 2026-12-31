@@ -115,11 +115,11 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
-              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표),
+              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), library.js(자료실의 문서와 버전),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, tasks, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, audit, requests, tasks, library, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -768,6 +768,20 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `task.<종류>`(`create` `accept` `ask` `answer` `due` `done` `reopen` `return` `cancel`). 404·403 은 `denied` 이고, 볼 수 없는 상세를 열려던 것은 `task.read` 다. 제목과 글은 넣지 않는다.
 - 한계: 답 기다림일 때 부탁한 사람이 퇴사하면 맡은 사람은 끝낼 수도 거둘 수도 없다. 답이 오지 않아도 재촉하는 기능이 없다. 받기 전에는 물어볼 수 없고, 받은 뒤에는 돌려보낼 수 없다. 메일이나 메신저로 알리지 않아 들어와 보지 않으면 모른다. 맡을 사람을 바꿀 수 없다. 끝난 일은 나누지 않고 모두 보여 준다.
 
+## 자료실
+
+계속 고쳐 쓰는 문서를 한 곳에 두고, 문서마다 지금 쓰는 파일을 하나만 보여 준다 (`/library`). 그 부서 사람(또는 전 직원)만 보고, 나머지는 시스템 관리자도 404 다.
+
+- 지금 쓰는 파일은 가장 큰 버전이다. 따로 저장하지 않는다. 앞 버전은 `지난 파일` 로 남고 내려받을 수 있다.
+- 볼 수 있는 사람은 누구나 새 파일로 바꾼다. 무엇을 고쳤는지 한 줄을 적어야 한다.
+- **올리는 사람이 어느 버전을 보고 고쳤는지 직접 고른다.** 지금 버전이 아니면 409 이고, 그 뒤에 누가 언제 무엇을 고쳤는지 보여 준다. 문서 줄을 잠그고 견주므로 동시에 올려도 하나만 된다. 거절된 파일은 디스크에 남지 않는다.
+- 지금 쓰는 파일과 SHA-256 이 같으면 받지 않는다(409). 지난 파일과 같은 것은 받는다(되돌리기).
+- 내려받는 이름은 앱이 `제목_v3.xlsx` 처럼 만든다. `/library/<번호>/files/current` 는 언제나 지금 쓰는 파일이다.
+- 그만 쓰기와 다시 쓰기는 담당자만 한다. 쓰이는 문서끼리는 같은 곳에 같은 제목이 없다(부분 UNIQUE). 부서 문서와 전 직원 문서는 다른 곳이다.
+- 파일의 이력은 추가만 되고 문서는 지울 수 없다(DB 트리거). 제목·쓰임·볼 수 있는 곳은 만든 뒤 바뀌지 않는다.
+- 기록: `library.create` `library.replace` `library.conflict` `library.download` `library.stop` `library.resume`. 볼 수 없는 문서나 그 파일을 열려던 것은 `library.read` 의 `denied` 다. 제목·파일 이름·적은 글은 넣지 않는다.
+- 한계: 고른 버전이 사실인지는 모른다. 파일을 잠그지 않으므로 내려받은 것을 각자 고치는 것은 막지 못한다. 담당자를 바꾸는 화면이 없어, 담당자가 퇴사하거나 부서를 옮기면 그만 쓰거나 다시 쓸 사람이 없다. 다시 쓰면 그만 쓴 까닭이 지워진다. 새 파일이 올라와도 알리지 않는다. 파일의 종류와 내용은 검사하지 않고, 버전이 계속 쌓여도 지우는 기능이 없다.
+
 ## 휴대폰에서 결재
 
 같은 주소의 같은 화면이 너비 640px 이하에서 모양만 바뀐다. 기능과 권한은 컴퓨터와 같다. 브라우저 스크립트 없이 HTML 과 CSS 만 쓴다.
@@ -784,7 +798,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
@@ -811,11 +825,11 @@ npm run verify-restore -- <백업 폴더> postgres://.../office_lab_restore /srv
 백업 한 벌은 폴더 하나다.
 
 - `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`)은 표 구조만 있고 내용은 넣지 않는다.
-- `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글)와 `approval_attachments`(결재) 행이 가리키는 파일만 넣는다.
+- `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글), `approval_attachments`(결재), `library_files`(자료실의 모든 버전) 행이 가리키는 파일만 넣는다.
 - `manifest.json` — 만든 시각, 원본 DB, 적용된 migration 목록, 표마다 행 수와 내용 지문(md5), 첨부 파일마다 저장 이름·크기·sha256, 두 묶음의 sha256.
 
 DB 와 파일은 같은 시점의 것을 한 벌로 다룬다. DB 스냅숏 하나를 열어 두고 `pg_dump --snapshot` 과 목록표의 숫자를 모두 그 스냅숏에서 읽으며,
-파일은 그 스냅숏에 있는 첨부 행의 것만 묶는다. 원본에서 이미 첨부 행과 파일이 어긋나 있으면(파일이 없거나 크기가 다르면) 백업하지 않고 오류를 낸다.
+파일은 그 스냅숏에 있는 첨부 행의 것만 묶는다. 원본에서 이미 첨부 행과 파일이 어긋나 있으면(파일이 없거나 크기가 다르면, 자료실은 DB 에 적힌 sha256 과 달라도) 백업하지 않고 오류를 낸다.
 도중에 실패하면 `<시각>.partial` 폴더를 지우므로, `<시각>` 폴더가 있으면 다 만들어진 백업이다.
 
 **복원은 빈 DB 와 빈 폴더에만 한다.** 아래 중 하나라도 걸리면 아무것도 쓰지 않고 종료 코드 1 로 끝난다.
@@ -829,7 +843,7 @@ DB 와 파일은 같은 시점의 것을 한 벌로 다룬다. DB 스냅숏 하�
 복원한 시스템에서는 **모두 다시 로그인한다.** 기록(`audit_events`)은 복원한 DB 에서도 그대로 추가만 할 수 있다.
 
 대조(`verify-restore`)가 보는 것: migration 목록, 표마다 행 수와 내용 지문, 빠지거나 더 생긴 표, 남은 세션, 목록표의 파일마다 있는지·크기·sha256,
-그리고 두 첨부 표의 행과 폴더의 파일이 서로 빠짐없이 짝이 맞는지(행만 있거나 파일만 있으면 실패). 다른 곳을 한 줄씩 찍고, 하나라도 있으면 종료 코드 1.
+그리고 세 첨부 표(글, 결재, 자료실)의 행과 폴더의 파일이 서로 빠짐없이 짝이 맞는지(행만 있거나 파일만 있으면 실패). 다른 곳을 한 줄씩 찍고, 하나라도 있으면 종료 코드 1.
 
 알아 둘 한계:
 

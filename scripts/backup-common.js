@@ -75,15 +75,20 @@ export async function migrationNames(client) {
   return rows.map((r) => r.name);
 }
 
-// 파일을 가진 첨부 줄 전부: 글의 첨부(attachments)와 결재 첨부(approval_attachments). 백업과 대조가 같은 목록을 쓴다.
-// 파일을 두는 표가 늘면 여기에 더한다. id 는 문제를 알릴 때 쓰는 이름이다 (결재 첨부는 "결재 3" 처럼).
-// 16편 전의 백업에는 approval_attachments 가 없다. 있어야 하는데 없는 것은 대조의 표 비교가 잡는다.
+// 파일을 가진 줄 전부: 글의 첨부(attachments), 결재 첨부(approval_attachments), 자료실의 모든 버전(library_files). 백업과 대조가 같은 목록을 쓴다.
+// 파일을 두는 표가 늘면 여기에 더한다. id 는 문제를 알릴 때 쓰는 이름이다 (결재 첨부는 "결재 3", 자료실은 "자료실 3 v2" 처럼).
+// sha256 은 DB 에 적어 둔 내용 지문이다. 자료실에만 있고 나머지는 NULL 이다.
+// 앞 편의 백업에는 뒤의 두 표가 없을 수 있다. 있어야 하는데 없는 것은 대조의 표 비교가 잡는다.
+const FILE_TABLES = [
+  ['attachments', 'SELECT id::text AS id, storage_key::text AS key, size_bytes, NULL AS sha256 FROM attachments ORDER BY attachments.id'],
+  ['approval_attachments', `SELECT '결재 ' || a.id AS id, a.storage_key::text AS key, a.size_bytes, NULL AS sha256 FROM approval_attachments a ORDER BY a.id`],
+  ['library_files', `SELECT '자료실 ' || f.doc_id || ' v' || f.version AS id, f.storage_key::text AS key, f.size_bytes, f.sha256 FROM library_files f ORDER BY f.id`],
+];
 export async function attachmentRows(client) {
-  const { rows } = await client.query(
-    'SELECT id::text AS id, storage_key::text AS key, size_bytes FROM attachments ORDER BY attachments.id');
-  const { rows: [{ has }] } = await client.query(`SELECT to_regclass('public.approval_attachments') IS NOT NULL AS has`);
-  if (!has) return rows;
-  const { rows: more } = await client.query(
-    `SELECT '결재 ' || a.id AS id, a.storage_key::text AS key, a.size_bytes FROM approval_attachments a ORDER BY a.id`);
-  return [...rows, ...more];
+  const out = [];
+  for (const [table, sql] of FILE_TABLES) {
+    const { rows: [{ has }] } = await client.query('SELECT to_regclass($1) IS NOT NULL AS has', [`public.${table}`]);
+    if (has || table === 'attachments') out.push(...(await client.query(sql)).rows);
+  }
+  return out;
 }

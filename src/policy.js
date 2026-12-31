@@ -63,6 +63,18 @@ export function canReadTask(user, task) {
   return me === Number(task.requester_id) || me === Number(task.assignee_id);
 }
 
+// 자료실의 문서(53편)를 볼 수 있는가. 전 직원 문서이거나 지금 내 부서의 문서일 때만 true. 새 파일로 바꾸는 것도 볼 수 있으면 된다.
+// 담당자라도 부서를 옮기면 볼 수 없다. 시스템 관리자도 더 보지 못한다.
+export function canReadLibraryDoc(user, doc) {
+  if (!user || !doc) return false;
+  return doc.department_id === null || Number(doc.department_id) === Number(user.departmentId);
+}
+
+// 이 문서를 그만 쓰거나 다시 쓸 수 있는가. 볼 수 있는 담당자만 true.
+export function canManageLibraryDoc(user, doc) {
+  return canReadLibraryDoc(user, doc) && Number(doc.owner_id) === Number(user.id);
+}
+
 // 승인·반려할 수 있는가. 승인자만 true. 요청의 상태(대기 중인지)는 여기서 보지 않는다 — 경로가 DB 의 조건으로 막는다.
 // requester_id <> approver_id 는 DB 가 막지만, 자기 요청을 자기가 처리하는 길은 여기서도 한 번 더 막는다.
 export function canDecideRequest(user, request) {

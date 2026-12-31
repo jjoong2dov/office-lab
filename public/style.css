@@ -95,6 +95,9 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 textarea.short { min-height:90px; } details.card form { margin:0; }
 .card blockquote { margin:0 0 14px; padding:8px 14px; border-left:4px solid var(--accent); background:var(--bg); }
 
+/* 자료실. 지금 쓰는 파일 하나를 크게 */
+.current-file { border:2px solid var(--accent); } .file-name { font-size:24px; font-weight:700; line-height:1.4; margin:0 0 6px; overflow-wrap:anywhere; }
+
 /* 알림. 위쪽 줄의 숫자 둘과 알림함 */
 .alerts { display:flex; gap:18px; margin:0 24px 0 auto; } .alerts a { color:#fff; white-space:nowrap; }
 .alerts span { background:#fff; color:var(--accent); padding:1px 9px; border-radius:999px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }
