@@ -115,7 +115,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), approval-line.js(결재선 규칙 풀기),
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -126,7 +126,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -401,6 +401,20 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - `/password` 에는 세션 CSRF 토큰이 없다. 대신 `Origin` 이나 `Sec-Fetch-Site` 가 와 있는데 다른 사이트면 403 이다.
 - 기록: `password.code`(확인 방법), `password.reset`, `password.change`, `password.wrong`(살아 있는 번호를 틀림. 누구인지 모르므로 `actor_id` 는 비어 있다). 인사 담당이 아닌 사람의 시도와 자기 것을 주려 한 것은 `denied` 다. 번호와 비밀번호는 기록에도 서버 로그에도 없다.
 - 한계: **번호를 준 담당이 본인보다 먼저 그 번호를 쓸 수 있다.** 앱은 막지 못하고 `password.code` 기록만 남는다. `password.reset` 의 `actor_id` 도 번호를 쓴 사람이 정말 본인인지는 말해 주지 않는다. 인사 담당이 한 사람뿐이면 그 사람은 번호를 받을 길이 없다. 아이디를 아는 사람이 일부러 다섯 번 틀려 남의 번호를 버리게 할 수 있다. 보내는 횟수를 막는 속도 제한이 없다. 비밀번호가 바뀌어도 본인에게 알리지 않는다. 지난 번호의 해시는 새 번호를 주거나 누가 그 번호를 써 볼 때까지 남는다. 프록시가 `Host` 를 바꿔 보내면 제대로 보낸 요청도 403 이 된다.
+
+## 내 로그인과 잠깐 멈춤
+
+`내 정보` 의 `내 로그인`(`/me/sessions`)에서 내가 로그인해 있는 곳을 보고 끊는다. 자기 것만 보인다. 담당도 남의 것은 못 본다.
+
+- 브라우저와 운영체제는 `크롬 · 윈도우` 처럼 큰 이름만 `sessions.agent` 에 둔다(`src/user-agent.js`). 브라우저가 스스로 알려 준 이름이라 틀릴 수 있고 장소를 뜻하지 않는다. IP 주소는 저장하지 않는다.
+- 주소에는 따로 만든 번호(`sessions.id`)만 쓴다. 남의 번호는 404, 이미 끊긴 번호는 302 다. 끊긴 로그인은 줄이 없어 누구 것이었는지 모르므로, 없는 번호도 302 다.
+- 끊으면 그 컴퓨터에서 다음에 무엇을 누를 때 로그인 화면이 나온다. 이미 떠 있는 화면과 이미 받은 파일은 거둘 수 없다.
+- 로그인한 지 12시간, 또는 마지막으로 쓴 지 하루가 지나면 끊긴다(지금은 12시간이 먼저 온다). 마지막으로 쓴 때는 1분에 한 번까지만 고친다. 화면이 저절로 보내는 요청에는 `X-Background: 1` 을 붙이며, 쓴 것으로 치지 않는다.
+- 같은 아이디로 첫 번째 틀린 때부터 10분 안에 5번 틀리면 5분 동안 그 아이디의 로그인을 받지 않는다(429). 맞는 비밀번호도 받지 않는다. 5번째 틀린 응답부터 429 다. 멈춘 동안의 시도는 시간을 늘리지 않는다. 맞게 로그인해도 그때까지 센 것은 지우지 않는다. 이미 로그인해 있는 사람은 계속 쓴다. 59편의 번호로 비밀번호를 새로 정하면 풀린다.
+- 없는 아이디도 똑같이 세고 멈추며, 비밀번호 확인과 같은 계산을 한 번 한다. `login_pauses` 에는 아이디 대신 HMAC 만 있고, 열쇠는 `app_secrets` 에 앱이 한 번 만들어 둔다. 비어 있으면 새로 만든다.
+- 시간과 횟수는 `src/auth.js` 위쪽의 `IDLE_MINUTES`, `WRONG_LIMIT`, `WRONG_WINDOW_MINUTES`, `PAUSE_MINUTES` 에 있다.
+- 기록: `session.end`(몇 개인지만. 남의 번호를 끊으려 한 것은 `denied`), `login.pause`(누구인지 남기지 않는다). 멈춘 동안의 시도도 `login.fail` 로 남는다.
+- 한계: **남이 일부러 틀려서 못 들어오게 만들 수 있다.** 5분 뒤 풀리지만, 풀릴 때마다 또 틀려서 되풀이하는 것은 이 규칙만으로 막지 못한다. **아이디 하나하나는 5번을 안 넘기며 이 사람 저 사람 넣어 보는 것도 막지 못한다.** DB 를 통째로 읽은 사람은 열쇠도 같이 얻으므로, 아이디를 넣어 보며 HMAC 을 맞춰 볼 수 있다. 번호를 차례로 넣어 보면 404 와 302 의 차이로 남의 로그인이 몇 개 있는지 짐작할 수 있다(누구인지는 모른다). 시간이 지나 끊긴 로그인은 목록에 안 나오지만 줄은 DB 에 남는다. 새 로그인이 생겨도 본인에게 알리지 않는다.
 
 ## 인사 발령
 
@@ -881,7 +895,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기, 비밀번호 번호 주기·정하기·바꾸기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기, 비밀번호 번호 주기·정하기·바꾸기, 내 로그인 끊기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
@@ -907,7 +921,7 @@ npm run verify-restore -- <백업 폴더> postgres://.../office_lab_restore /srv
 
 백업 한 벌은 폴더 하나다.
 
-- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`)는 표 구조만 있고 내용은 넣지 않는다.
+- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`), 틀린 로그인의 수와 비밀 값(`login_pauses`, `app_secrets`)은 표 구조만 있고 내용은 넣지 않는다.
 - `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글), `approval_attachments`(결재), `library_files`(자료실의 모든 버전) 행이 가리키는 파일만 넣는다.
 - `manifest.json` — 만든 시각, 원본 DB, 적용된 migration 목록, 표마다 행 수와 내용 지문(md5), 첨부 파일마다 저장 이름·크기·sha256, 두 묶음의 sha256.
 

@@ -1,11 +1,12 @@
 import express from 'express';
-import { verifyPassword, createSession, destroySession, requireLogin } from '../auth.js';
+import { checkPassword, createSession, destroySession, requireLogin } from '../auth.js';
 import { withTransaction } from '../db.js';
 import { employed } from '../employed.js';
 import { record } from '../audit.js';
 import { canSeeOverview } from '../overview.js';
 import { layout, esc } from '../views.js';
 import { loginPage, keptFrom } from '../login-page.js';
+import { PAUSED_MESSAGE, countWrong, dropOldPauses, isPaused, pauseKey } from '../login-pauses.js';
 import { safeNext } from '../safe-next.js';
 import { SOURCES, loadTodos } from '../todos.js';
 import { dayText } from './tasks.js';
@@ -23,32 +24,53 @@ export function homeRoutes(pool) {
   });
 
   r.post('/login', async (req, res) => {
-    const { username = '', password = '', next, kept_action: action, kept_note: note } = req.body || {};
-    const { rows } = await pool.query(
+    const { next, kept_action: action, kept_note: note } = req.body || {};
+    const [username, password] = ['username', 'password'].map((k) => (typeof req.body?.[k] === 'string' ? req.body[k] : ''));
+    const outcome = await tryLogin(req, res, username, password);
+    if (outcome === 'ok') return res.redirect(safeNext(next));
+    const [status, error] = outcome === 'paused' ? [429, PAUSED_MESSAGE] : [401, '아이디 또는 비밀번호가 맞지 않습니다.'];
+    res.status(status).send(loginPage(req, { error, username, next, kept: keptFrom(action, note) }));
+  });
+
+  // 'ok'(세션을 만들었다), 'wrong', 'paused'(여러 번 틀려 멈춤. 60편). 있는 아이디인지는 답으로도 걸리는 시간으로도 알리지 않는다.
+  async function tryLogin(req, res, username, password) {
+    // 실패 기록에는 누구인지 남기지 않는다 (적어 넣은 아이디도, 그 아이디가 실제로 있는지도).
+    const failed = (db) => record(db, req, { action: 'login.fail', result: 'denied', actorId: null });
+    const key = await pauseKey(pool, username);
+    if (await isPaused(pool, key)) {   // 멈춘 동안에는 비밀번호를 견주지 않는다. 맞는지 틀리는지 짐작할 것이 없다
+      await failed(pool);
+      return 'paused';
+    }
+    const { rows: [user] } = username.includes('\0') ? { rows: [] } : await pool.query(   // \0 은 DB 가 받지 못하는 글자
       `SELECT u.id, u.password_hash, ${employed('u')} AS employed FROM users u WHERE u.username = $1`, [username]);
     // 퇴사한 사람과 첫날 전인 사람은 비밀번호가 맞아도 들여보내지 않는다. 응답은 비밀번호가 틀렸을 때와 같다 (어느 쪽인지 알려 주지 않는다).
-    let ok = rows[0] && await verifyPassword(password, rows[0].password_hash) && rows[0].employed;
-    if (ok) {
+    let outcome = await checkPassword(password, user?.password_hash) && user.employed ? 'ok' : 'wrong';
+    if (outcome === 'ok') {
       // 세션을 만드는 것과 기록을 한 트랜잭션에 넣는다. 아직 req.user 가 없으므로 누구인지는 직접 준다.
       // 확인하는 사이에 비밀번호가 바뀌었으면 들여보내지 않는다 (59편). 줄을 잠그므로, 로그인을 모두 끊을 때 옛 비밀번호로 막 생기던 세션이 빠져나가지 않는다.
-      ok = await withTransaction(pool, async (client) => {
+      // 확인하는 사이에 멈췄어도 들여보내지 않는다 (60편). 한꺼번에 많이 보내도 5번을 넘겨 맞혀 볼 수 없다.
+      outcome = await withTransaction(pool, async (client) => {
         const { rowCount } = await client.query(
-          'SELECT 1 FROM users WHERE id = $1 AND password_hash = $2 FOR SHARE', [rows[0].id, rows[0].password_hash]);
-        if (rowCount === 0) return false;
-        await createSession(client, res, rows[0].id);
-        await record(client, req, { action: 'login.ok', resourceType: 'user', resourceId: rows[0].id, result: 'ok', actorId: rows[0].id });
-        return true;
+          'SELECT 1 FROM users WHERE id = $1 AND password_hash = $2 FOR SHARE', [user.id, user.password_hash]);
+        if (rowCount === 0) return 'wrong';
+        if (await isPaused(client, key, { lock: true })) {
+          await failed(client);
+          return 'paused';
+        }
+        await createSession(client, req, res, user.id);
+        await record(client, req, { action: 'login.ok', resourceType: 'user', resourceId: user.id, result: 'ok', actorId: user.id });
+        return 'ok';
       });
     }
-    if (!ok) {
-      // 실패 기록에는 누구인지 남기지 않는다 (적어 넣은 아이디도, 그 아이디가 실제로 있는지도).
-      await record(pool, req, { action: 'login.fail', result: 'denied', actorId: null });
-      return res.status(401).send(loginPage(req, {
-        error: '아이디 또는 비밀번호가 맞지 않습니다.', username, next, kept: keptFrom(action, note),
-      }));
-    }
-    res.redirect(safeNext(next));
-  });
+    if (outcome !== 'wrong') return outcome;
+    await dropOldPauses(pool);
+    return withTransaction(pool, async (client) => {
+      const counted = await countWrong(client, key);
+      await failed(client);
+      if (counted === 'started') await record(client, req, { action: 'login.pause', actorId: null });
+      return counted === 'counted' ? 'wrong' : 'paused';
+    });
+  }
 
   r.post('/logout', async (req, res) => {
     await destroySession(pool, req, res);
@@ -72,7 +94,7 @@ ${todoSection(items, failed)}
 ${canSeeOverview(req.user) ? '<p><a class="btn" href="/overview">한눈에 보기</a></p>' : ''}
 <details class="card"><summary>내 정보</summary>
 <dl><dt>아이디</dt><dd>${esc(req.user.username)}</dd><dt>소속</dt><dd>${esc(req.user.departmentName)}</dd><dt>직급</dt><dd>${esc(req.user.title)}</dd></dl>
-<p><a href="/me/password">내 비밀번호 바꾸기</a></p></details>
+<p><a href="/me/password">내 비밀번호 바꾸기</a> · <a href="/me/sessions">내 로그인</a></p></details>
 <details class="card"><summary>소속 이력</summary>
 <table><thead><tr><th>부서</th><th>직급</th><th>시작일</th><th>종료일 <small>(이날부터 다른 소속)</small></th></tr></thead><tbody>
 ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}</td><td>${esc(a.starts_on)}</td>

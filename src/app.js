@@ -57,6 +57,7 @@ import { countRoutes } from './routes/counts.js';
 import { closingRoutes } from './routes/closing.js';
 import { onboardingRoutes } from './routes/onboarding.js';
 import { passwordRoutes } from './routes/passwords.js';
+import { sessionRoutes } from './routes/sessions.js';
 import { peopleRoutes } from './routes/people.js';
 import { peopleImportRoutes } from './routes/people-import.js';
 import { personnelRoutes } from './routes/personnel.js';
@@ -152,6 +153,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(onboardingRoutes(pool));
   app.use(peopleImportRoutes(pool));   // /people/:id 보다 먼저 와야 /people/import 를 직원 번호로 읽지 않는다
   app.use(passwordRoutes(pool));
+  app.use(sessionRoutes(pool));
   app.use(peopleRoutes(pool));
   app.use(personnelRoutes(pool));
   app.use(workCheckRoutes(pool));

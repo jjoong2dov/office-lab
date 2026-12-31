@@ -7,8 +7,10 @@ import { spawn } from 'node:child_process';
 export const MANIFEST_VERSION = 1;
 
 // 표 구조만 백업하고 내용은 넣지 않는 표: 로그인 세션, 명단 미리 보기의 줄(58편. 넣기 전의 이름과 아이디이고 곧 지울 것이다),
-// 비밀번호를 다시 정하는 번호(59편. 오래된 백업을 되살렸을 때 옛 번호가 살아나지 않게).
-export const NO_DATA_TABLES = ['sessions', 'people_import_rows', 'password_resets'];
+// 비밀번호를 다시 정하는 번호(59편. 오래된 백업을 되살렸을 때 옛 번호가 살아나지 않게),
+// 틀린 로그인의 수와 그것에 쓰는 비밀 값(60편. 비밀 값은 앱이 새로 만든다).
+// backup.js 의 pg_dump 와 아래 SKIP_TABLES 가 모두 이 목록을 쓴다. 표가 늘면 여기에만 더한다.
+export const NO_DATA_TABLES = ['sessions', 'people_import_rows', 'password_resets', 'login_pauses', 'app_secrets'];
 
 // 행 수·내용을 남기지 않는 표: migration 기록(따로 목록으로 남긴다)과 내용을 백업하지 않는 표.
 export const SKIP_TABLES = ['schema_migrations', ...NO_DATA_TABLES];

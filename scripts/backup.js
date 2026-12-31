@@ -5,7 +5,7 @@
 //  - DB 스냅숏 하나를 열어 두고(pg_export_snapshot), pg_dump 와 목록표의 행 수·첨부 목록을 모두 그 스냅숏에서 읽는다.
 //  - 파일 묶음에는 그 스냅숏의 첨부 행(attachments, approval_attachments, library_files)이 가리키는 파일만 넣는다. 백업 도중 새로 올라온 파일은 다음 백업에 들어간다.
 //    (파일은 디스크에 먼저 쓰고 행을 나중에 넣으므로, 스냅숏에 있는 행의 파일은 이미 디스크에 있다.)
-// 세션(sessions), 명단 미리 보기의 줄(people_import_rows), 비밀번호 번호(password_resets)는 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
+// 세션(sessions), 명단 미리 보기의 줄(people_import_rows), 비밀번호 번호(password_resets), 틀린 로그인의 수와 비밀 값(login_pauses, app_secrets)은 표 구조만 넣고 내용은 넣지 않는다. 복원한 시스템에서는 모두 다시 로그인한다.
 // 다 만든 뒤에야 폴더 이름을 <시각> 으로 바꾼다. 중간에 실패하면 .partial 폴더를 지우고 오류를 낸다.
 import fs from 'node:fs';
 import os from 'node:os';

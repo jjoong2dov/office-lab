@@ -3,10 +3,11 @@
 // 잠그는 순서는 늘 사용자 → 번호다. 시간은 DB 시계로 재고, 잠금을 기다린 뒤의 때를 보도록 clock_timestamp() 를 쓴다.
 import crypto from 'node:crypto';
 import { record } from './audit.js';
-import { endOtherSessions, endSessions, hashPassword, verifyPassword } from './auth.js';
+import { checkPassword, endOtherSessions, endSessions, hashPassword, verifyPassword } from './auth.js';
 import { COMMON_PASSWORDS } from './common-passwords.js';
 import { withTransaction } from './db.js';
 import { employed } from './employed.js';
+import { clearPause } from './login-pauses.js';
 
 export const CODE_MINUTES = 15;
 export const WRONG_MAX = 5;
@@ -67,9 +68,6 @@ export async function issueCode(pool, { userId, checkedHow, issueKey, req }) {
   });
 }
 
-// 견줄 번호가 없을 때도 같은 만큼 계산한다. 답하는 시간으로 아이디가 있는지 알기 어렵게.
-const decoy = hashPassword(crypto.randomBytes(16).toString('hex'));
-
 // 살아 있는 번호가 있는 재직 중인 사람과 그 번호를 잠근다. 없으면 null.
 async function lockLive(client, username) {
   if (username.includes('\0')) return null;   // DB 가 받지 못하는 글자
@@ -89,7 +87,7 @@ export async function resetPassword(pool, { username: rawName, code: rawCode, pa
   // 트랜잭션 안에서 오류를 던지면 틀린 횟수까지 되돌려진다. 할 말을 돌려받아, 저장한 뒤에 알린다.
   const problem = await withTransaction(pool, async (client) => {
     const live = await lockLive(client, username);
-    const same = await verifyPassword(readCode(rawCode), live && !live.over ? live.code_hash : await decoy);
+    const same = await checkPassword(readCode(rawCode), live && !live.over ? live.code_hash : null);   // 견줄 번호가 없을 때도 같은 만큼 계산한다
     if (!live) return SAME_ANSWER;
     if (live.over) {
       await client.query('UPDATE password_resets SET void_at = clock_timestamp(), code_hash = NULL WHERE id = $1', [live.id]);
@@ -109,6 +107,7 @@ export async function resetPassword(pool, { username: rawName, code: rawCode, pa
     await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [live.user_id, await hashPassword(password)]);
     await client.query('UPDATE password_resets SET used_at = clock_timestamp(), code_hash = NULL WHERE id = $1', [live.id]);
     await endSessions(client, live.user_id);
+    await clearPause(client, username);   // 여러 번 틀려 멈춰 있었으면 푼다 (60편)
     await record(client, req, { action: 'password.reset', resourceType: 'user', resourceId: live.user_id, actorId: live.user_id });
     return null;
   });

@@ -172,7 +172,7 @@ ${CONTACTS.map((c) => `<label>${labelOf(c.name)} <small>(${c.hint})</small> <inp
     res.status(status).send(layout(req, {
       title: `${person.display_name} 직원 정보`, active: 'people',
       body: `<p class="meta"><a href="/people">직원</a></p>
-<div class="bar"><h1>${esc(person.display_name)} ${esc(person.title)}${state}</h1><div class="row">${self ? '<a class="btn" href="#edit">고치기</a><a class="btn ghost" href="/me/password">내 비밀번호 바꾸기</a>' : ''}${hr ? `<a class="btn ghost" href="/people/requests">처리할 요청${pending > 0 ? ` ${pending}건` : ''}</a>` : ''}</div></div>
+<div class="bar"><h1>${esc(person.display_name)} ${esc(person.title)}${state}</h1><div class="row">${self ? '<a class="btn" href="#edit">고치기</a><a class="btn ghost" href="/me/password">내 비밀번호 바꾸기</a><a class="btn ghost" href="/me/sessions">내 로그인</a>' : ''}${hr ? `<a class="btn ghost" href="/people/requests">처리할 요청${pending > 0 ? ` ${pending}건` : ''}</a>` : ''}</div></div>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <section class="card"><dl class="fields">${visibleFields(person).map((f) => `<dt>${f.label}</dt><dd data-field="${f.name}">${orNone(person[f.name])}</dd>`).join('\n')}</dl></section>
 ${person.can_personal && !self ? '<p class="meta">이 화면을 연 것은 기록에 남습니다. 연락처는 본인만 고칩니다.</p>' : ''}
