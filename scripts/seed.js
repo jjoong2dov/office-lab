@@ -46,6 +46,8 @@ export const ROLES = [
   ['choi', 'payer'],   // 38편. 공급처의 명세서와 지급을 적는다. 다른 화면의 원가는 보지 못한다.
   ['yoon', 'pay_approver'],   // 38편. 지급을 승인한다. 자기가 요청한 지급은 승인하지 못한다.
   ['yoon', 'hr_manager'],   // 42편. 입사 예정자를 넣고 계정을 만든다. 시스템 관리자(choi)와 다른 사람이다.
+  ['choi', 'payroll_manager'],   // 47편. 월급을 계산하고 금액을 적는다. 시스템 관리자라서가 아니라 이 역할이 있어서 본다.
+  ['yoon', 'payroll_approver'],   // 47편. 월급 화면을 본다. 확정은 48편에서 한다.
 ];
 
 // 입사일 (17편)
@@ -56,6 +58,10 @@ export const HIRED_ON = {
 
 // 직원 연락처 (43편): 회사 안 번호, 휴대전화, 개인 이메일, 주소. i 는 USERS 의 순서다. 모두 지어낸 것이다.
 export const contactOf = (username, i) => [String(101 + i), `010-0000-${String(i + 1).padStart(4, '0')}`, `${username}@example.com`, `가온시 나래로 ${i + 1}`];
+
+// 급여 조건과 요율 (47편). 모두 지어낸 숫자다. 이 숫자로 월급을 주면 안 된다. 기본급은 직급마다, 고정 수당은 모두 같다.
+export const PAY_TERMS = { from: '2026-01-01', base: { 사원: 2400000, 대리: 2800000, 과장: 3400000, 팀장: 4200000 }, allowance: 200000 };
+export const PAY_RATES = [['a', '2026-01-01', '0.0400'], ['b', '2026-01-01', '0.0100']];
 
 // 연차 발생 규칙: 적용 시작일, 몇 년부터, 일수. 적용 시작일이 같은 줄들이 규칙 한 벌이다. 계산을 보여 주려고 지어낸 가상 규칙이다.
 export const LEAVE_RULES = [
@@ -471,6 +477,18 @@ export async function seed(pool) {
       `UPDATE people p SET ext = $2, phone = $3, email = $4, address = $5 FROM users u
         WHERE u.id = p.user_id AND u.username = $1 AND p.ext || p.phone || p.email || p.address = ''
           AND NOT EXISTS (SELECT 1 FROM people_changes c WHERE c.user_id = p.user_id)`, [username, ...contactOf(username, i)]);
+  }
+  // 급여 조건은 하나도 없는 사람에게만, 요율은 하나도 없는 공제에만 넣는다. 적은 사람은 비워 둔다.
+  for (const [username, , title] of USERS) {
+    await pool.query(
+      `INSERT INTO pay_terms(user_id, from_month, base, allowance) SELECT u.id, $2::date, $3, $4 FROM users u
+        WHERE u.username = $1 AND NOT EXISTS (SELECT 1 FROM pay_terms t WHERE t.user_id = u.id)`,
+      [username, PAY_TERMS.from, PAY_TERMS.base[title], PAY_TERMS.allowance]);
+  }
+  for (const row of PAY_RATES) {
+    await pool.query(
+      `INSERT INTO pay_rates(code, from_month, rate) SELECT $1::text, $2::date, $3::numeric
+        WHERE NOT EXISTS (SELECT 1 FROM pay_rates WHERE code = $1::text)`, row);
   }
   await withTransaction(pool, async (client) => {
     const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;

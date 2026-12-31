@@ -16,7 +16,8 @@ export const FIELDS = { regular: '정한 시간 안', extra: '정한 시간 밖'
 export const REASON_MAX = 200;
 export const LEAVE_DAY = 480;      // 휴가 하루의 분. 반차는 그 반이다
 const DAY_MAX = 1440;
-export const LOOK = '확인: ';      // 근거 문장이 이렇게 시작하면 화면이 '확인' 딱지를 붙인다
+const ABSENT = '결근으로 확인';   // 근거에 이 줄이 있으면 결근한 날이다. 마감본에 저장되고, 월급(47편)이 이것으로 결근 일수를 센다
+export const LOOK ='확인: ';      // 근거 문장이 이렇게 시작하면 화면이 '확인' 딱지를 붙인다
 
 // 업무 오류. 경로가 status 로 답하고 message 를 화면에 보여 준다.
 export class WorkMonthError extends Error {
@@ -77,7 +78,7 @@ export function countDay({ punches, leave, verdicts, rules }) {
   if (fullLeave) basis.push('유급휴가 하루');
   if (halfLeave) basis.push({ am: '오전 반차', pm: '오후 반차' }[leave.half] ?? '반차(오전·오후 모름)');
   if (from !== null || to !== null) basis.push(`기록 ${from ?? '없음'}~${to ?? '없음'}`);
-  if (absent) basis.push('결근으로 확인');
+  if (absent) basis.push(ABSENT);
   for (const v of decided) {
     if (v.verdict === 'fixed') basis.push(`${KINDS[v.kind]}: 실제 출근·퇴근을 ${v.start_at}~${v.end_at} 로 확인${v === fixed ? '' : ' (뒤의 결론이 있어 쓰지 않음)'}`);
     else if (v.verdict === 'worked') basis.push(`${KINDS[v.kind]}: ${v.start_at}~${v.end_at} 에 일한 것으로 확인`);
@@ -196,6 +197,20 @@ export async function readWorkMonth(db, viewer, { month: rawMonth, userId = null
     changed: closing ? await changedAfter(db, { closing, month, today, people: visible, saved: days }) : [],
     remaining: withRemaining && !closing ? remainingOf(days, await pendingIn(db, month)).map((r) => ({ ...r, person: names.get(r.userId) })) : [],
   };
+}
+
+// 마감한 달의 사람마다 합계(정정을 더한 값, 분)와 결근 일수 (47편). 마감하지 않았으면 null, 마감본에 없는 사람은 나오지 않는다.
+// 모두의 것을 읽는다. 볼 수 있는 사람인지는 부르는 쪽이 먼저 본다.
+export async function closedWorkOf(db, month) {
+  const closing = await findClosing(db, month);
+  if (!closing) return null;
+  const people = await peopleOf(db);
+  const adjustments = await adjustmentsOf(db, closing, people);
+  return new Map([...await savedMonth(db, closing, people)].map(([userId, days]) => {
+    const fixes = adjustments.get(userId) ?? [];
+    const totals = Object.keys(FIELDS).map((k) => [k, sumOf(days, k) + sumOf(fixes.filter((a) => a.field === k), 'minutes')]);
+    return [userId, { ...Object.fromEntries(totals), absent: days.filter((d) => d.basis.split('\n').includes(ABSENT)).length }];
+  }));
 }
 
 // ── 마감 ─────────────────────────────────────

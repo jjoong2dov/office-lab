@@ -400,6 +400,17 @@ export function canAdjustWorkMonth(user, person) {
   return Boolean(person) && isHr(user) && !same(person.user_id, user.id);
 }
 
+// 월급(47편)을 계산하고, 급여 조건과 요율을 넣고, 수당과 기타 줄을 적을 수 있는가. roles 에 payroll_manager 가 있을 때만 true.
+// 직원 정보의 업무 칸(사번, 입사일)도 모두의 것을 본다. 개인 칸은 아니다 (people-fields.js).
+export function canManagePayroll(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('payroll_manager'));
+}
+
+// 월급 화면을 볼 수 있는가. 급여 담당과 급여 확정(payroll_approver)만 true. 시스템 관리자도, 인사 담당도, 본인도 아니다.
+export function canReadPayroll(user) {
+  return canManagePayroll(user) || Boolean(user && Array.isArray(user.roles) && user.roles.includes('payroll_approver'));
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

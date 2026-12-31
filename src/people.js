@@ -32,7 +32,7 @@ export async function listPeople(db, viewer, { q = '' } = {}) {
   if (q !== '') params.push(q);
   return (await db.query(
     `SELECT u.id, ${FIELD_COLUMNS} ${FROM}
-      WHERE ${employed('u')}${q === '' ? '' : ` AND ${matches('$5')}`} ORDER BY d.id, u.id`, params)).rows;
+      WHERE ${employed('u')}${q === '' ? '' : ` AND ${matches('$6')}`} ORDER BY d.id, u.id`, params)).rows;
 }
 
 // 한 사람. 재직 중이 아닌 사람(퇴사했거나 첫날 전)은 인사 담당에게만 있다. 없으면 null.
@@ -41,7 +41,7 @@ export async function findPerson(db, viewer, rawId) {
   if (id === null) return null;
   const { rows: [person] } = await db.query(
     `SELECT u.id, u.status, ${employed('u')} AS employed, ${FIELD_COLUMNS} ${FROM}
-      WHERE u.id = $5 AND (${employed('u')} OR $4::boolean)`, [...viewerParams(viewer), id]);
+      WHERE u.id = $6 AND (${employed('u')} OR $4::boolean)`, [...viewerParams(viewer), id]);
   return person ?? null;
 }
 
