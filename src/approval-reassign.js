@@ -2,6 +2,7 @@
 // 제목·본문·올린 사람은 밖으로 내보내지 않는다. 관리자는 문서를 볼 수 없는 사람이다.
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { employed } from './employed.js';
 import { notifyHanded } from './notifications.js';
 
 // 업무 오류. 경로가 status 로 답하고 message 를 화면에 보여 준다.
@@ -42,7 +43,7 @@ export async function reassignStep(pool, { docId, toUserId, req } = {}) {
 
     // 확인한 뒤 저장 전에 퇴사하지 않게 받을 사람을 잠근다.
     const to = toUserId === null ? undefined : (await client.query(
-      `SELECT id FROM users WHERE id = $1 AND status = 'active' FOR SHARE`, [toUserId])).rows[0];
+      `SELECT u.id FROM users u WHERE u.id = $1 AND ${employed('u')} FOR SHARE`, [toUserId])).rows[0];
     if (!to) throw new ReassignError(400, '재직 중인 사람을 골라 주세요.');
     const taken = [doc.requester_id, ...steps.flatMap((s) => [s.approver_id, s.assignee_id])];
     // 둘 중 어느 쪽인지는 알려 주지 않는다. 관리자는 누가 올렸는지 볼 수 없다.

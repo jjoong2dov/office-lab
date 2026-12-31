@@ -8,10 +8,11 @@ import { canManageUsers } from '../policy.js';
 import { transferUser, offboardUser } from '../org.js';
 import { listStuckSteps, reassignStep, ReassignError } from '../approval-reassign.js';
 import { record } from '../audit.js';
+import { beforeStart, employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const TITLE_MAX = 50;
-const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당', form_admin: '양식 관리자', leave_admin: '연차 담당', card_admin: '카드 담당', stock_admin: '재고 담당', count_approver: '재고 조사 승인자', cost_viewer: '원가 담당', closer: '마감 담당', payer: '지급 담당', pay_approver: '지급 승인자' };
+const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당', form_admin: '양식 관리자', leave_admin: '연차 담당', card_admin: '카드 담당', stock_admin: '재고 담당', count_approver: '재고 조사 승인자', cost_viewer: '원가 담당', closer: '마감 담당', payer: '지급 담당', pay_approver: '지급 승인자', hr_manager: '인사 담당' };
 // 변경을 하는 주소 (/admin 뒤쪽). 관리자가 아닌 사람의 시도를 기록할 때 쓴다.
 const CHANGE_PATH = /^\/users\/(\d{1,15})\/(transfer|offboard)\/?$/i;
 const REASSIGN_PATH = /^\/approvals\/(\d{1,15})\/reassign\/?$/i;
@@ -26,7 +27,10 @@ function fmtWait(seconds) {
   if (m < 24 * 60) return `${Math.floor(m / 60)}시간 ${m % 60}분`;
   return `${Math.floor(m / 1440)}일 ${Math.floor((m % 1440) / 60)}시간`;
 }
-const statusTag = (status) => (status === 'left' ? '<span class="tag gray">퇴사</span>' : '<span class="tag">재직</span>');
+const statusTag = (u) => {
+  if (u.status === 'left') return '<span class="tag gray">퇴사</span>';
+  return u.before_start ? `<span class="tag amber">첫날 전</span> <span class="meta">${u.starts_on} 부터</span>` : '<span class="tag">재직</span>';
+};
 const roleTags = (roles) => roles.map((r) => `<span class="tag amber">${esc(ROLE_LABELS[r] || r)}</span>`).join(' ');
 
 export function adminRoutes(pool) {
@@ -61,7 +65,7 @@ export function adminRoutes(pool) {
     if (id === null) return null;
     const { rows } = await pool.query(
       `SELECT u.id, u.username, u.display_name, u.title, u.status, u.department_id, d.name AS department_name,
-              to_char(u.left_on, 'YYYY-MM-DD') AS left_on,
+              to_char(u.left_on, 'YYYY-MM-DD') AS left_on, to_char(u.starts_on, 'YYYY-MM-DD') AS starts_on, ${beforeStart('u')} AS before_start,
               ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role) AS roles
          FROM users u JOIN departments d ON d.id = u.department_id
         WHERE u.id = $1`, [id]);
@@ -77,7 +81,7 @@ export function adminRoutes(pool) {
         WHERE a.user_id = $1
         ORDER BY a.starts_on DESC, a.id DESC`, [user.id]);
     const { rows: depts } = await pool.query('SELECT id, name FROM departments ORDER BY id');
-    const active = user.status === 'active';
+    const active = user.status !== 'left' && !user.before_start;
     const isMe = Number(user.id) === req.user.id;
     const deptId = String(form.department_id ?? user.department_id);
     const title = form.title ?? user.title;
@@ -88,7 +92,7 @@ export function adminRoutes(pool) {
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 <div class="card"><h2>계정</h2>
 <dl><dt>아이디</dt><dd>${esc(user.username)}</dd><dt>소속</dt><dd>${esc(user.department_name)}</dd><dt>직급</dt><dd>${esc(user.title)}</dd>
-<dt>상태</dt><dd>${statusTag(user.status)}${user.left_on ? ` <span class="meta">${esc(user.left_on)} 부터 직원이 아님</span>` : ''}</dd>
+<dt>상태</dt><dd>${statusTag(user)}${user.left_on ? ` <span class="meta">${esc(user.left_on)} 부터 직원이 아님</span>` : ''}</dd>
 <dt>역할</dt><dd>${user.roles.length ? roleTags(user.roles) : '<span class="meta">없음</span>'}</dd></dl></div>
 <h2>소속 이력</h2>
 <table><thead><tr><th>부서</th><th>직급</th><th>시작일</th><th>종료일 <small>(이날부터 다른 소속)</small></th></tr></thead><tbody>
@@ -111,7 +115,7 @@ ${isMe ? '<p class="notice">자기 자신은 퇴사 처리할 수 없습니다. 
 <form class="inline" method="post" action="/admin/users/${user.id}/offboard">
 ${csrfField(req)}
 <button class="danger">퇴사 처리</button>
-</form>`}</div>` : '<p class="notice">퇴사한 사람입니다. 부서 이동과 퇴사 처리를 할 수 없습니다.</p>'}`,
+</form>`}</div>` : `<p class="notice">${user.before_start ? '아직 첫날 전인 사람입니다. 오지 않게 됐으면 인사 담당이 입사 준비에서 취소합니다.' : '퇴사한 사람입니다.'} 부서 이동과 퇴사 처리를 할 수 없습니다.</p>`}`,
     });
   }
 
@@ -126,6 +130,7 @@ ${csrfField(req)}
   r.get('/admin/users', async (req, res) => {
     const { rows } = await pool.query(
       `SELECT u.id, u.username, u.display_name, u.title, u.status, d.name AS department_name,
+              to_char(u.starts_on, 'YYYY-MM-DD') AS starts_on, ${beforeStart('u')} AS before_start,
               ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role) AS roles
          FROM users u JOIN departments d ON d.id = u.department_id
         ORDER BY u.status = 'left', d.id, u.id`);
@@ -135,7 +140,7 @@ ${csrfField(req)}
 <p class="lead">부서 이동과 퇴사 처리를 한다. 이 화면을 쓸 수 있다고 다른 부서의 글이 보이지는 않는다.</p>
 <table><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>직급</th><th>상태</th><th>역할</th></tr></thead><tbody>
 ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}</a></td><td>${esc(u.username)}</td>
-<td>${esc(u.department_name)}</td><td>${esc(u.title)}</td><td>${statusTag(u.status)}</td><td>${roleTags(u.roles)}</td></tr>`).join('\n')}
+<td>${esc(u.department_name)}</td><td>${esc(u.title)}</td><td>${statusTag(u)}</td><td>${roleTags(u.roles)}</td></tr>`).join('\n')}
 </tbody></table>`,
     }));
   });
@@ -183,7 +188,7 @@ ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}
     const { rows: people } = await pool.query(
       `SELECT u.id, u.display_name, u.title, d.name AS department_name
          FROM users u JOIN departments d ON d.id = u.department_id
-        WHERE u.status = 'active' ORDER BY d.name, u.display_name`);
+        WHERE ${employed('u')} ORDER BY d.name, u.display_name`);
     const options = people.map((u) => `<option value="${u.id}">${esc(u.display_name)} ${esc(u.title)} (${esc(u.department_name)})</option>`).join('');
     const row = (s) => `<tr data-doc-id="${s.id}"><td>${s.id}</td><td>${esc(s.form_name)}</td><td>${s.step_no}단계</td>
 <td>${esc(s.assignee_name)}</td><td>${fmtWait(s.waited_seconds)}</td>

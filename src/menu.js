@@ -15,6 +15,7 @@ export const MENU = [
   { key: 'expenses', label: '경비', href: '/expenses' },
   { key: 'cards', label: '카드 내역', href: '/cards' },
   { key: 'rooms', label: '회의실', href: '/rooms' },
+  { key: 'onboarding', label: '입사 준비', href: '/onboarding', count: 'onboarding' },   // 숫자는 내 부서가 맡았고 끝낼 날이 됐거나 지난 일
   { key: 'orders', label: '주문', href: '/orders' },
   { key: 'returns', label: '반품', href: '/returns' },
   { key: 'sales', label: '판매', href: '/sales', visible: canReadSales, count: 'unrecorded' },   // 숫자는 아직 판매로 적지 않은 출하

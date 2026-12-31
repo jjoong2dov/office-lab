@@ -1,10 +1,11 @@
-// 조직: 소속 이력(org_assignments)과 부서장(department_heads)을 바꾸는 일, 퇴사 처리는 이 파일에만 둔다.
-// 세 변경 모두 기록(audit_events)을 같은 트랜잭션에서 남긴다. 변경이 되돌려지면 기록도 남지 않는다.
+// 조직: 소속 이력(org_assignments)과 부서장(department_heads)을 바꾸는 일, 퇴사 처리, 새 직원의 계정은 이 파일에만 둔다.
+// 부서 이동, 퇴사 처리, 부서장 변경은 모두 기록(audit_events)을 같은 트랜잭션에서 남긴다. 변경이 되돌려지면 기록도 남지 않는다.
 // req 는 그 변경을 시킨 요청이다 (누가·어느 요청인지 기록에 쓴다). 스크립트처럼 요청이 없으면 주지 않는다 — 그때 기록의 actor_id 는 NULL 이다.
 // 기간은 starts_on 부터 ends_on 전날까지다 (ends_on 당일은 포함하지 않는다). ends_on 이 NULL 이면 지금 소속이다.
 
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { employed } from './employed.js';
 
 // 날짜는 'YYYY-MM-DD' 글자로 맞춘다. Date 를 받으면 그 날짜(로컬 기준)로 바꾼다.
 function toDay(v) {
@@ -112,6 +113,30 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
   }
 }
 
+// 새 직원의 계정과 소속 이력. 첫날(startsOn)부터 로그인할 수 있고, 소속과 입사일도 그날부터다. 번호를 돌려준다.
+// 이미 있는 아이디면 아무것도 넣지 않고 null. 부르는 쪽(onboarding.js)의 트랜잭션 안에서만 부르고, 기록도 그쪽이 남긴다.
+export async function createNewUser(client, { username, passwordHash, displayName, title, departmentId, startsOn }) {
+  const { rows: [user] } = await client.query(
+    `INSERT INTO users(username, display_name, title, password_hash, department_id, starts_on, hired_on)
+     VALUES ($1, $2, $3, $4, $5, $6::date, $6::date) ON CONFLICT (username) DO NOTHING RETURNING id`,
+    [username, displayName, title, passwordHash, departmentId, startsOn]);
+  if (!user) return null;
+  await client.query(
+    'INSERT INTO org_assignments(user_id, department_id, title, starts_on) VALUES ($1, $2, $3, $4::date)', [user.id, departmentId, title, startsOn]);
+  return user.id;
+}
+
+// 오지 않은 새 직원의 계정을 막는다. 퇴사 처리와 같은 상태(left)가 되고, 열린 소속은 시작한 날로 닫아 길이 0 의 줄로 남는다.
+// 하루도 직원이 아니었으므로 left_on 도 그 시작한 날이다. 이미 퇴사 처리한 계정이면 그대로 둔다. 부르는 쪽의 트랜잭션 안에서만 부른다.
+export async function closeNewUser(client, { userId }) {
+  const { rows: [user] } = await client.query('SELECT status FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  if (user.status === 'left') return;
+  const { rows: [closed] } = await client.query(
+    'UPDATE org_assignments SET ends_on = starts_on WHERE user_id = $1 AND ends_on IS NULL RETURNING ends_on::text AS day', [userId]);
+  await client.query(`UPDATE users SET status = 'left', left_on = $2::date WHERE id = $1`, [userId, closed.day]);
+  await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+}
+
 // 부서장을 바꾼다. 한 트랜잭션에서
 //   1) 열린 부서장 줄을 ends_on = onDate 로 닫고  2) userId 가 있으면 onDate 부터 새 줄을 연다 (userId 가 null 이면 공석).
 // 부서장이 될 사람은 재직 중이고 지금 그 부서에 있어야 한다. onDate 를 주지 않으면 오늘이다.
@@ -127,9 +152,9 @@ export async function setDepartmentHead(pool, { departmentId, userId, onDate, re
     // 확인한 뒤 저장 전에 퇴사하거나 부서를 옮기지 않게 사용자 줄도 잠근다.
     let user = null;
     if (userId !== null) {
-      user = (await client.query('SELECT id, display_name, department_id, status FROM users WHERE id = $1 FOR SHARE', [userId])).rows[0];
+      user = (await client.query(`SELECT u.id, u.display_name, u.department_id, ${employed('u')} AS employed FROM users u WHERE u.id = $1 FOR SHARE`, [userId])).rows[0];
       if (!user) throw new Error('없는 사용자입니다.');
-      if (user.status !== 'active') throw new Error('퇴사한 사람은 부서장이 될 수 없습니다.');
+      if (!user.employed) throw new Error('퇴사한 사람이나 첫날 전인 사람은 부서장이 될 수 없습니다.');
       if (String(user.department_id) !== String(dept.id)) throw new Error('그 부서에 있는 사람만 부서장이 될 수 있습니다. 부서를 먼저 옮기세요.');
     }
 

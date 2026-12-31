@@ -3,6 +3,7 @@
 import { isDay, seoulToday } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { employed } from './employed.js';
 import { leaveBalance, leavePeriod } from './leave-calc.js';
 
 export const REASON_MAX = 200;
@@ -28,7 +29,7 @@ export async function findLeaveUser(db, id) {
 
 // 재직 중인 모든 사람
 export async function listLeaveUsers(db) {
-  return (await db.query(`${USER} WHERE u.status = 'active' ORDER BY d.id, u.id`)).rows;
+  return (await db.query(`${USER} WHERE ${employed('u')} ORDER BY d.id, u.id`)).rows;
 }
 
 // 사람마다 on 기준의 연차. users 와 같은 순서의 배열이고, 계산할 수 없는 사람은 null 이다.

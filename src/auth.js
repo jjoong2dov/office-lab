@@ -1,6 +1,7 @@
 // 로그인, 세션, CSRF. 이 파일은 시작 코드에 들어 있는 기반이다.
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { employed } from './employed.js';
 import { loginPage, keptFrom } from './login-page.js';
 import { safeNext } from './safe-next.js';
 
@@ -48,7 +49,7 @@ export async function destroySession(pool, req, res) {
 }
 
 // 요청마다 쿠키 → 세션 → 사용자를 DB 에서 다시 읽는다.
-// 퇴사한 사람(status 가 active 가 아님)은 세션 행이 남아 있어도 로그인한 사람으로 취급하지 않는다.
+// 재직 중이 아닌 사람(퇴사했거나 첫날 전)은 세션 행이 남아 있어도 로그인한 사람으로 취급하지 않는다.
 // 역할(roles)도 요청마다 다시 읽는다. 역할을 빼면 다시 로그인하지 않아도 다음 요청부터 바로 막힌다.
 export function loadUser(pool) {
   return async (req, res, next) => {
@@ -65,7 +66,7 @@ export function loadUser(pool) {
            FROM sessions s
            JOIN users u ON u.id = s.user_id
            JOIN departments d ON d.id = u.department_id
-          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status = 'active'`,
+          WHERE s.token_hash = $1 AND s.expires_at > now() AND ${employed('u')}`,
         [sha256(token)],
       );
       if (rows[0]) {

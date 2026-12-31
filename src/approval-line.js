@@ -1,5 +1,6 @@
 // 결재선 규칙을 사람으로 푸는 일은 이 파일에만 둔다. 쓰기 화면의 미리 보기와 저장이 같은 함수를 쓴다.
 // 부서장은 직급 글자가 아니라 department_heads 의 지금 줄로 찾는다.
+import { employed } from './employed.js';
 
 // 이 사람이 이 양식에서 쓰는 규칙 줄(r). 올린 사람 부서 전용 규칙이 한 줄이라도 있으면 그것만, 없으면 모든 부서 규칙(department_id NULL)이다.
 // 어느 쪽인지는 금액을 보기 전에 정한다. 전용 규칙이 모두 금액에 걸려 빠져도 모든 부서 규칙으로 넘어가지 않는다.
@@ -20,11 +21,11 @@ export async function resolveApprovalLine(db, { formId, requesterId, amount = 0 
   // 단계마다 부서장을 찾을 부서와, 그 부서의 오늘 부서장(없으면 NULL)을 붙인다.
   const { rows } = await db.query(
     `SELECT t.id AS department_id, t.name AS department_name,
-            h.id AS head_id, h.display_name, h.title, h.status, h.department_id AS head_department_id
+            h.id AS head_id, h.display_name, h.title, h.employed, h.department_id AS head_department_id
 ${MY_RULES}
        JOIN departments t ON t.id = CASE r.approver_kind WHEN 'requester_head' THEN me.department_id ELSE r.approver_department_id END
        LEFT JOIN LATERAL (
-              SELECT u.* FROM department_heads dh JOIN users u ON u.id = dh.user_id
+              SELECT u.*, ${employed('u')} AS employed FROM department_heads dh JOIN users u ON u.id = dh.user_id
                WHERE dh.department_id = t.id AND dh.starts_on <= current_date
                  AND (dh.ends_on IS NULL OR dh.ends_on > current_date)
                ORDER BY dh.starts_on DESC, dh.id DESC LIMIT 1) h ON true
@@ -38,7 +39,7 @@ ${MY_RULES}
     const dept = r.department_name;
     // 풀 수 없는 단계가 하나라도 있으면 건너뛰지 않고 멈춘다. 결재 단계가 소리 없이 빠지면 안 된다.
     if (r.head_id === null) return fail(`${dept}의 부서장 자리가 비어 있어 결재선을 정할 수 없습니다.`);
-    if (r.status !== 'active') return fail(`${dept}의 부서장 ${r.display_name}님이 퇴사해 결재선을 정할 수 없습니다.`);
+    if (!r.employed) return fail(`${dept}의 부서장 ${r.display_name}님이 퇴사했거나 첫날 전이라 결재선을 정할 수 없습니다.`);
     if (String(r.head_department_id) !== String(r.department_id)) {
       return fail(`${dept}의 부서장 ${r.display_name}님이 지금 다른 부서에 있어 결재선을 정할 수 없습니다.`);
     }

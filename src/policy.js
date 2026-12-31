@@ -325,6 +325,18 @@ export function canReadPayables(user) {
   return canManagePayables(user) || isPayApprover(user) || canSeeCost(user);
 }
 
+// 입사 예정자를 넣고, 계정을 만들고, 입사함으로 바꾸고, 취소할 수 있는가. roles 에 hr_manager 가 있을 때만 true.
+// 계정을 관리하는 system_admin 과는 따로다. 보는 것은 로그인한 직원 모두 할 수 있어 따로 묻지 않는다.
+export function canManageOnboarding(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('hr_manager'));
+}
+
+// 입사 준비의 이 할 일을 끝내고 되돌릴 수 있는가. 지금 맡은 부서에 있는 사람만 true. 인사 담당이라고 다른 부서 일을 끝내지는 못한다.
+// 이미 끝냈는지, 손으로 끝낼 수 있는 일인지는 onboarding.js 가 따로 본다 (403 이 아니라 409).
+export function canDoOnboardingTask(user, task) {
+  return Boolean(user && task) && same(task.department_id, user.departmentId);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

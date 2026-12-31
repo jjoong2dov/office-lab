@@ -34,6 +34,7 @@ import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } f
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
 import { notifyTurn, notifyResult, markDocRead, loadCounts } from '../notifications.js';
 import { withTransaction } from '../db.js';
+import { employed } from '../employed.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, fmtSize, csrfField, notFound } from '../views.js';
 
@@ -176,7 +177,7 @@ export function approvalRoutes(pool, filesDir) {
     const { rows } = await pool.query(
       `SELECT u.id, u.display_name, u.title, d.name AS department_name
          FROM users u JOIN departments d ON d.id = u.department_id
-        WHERE u.status = 'active' AND u.id <> $1
+        WHERE ${employed('u')} AND u.id <> $1
         ORDER BY d.name, u.display_name`, [userId]);
     return rows;
   }
@@ -674,7 +675,7 @@ async function findSubmitted(client, { requesterId, submitKey, formId, versionId
 // 재직 중인 사람 수를 돌려준다.
 async function lockActiveUsers(client, userIds) {
   const { rowCount } = await client.query(
-    `SELECT id FROM users WHERE id = ANY($1::bigint[]) AND status = 'active' ORDER BY id FOR SHARE`, [userIds]);
+    `SELECT u.id FROM users u WHERE u.id = ANY($1::bigint[]) AND ${employed('u')} ORDER BY u.id FOR SHARE`, [userIds]);
   return rowCount;
 }
 

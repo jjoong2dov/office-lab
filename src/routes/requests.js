@@ -9,6 +9,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { canReadRequest, canDecideRequest, canCancelRequest } from '../policy.js';
 import { withTransaction } from '../db.js';
+import { employed } from '../employed.js';
 import { record } from '../audit.js';
 import { layout, esc, fmtDate, csrfField, notFound } from '../views.js';
 
@@ -70,7 +71,7 @@ export function requestRoutes(pool) {
     const { rows } = await pool.query(
       `SELECT u.id, u.display_name, u.title, d.name AS department_name
          FROM users u JOIN departments d ON d.id = u.department_id
-        WHERE u.status = 'active' AND u.id <> $1
+        WHERE ${employed('u')} AND u.id <> $1
         ORDER BY d.name, u.display_name`, [userId]);
     return rows;
   }
@@ -129,7 +130,7 @@ ${table(mine, '승인자', false)}`,
     // 올린 사람의 소속·직급은 저장하는 순간의 값을 남긴다. 나중에 부서를 옮겨도 이 값은 바뀌지 않는다.
     const id = await withTransaction(pool, async (client) => {
       const ok = (await client.query(
-        `SELECT id FROM users WHERE id = $1 AND status = 'active' FOR SHARE`, [approverId])).rows[0];
+        `SELECT u.id FROM users u WHERE u.id = $1 AND ${employed('u')} FOR SHARE`, [approverId])).rows[0];
       if (!ok) return null;
       const { rows } = await client.query(
         `INSERT INTO requests(requester_id, approver_id, title, body, requester_department_name, requester_title)

@@ -2,6 +2,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { createDelegation, revokeDelegation, listDelegations, seoulToday, DelegationError } from '../approval-delegation.js';
+import { employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const PATH = '/approvals/delegations';
@@ -22,7 +23,7 @@ export function delegationRoutes(pool) {
     const { rows: people } = await pool.query(
       `SELECT u.id, u.display_name, u.title, d.name AS department_name
          FROM users u JOIN departments d ON d.id = u.department_id
-        WHERE u.status = 'active' AND u.id <> $1
+        WHERE ${employed('u')} AND u.id <> $1
         ORDER BY d.name, u.display_name`, [req.user.id]);
     const today = await seoulToday(pool);
     const option = (u) => `<option value="${u.id}"${String(u.id) === form.delegate_id ? ' selected' : ''}>${esc(u.display_name)} ${esc(u.title)} (${esc(u.department_name)})</option>`;

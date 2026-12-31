@@ -2,6 +2,7 @@
 // 기간은 starts_on 과 last_on 을 모두 포함하고, "오늘"은 서울 날짜다.
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { employed } from './employed.js';
 
 export const TODAY =`(now() AT TIME ZONE 'Asia/Seoul')::date`;
 
@@ -10,7 +11,7 @@ export const TODAY =`(now() AT TIME ZONE 'Asia/Seoul')::date`;
 export const LIVE_DELEGATIONS = `
   SELECT g.delegator_id, g.delegate_id, u.display_name AS delegate_name
     FROM approval_delegations g JOIN users u ON u.id = g.delegate_id
-   WHERE g.revoked_at IS NULL AND ${TODAY} BETWEEN g.starts_on AND g.last_on AND u.status = 'active'`;
+   WHERE g.revoked_at IS NULL AND ${TODAY} BETWEEN g.starts_on AND g.last_on AND ${employed('u')}`;
 
 // 업무 오류. 경로가 status 로 답하고 message 를 화면에 보여 준다.
 export class DelegationError extends Error {
@@ -45,8 +46,8 @@ export async function createDelegation(pool, { delegatorId, delegateId, startsOn
       // 두 사람을 번호순으로 잠근다. 동시에 서로에게 맡기거나 꼬리를 물고 맡기면 한쪽이 기다렸다가 앞의 결과를 보고 거절된다.
       // 번호는 바꾸지 않으므로 NO KEY 다. FOR UPDATE 면 휴가 승인이 두 사람을 가리키는 줄을 넣을 때(외래 키) 서로 기다리다 멈출 수 있다.
       const { rows: users } = await client.query(
-        'SELECT id, status FROM users WHERE id = ANY($1::bigint[]) ORDER BY id FOR NO KEY UPDATE', [[delegatorId, delegateId]]);
-      if (users.length !== 2 || users.some((u) => u.status !== 'active')) bad('없는 사람이나 퇴사한 사람에게는 맡길 수 없습니다.');
+        `SELECT u.id, ${employed('u')} AS employed FROM users u WHERE u.id = ANY($1::bigint[]) ORDER BY u.id FOR NO KEY UPDATE`, [[delegatorId, delegateId]]);
+      if (users.length !== 2 || users.some((u) => !u.employed)) bad('없는 사람이나 퇴사한 사람, 첫날 전인 사람에게는 맡길 수 없습니다.');
 
       const { past } = (await client.query(`SELECT $1::date < ${TODAY} AS past`, [lastOn])).rows[0];
       if (past) bad('이미 지난 기간은 맡길 수 없습니다.');

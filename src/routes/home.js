@@ -1,6 +1,7 @@
 import express from 'express';
 import { verifyPassword, createSession, destroySession, requireLogin } from '../auth.js';
 import { withTransaction } from '../db.js';
+import { employed } from '../employed.js';
 import { record } from '../audit.js';
 import { canSeeOverview } from '../overview.js';
 import { layout, esc } from '../views.js';
@@ -17,9 +18,10 @@ export function homeRoutes(pool) {
 
   r.post('/login', async (req, res) => {
     const { username = '', password = '', next, kept_action: action, kept_note: note } = req.body || {};
-    const { rows } = await pool.query('SELECT id, password_hash, status FROM users WHERE username = $1', [username]);
-    // 퇴사한 사람은 비밀번호가 맞아도 들여보내지 않는다. 응답은 비밀번호가 틀렸을 때와 같다 (퇴사 여부를 알려 주지 않는다).
-    const ok = rows[0] && await verifyPassword(password, rows[0].password_hash) && rows[0].status === 'active';
+    const { rows } = await pool.query(
+      `SELECT u.id, u.password_hash, ${employed('u')} AS employed FROM users u WHERE u.username = $1`, [username]);
+    // 퇴사한 사람과 첫날 전인 사람은 비밀번호가 맞아도 들여보내지 않는다. 응답은 비밀번호가 틀렸을 때와 같다 (어느 쪽인지 알려 주지 않는다).
+    const ok = rows[0] && await verifyPassword(password, rows[0].password_hash) && rows[0].employed;
     if (!ok) {
       // 실패 기록에는 누구인지 남기지 않는다 (적어 넣은 아이디도, 그 아이디가 실제로 있는지도).
       await record(pool, req, { action: 'login.fail', result: 'denied', actorId: null });
