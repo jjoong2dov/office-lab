@@ -18,6 +18,7 @@ import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
+import { prepareExportDir, tidyAtStart } from './exports.js';
 import { holdWrites } from './pause.js';
 import { healthz } from './version.js';
 import { homeRoutes } from './routes/home.js';
@@ -71,6 +72,7 @@ import { workMonthRoutes } from './routes/work-months.js';
 import { payrollRoutes } from './routes/payroll.js';
 import { payslipRoutes } from './routes/payslips.js';
 import { opsRoutes } from './routes/ops.js';
+import { exportRoutes } from './routes/exports.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -88,9 +90,11 @@ function prepareFilesDir(given) {
 }
 
 // extraRoutes: 확인 스크립트가 끼우는 경로 (64편). 처음 값은 없다.
-export function createApp(pool, { filesDir, backupDir, extraRoutes } = {}) {
+export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } = {}) {
   const dir = prepareFilesDir(filesDir);
   const backups = resolveBackupDir(backupDir);   // 읽기만 한다
+  const bundles = prepareExportDir(exportDir, dir);
+  tidyAtStart(pool, bundles);   // 꺼내다 멈춘 것과 지난 것 (65편). 기다리지 않는다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -174,6 +178,7 @@ export function createApp(pool, { filesDir, backupDir, extraRoutes } = {}) {
   app.use(payrollRoutes(pool));
   app.use(payslipRoutes(pool));
   app.use(opsRoutes(pool, backups));
+  app.use(exportRoutes(pool, bundles, dir));
   app.use(notificationRoutes(pool));
   if (extraRoutes) app.use(extraRoutes);
 

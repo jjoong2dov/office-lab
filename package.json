@@ -30,6 +30,7 @@
     "rollback": "node scripts/release.js --rollback",
     "restore": "node scripts/restore.js",
     "verify-restore": "node scripts/verify-restore.js",
+    "export:verify": "node scripts/export-verify.js",
     "start": "node src/server.js",
     "check": "node --test --test-concurrency=1 \"checks/*.test.js\""
   },

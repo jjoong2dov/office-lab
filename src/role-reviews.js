@@ -29,6 +29,7 @@ export const ROLES = {
   payroll_approver: { label: '급여 확정', can: '모두의 월급을 보고 확정한다' },
   asset_admin: { label: '비품 담당', can: '비품을 넣고, 내주고, 받는다' },
   operator: { label: '운영 담당', can: '매일 도는 백업의 상태와 오류 기록을 보고, 오류를 고쳤는지 표시한다' },
+  exporter: { label: '반출 담당', can: '모든 부서의 글, 월급, 연락처와 첨부를 한 묶음으로 꺼내 받는다' },
 };
 export const roleLabel = (role) => ROLES[role]?.label ?? role;
 

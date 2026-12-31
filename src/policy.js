@@ -545,3 +545,13 @@ export function canSeeLoanNotes(user, loan) {
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));
 }
+
+// 업무 자료를 한 묶음으로 꺼낼 수 있는가 (65편). roles 에 exporter 가 있을 때만 true. 시스템 관리자라고 되지 않는다.
+export function canExport(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('exporter'));
+}
+
+// 만들어 둔 묶음을 받을 수 있는가. 만든 사람만 true 이고, 그사이에 역할을 거두었으면 false.
+export function canDownloadExport(user, made) {
+  return Boolean(made) && canExport(user) && same(made.requested_by, user.id);
+}
