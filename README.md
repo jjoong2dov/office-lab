@@ -111,6 +111,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 61 | 옮긴 뒤 남은 권한: 살펴볼 것부터 | `prompts/ep61.md` | `checks/ep61-role-reviews.test.js` | 공개 예정 |
 | 62 | 매일 도는 백업: 마지막으로 성공한 때가 보인다 | `prompts/ep62.md` | `checks/ep62-daily-backup.test.js` | 공개 예정 |
 | 63 | 새 버전 올리기: 이상하면 코드만 앞 버전으로 | `prompts/ep63.md` | `checks/ep63-release.test.js` | 공개 예정 |
+| 64 | 오류 번호로 찾기: 어느 화면이었는지 몰라도 | `prompts/ep64.md` | `checks/ep64-errors.test.js` | 공개 예정 |
 
 ## 구조
 
