@@ -8,12 +8,12 @@ import { canManageUsers } from '../policy.js';
 import { transferUser, offboardUser } from '../org.js';
 import { listStuckSteps, reassignStep, ReassignError } from '../approval-reassign.js';
 import { countHandover } from '../handover.js';
+import { roleLabel } from '../role-reviews.js';
 import { record } from '../audit.js';
 import { beforeStart, employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const TITLE_MAX = 50;
-const ROLE_LABELS = { system_admin: '시스템 관리자', auditor: '감사 담당', form_admin: '양식 관리자', leave_admin: '연차 담당', card_admin: '카드 담당', stock_admin: '재고 담당', count_approver: '재고 조사 승인자', cost_viewer: '원가 담당', closer: '마감 담당', payer: '지급 담당', pay_approver: '지급 승인자', hr_manager: '인사 담당', payroll_manager: '급여 담당', payroll_approver: '급여 확정', asset_admin: '비품 담당' };
 // 변경을 하는 주소 (/admin 뒤쪽). 관리자가 아닌 사람의 시도를 기록할 때 쓴다.
 const CHANGE_PATH = /^\/users\/(\d{1,15})\/(transfer|offboard)\/?$/i;
 const REASSIGN_PATH = /^\/approvals\/(\d{1,15})\/reassign\/?$/i;
@@ -32,7 +32,7 @@ const statusTag = (u) => {
   if (u.status === 'left') return '<span class="tag gray">퇴사</span>';
   return u.before_start ? `<span class="tag amber">첫날 전</span> <span class="meta">${u.starts_on} 부터</span>` : '<span class="tag">재직</span>';
 };
-const roleTags = (roles) => roles.map((r) => `<span class="tag amber">${esc(ROLE_LABELS[r] || r)}</span>`).join(' ');
+const roleTags = (roles) => roles.map((r) => `<span class="tag amber">${esc(roleLabel(r))}</span>`).join(' ');
 
 export function adminRoutes(pool) {
   const r = express.Router();
@@ -140,7 +140,7 @@ ${csrfField(req)}
         ORDER BY u.status = 'left', d.id, u.id`);
     res.send(layout(req, {
       title: '관리', active: 'admin',
-      body: `<div class="bar"><h1>직원 관리</h1><div class="row"><a class="btn ghost" href="/admin/approvals/stuck">멈춘 결재 넘기기</a></div></div>
+      body: `<div class="bar"><h1>직원 관리</h1><div class="row"><a class="btn ghost" href="/admin/roles">역할 살펴보기</a><a class="btn ghost" href="/admin/approvals/stuck">멈춘 결재 넘기기</a></div></div>
 <p class="lead">부서 이동과 퇴사 처리를 한다. 이 화면을 쓸 수 있다고 다른 부서의 글이 보이지는 않는다.</p>
 <table><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>직급</th><th>상태</th><th>역할</th></tr></thead><tbody>
 ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}</a></td><td>${esc(u.username)}</td>
@@ -172,7 +172,7 @@ ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}
     res.redirect(`/admin/users/${user.id}`);
   });
 
-  // 퇴사 처리. 자기 자신은 할 수 없다 — 이 화면을 쓰는 사람은 늘 남으므로 관리자가 한 명도 없게 되지 않는다.
+  // 퇴사 처리. 자기 자신은 할 수 없다. 재직 중인 마지막 시스템 관리자인지는 offboardUser 가 본다.
   r.post('/admin/users/:id/offboard', async (req, res) => {
     const user = await findUser(req.params.id);
     if (!user) return notFound(req, res);

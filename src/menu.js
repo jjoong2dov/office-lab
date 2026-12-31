@@ -42,6 +42,6 @@ export const MENU = [
   { key: 'partners',label: '거래처', href: '/partners' },
   { key: 'leave-admin', label: '연차 관리', href: '/leave/users', visible: canManageLeave },
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },
-  { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers },
+  { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers, count: 'roles' },   // 숫자는 살펴볼 역할
   { key: 'audit', label: '기록', href: '/audit', visible: canReadAudit },
 ];

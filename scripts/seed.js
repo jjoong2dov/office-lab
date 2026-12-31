@@ -348,6 +348,7 @@ export async function seed(pool) {
       [username, displayName, title, hash, dept],
     );
   }
+  // 받은 때의 부서와 다시 볼 날은 DB 트리거(migrations/061)가 채운다
   for (const [username, role] of ROLES) {
     await pool.query(
       `INSERT INTO user_roles(user_id, role) SELECT id, $2 FROM users WHERE username = $1

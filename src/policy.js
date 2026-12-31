@@ -39,6 +39,12 @@ export function canManageUsers(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('system_admin'));
 }
 
+// 이 사람의 역할을 계속 쓰기로 정할 수 있는가 (61편). 시스템 관리자만 true 이고, 자기 것은 false.
+// 거두는 것은 canManageUsers 면 자기 것도 된다.
+export function canKeepRole(user, person) {
+  return Boolean(person) && canManageUsers(user) && !same(person.id, user.id);
+}
+
 // 결재 양식을 관리할 수 있는가. roles 에 form_admin 이 있을 때만 true.
 // system_admin 과는 따로다. 이 역할이 있다고 결재 문서를 더 읽지는 못한다 (아래 canReadApproval 은 역할을 보지 않는다).
 export function canManageForms(user) {

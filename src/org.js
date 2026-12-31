@@ -59,12 +59,25 @@ export async function transferIn(client, { userId, departmentId, title, onDate, 
     `INSERT INTO org_assignments(user_id, department_id, title, starts_on) VALUES ($1, $2, $3, $4::date)`,
     [user.id, dept.id, newTitle, day]);
   await client.query('UPDATE users SET department_id = $2, title = $3 WHERE id = $1', [user.id, dept.id, newTitle]);
+  // 옮기기 전에 열어 둔 역할 살펴보기 화면(61편)은 옛것이 된다. 이동을 모르고 계속 쓰기로 정하지 않게.
+  if (String(user.department_id) !== String(dept.id)) await client.query('UPDATE user_roles SET rev = rev + 1 WHERE user_id = $1', [user.id]);
   // 기록에는 이전·이후 부서 번호만 남긴다.
   await record(client, req, {
     action: 'user.transfer', resourceType: 'user', resourceId: user.id, result: 'ok',
     detail: { from_department_id: Number(user.department_id), to_department_id: Number(dept.id) },
   });
   return { userId: user.id, departmentId: dept.id, departmentName: dept.name, title: newTitle, onDate: day };
+}
+
+// 재직 중인 시스템 관리자가 한 명은 남게 하는 자물쇠 (61편). 역할을 정하는 일과 화면의 퇴사 처리가 트랜잭션의 맨 앞에서 부른다.
+export const lockAdmins = (client) => client.query(`SELECT pg_advisory_xact_lock(hashtextextended('system-admins', 0))`);
+
+// 이 사람 말고 재직 중인 시스템 관리자가 있는가. lockAdmins 뒤에 부른다.
+export async function hasOtherAdmin(client, userId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id
+      WHERE r.role = 'system_admin' AND r.user_id <> $1 AND ${employed('u')} LIMIT 1`, [userId]);
+  return rowCount > 0;
 }
 
 // 퇴사 처리. 계정 행은 지우지 않는다 (글의 작성자는 계속 users.id 로 이어진다). 한 트랜잭션에서
@@ -75,11 +88,14 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (req) await lockAdmins(client);
 
     // 부서 이동과 동시에 일어나지 않게 사용자 줄을 잠근다.
     const user = (await client.query('SELECT id, status FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
     if (!user) throw new Error('없는 사용자입니다.');
     if (user.status !== 'active') throw new Error('이미 퇴사한 사람입니다.');
+    // 처리하는 사람의 관리자 역할을 그사이에 다른 사람이 거두었으면, 이 사람이 마지막일 수 있다. 스크립트(req 없음)는 전처럼 막지 않는다.
+    if (req && !await hasOtherAdmin(client, user.id)) throw new Error('재직 중인 마지막 시스템 관리자는 퇴사 처리할 수 없습니다.');
 
     const day = (await client.query(
       `SELECT to_char(COALESCE($1::date, ${TODAY}), 'YYYY-MM-DD') AS day`,

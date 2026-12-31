@@ -16,12 +16,14 @@ import { withPayslips } from './payslips.js';
 import { withNotices } from './notices.js';
 import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
+import { withRoleReviews } from './role-reviews.js';
 import { homeRoutes } from './routes/home.js';
 import { searchRoutes } from './routes/search.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
 import { noticeRoutes } from './routes/notices.js';
 import { adminRoutes } from './routes/admin.js';
+import { roleReviewRoutes } from './routes/role-reviews.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
@@ -111,11 +113,13 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withNotices(pool));   // 메뉴의 게시판 옆 숫자
   app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(withAssets(pool));   // 메뉴의 비품 옆 숫자
+  app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(homeRoutes(pool));
   app.use(searchRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(noticeRoutes(pool));
+  app.use(roleReviewRoutes(pool));   // adminRoutes 보다 먼저 와야 관리자가 아닌 사람의 시도를 여기서 기록한다
   app.use(adminRoutes(pool));
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));
