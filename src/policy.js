@@ -55,6 +55,14 @@ export function canReadRequest(user, request) {
   return me === Number(request.requester_id) || me === Number(request.approver_id);
 }
 
+// 업무 요청(52편)을 볼 수 있는가. 부탁한 사람과 맡은 사람 두 사람만 true. 부서도 역할도 보지 않는다.
+// 볼 수 있는 두 사람이 무엇을 할 수 있는지는 상태에 달려 있어 tasks.js 의 표(MOVES)가 정한다.
+export function canReadTask(user, task) {
+  if (!user || !task) return false;
+  const me = Number(user.id);
+  return me === Number(task.requester_id) || me === Number(task.assignee_id);
+}
+
 // 승인·반려할 수 있는가. 승인자만 true. 요청의 상태(대기 중인지)는 여기서 보지 않는다 — 경로가 DB 의 조건으로 막는다.
 // requester_id <> approver_id 는 DB 가 막지만, 자기 요청을 자기가 처리하는 길은 여기서도 한 번 더 막는다.
 export function canDecideRequest(user, request) {

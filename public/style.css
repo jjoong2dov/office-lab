@@ -91,6 +91,10 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 .ev .time, .own .time { font-variant-numeric:tabular-nums; }
 .own { list-style:none; margin:0; padding:0; } .own li { margin-bottom:8px; overflow-wrap:anywhere; }
 
+/* 업무 요청 */
+textarea.short { min-height:90px; } details.card form { margin:0; }
+.card blockquote { margin:0 0 14px; padding:8px 14px; border-left:4px solid var(--accent); background:var(--bg); }
+
 /* 알림. 위쪽 줄의 숫자 둘과 알림함 */
 .alerts { display:flex; gap:18px; margin:0 24px 0 auto; } .alerts a { color:#fff; white-space:nowrap; }
 .alerts span { background:#fff; color:var(--accent); padding:1px 9px; border-radius:999px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }

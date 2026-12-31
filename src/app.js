@@ -14,6 +14,7 @@ import { applyBeforeRequest, withPersonnel } from './personnel.js';
 import { withWorkChecks } from './work-checks.js';
 import { withPayslips } from './payslips.js';
 import { withNotices } from './notices.js';
+import { withTasks } from './tasks.js';
 import { homeRoutes } from './routes/home.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
@@ -22,6 +23,7 @@ import { adminRoutes } from './routes/admin.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
+import { taskRoutes } from './routes/tasks.js';
 import { delegationRoutes } from './routes/delegations.js';
 import { formRoutes } from './routes/forms.js';
 import { approvalRoutes } from './routes/approvals.js';
@@ -99,6 +101,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withWorkChecks(pool));   // 메뉴의 근무 확인 옆 숫자
   app.use(withPayslips(pool));   // 메뉴의 내 명세서 옆 숫자
   app.use(withNotices(pool));   // 메뉴의 게시판 옆 숫자
+  app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(homeRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
@@ -107,6 +110,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
+  app.use(taskRoutes(pool));
   app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다
   app.use(approvalRoutes(pool, dir));
   app.use(formRoutes(pool));
