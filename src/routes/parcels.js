@@ -24,12 +24,12 @@ const PRIVATE_NOTE = '보낸 사람, 내용물, 송장 번호는 적지 마세�
 const APP_NOTE = '메일이나 문자는 가지 않습니다. 받을 사람이 앱을 열어야 보입니다.';
 
 // '1월 5일 14:10'. 올해가 아니면 연도를 붙인다.
-function whenText(at, year) {
+export function whenText(at, year) {
   const [day, time] = new Date(at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).split(' ');
   return `${dayText(day, year)} ${time}`;
 }
 // '김하늘 대리가', '이도윤 사원이'
-function subject(name, title) {
+export function subject(name, title) {
   const last = title.charCodeAt(title.length - 1) - 0xac00;
   return `${esc(name)} ${esc(title)}${last >= 0 && last < 11172 && last % 28 !== 0 ? '이' : '가'}`;
 }

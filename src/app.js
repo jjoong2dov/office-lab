@@ -20,6 +20,7 @@ import { withContracts } from './contracts.js';
 import { withInquiries } from './inquiries.js';
 import { makeAtStart } from './routines.js';
 import { withParcels } from './parcels.js';
+import { tryForgetMemos, withMemos } from './phone-memos.js';
 import { tryForget, withRepairs } from './repairs.js';
 import { withReorder } from './reorder.js';
 import { withExpiry } from './expiry.js';
@@ -43,6 +44,7 @@ import { routineRoutes } from './routes/routines.js';
 import { meetingRoutes } from './routes/meetings.js';
 import { courseRoutes } from './routes/courses.js';
 import { parcelRoutes } from './routes/parcels.js';
+import { phoneMemoRoutes } from './routes/phone-memos.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -119,6 +121,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   tidyAtStart(pool, bundles);   // 꺼내다 멈춘 것과 지난 것 (65편). 기다리지 않는다
   makeAtStart(pool);   // 꺼져 있던 동안의 매달 하는 일 (71편). 기다리지 않는다
   tryForget(pool);   // 돌려준 지 오래된 수리 접수의 이름 지우기 (76편). 기다리지 않는다
+  tryForgetMemos(pool);   // 끝난 지 오래된 전화 메모의 글 지우기 (82편). 기다리지 않는다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -152,6 +155,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withContracts(pool));   // 메뉴에 계약을 보일지
   app.use(withInquiries(pool));   // 메뉴의 고객 문의 옆 숫자
   app.use(withParcels(pool));   // 메뉴의 택배 옆 숫자
+  app.use(withMemos(pool));   // 메뉴의 전화 메모 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
   app.use(withReorder(pool));   // 메뉴의 다시 주문할 것 옆 숫자
   app.use(withExpiry(pool));   // 메뉴의 곧 만료 옆 숫자
@@ -172,6 +176,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(meetingRoutes(pool));
   app.use(courseRoutes(pool));
   app.use(parcelRoutes(pool));
+  app.use(phoneMemoRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

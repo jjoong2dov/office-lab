@@ -11,6 +11,7 @@ import { listMyActions } from './meetings.js';
 import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
+import { listMyCalls } from './phone-memos.js';
 import { canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
@@ -123,6 +124,15 @@ async function loadRepairs(db, user) {
   });
 }
 
+// 내가 다시 걸 전화 (82편). 내가 대신 챙길 차례가 된 것도 나온다. 전화한 사람의 이름과 번호는 넣지 않는다.
+const seoulParts = (at) => new Date(at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).split(' ');   // [날짜, 시각]
+async function loadMemos(db, user) {
+  return (await listMyCalls(db, user)).map((m) => ({
+    id: m.id, title: `전화 메모 · ${seoulParts(m.created_at)[1]}에 받음`, action: m.to_id === Number(user.id) ? '다시 걸기' : `${m.to_name} 대신 다시 걸기`,
+    due: m.call_by === null ? null : seoulParts(m.call_by)[0], since: m.created_at, waiting: null, href: `/memos/${m.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -138,6 +148,7 @@ export const SOURCES = [
   { kind: 'action', label: '회의의 할 일', what: '회의에서 내가 맡은 일', href: '/meetings', load: loadActions },
   { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
   { kind: 'parcel', label: '택배', what: '내가 받을 택배', href: '/parcels', load: loadParcels },
+  { kind: 'memo', label: '전화 메모', what: '내가 다시 걸 전화', href: '/memos', load: loadMemos },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
