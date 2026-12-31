@@ -17,6 +17,7 @@ import { withNotices } from './notices.js';
 import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
 import { withContracts } from './contracts.js';
+import { withInquiries } from './inquiries.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
 import { prepareExportDir, tidyAtStart } from './exports.js';
@@ -56,6 +57,7 @@ import { dueRoutes } from './routes/dues.js';
 import { statementRoutes } from './routes/statements.js';
 import { contactRoutes } from './routes/contacts.js';
 import { partnerLogRoutes } from './routes/partner-logs.js';
+import { inquiryRoutes } from './routes/inquiries.js';
 import { bankFileRoutes } from './routes/bank-files.js';
 import { paymentRoutes } from './routes/payments.js';
 import { purchaseRoutes } from './routes/purchases.js';
@@ -130,6 +132,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(withAssets(pool));   // 메뉴의 비품 옆 숫자
   app.use(withContracts(pool));   // 메뉴에 계약을 보일지
+  app.use(withInquiries(pool));   // 메뉴의 고객 문의 옆 숫자
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
   app.use(homeRoutes(pool));
@@ -166,6 +169,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(statementRoutes(pool, dir));
   app.use(contactRoutes(pool));
   app.use(partnerLogRoutes(pool));
+  app.use(inquiryRoutes(pool));
   app.use(bankFileRoutes(pool, dir));   // /payments/:id 보다 먼저 와야 /payments/import 를 입금 번호로 읽지 않는다
   app.use(paymentRoutes(pool));
   app.use(purchaseRoutes(pool));

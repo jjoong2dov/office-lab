@@ -420,6 +420,19 @@ export function canSeeContracts(user) {
   return canManageContracts(user) || Boolean(user?.seesContracts);
 }
 
+// 고객 문의(70편)를 보고, 새로 적고, 고객이 한 말과 메모를 적을 수 있는가. 영업팀이면 맡은 사람이 아니어도 된다. 아니면 없는 주소와 같은 404 다.
+export function canUseInquiries(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 문의를 맡을 수 있는 사람(SQL 조건): 영업팀의 재직자. 거래처의 담당과 같은 조건이다.
+export const inquiryOwnerOk = partnerOwnerOk;
+
+// 답한 것으로 적고, 답할 날과 맡은 사람을 바꾸고, 끝낼 수 있는가. 맡은 사람과 영업팀 부서장만 true.
+export function canAnswerInquiry(user, inquiry) {
+  return Boolean(inquiry) && canUseInquiries(user) && (user.isHead === true || same(inquiry.owner_id, user.id));
+}
+
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
 export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
