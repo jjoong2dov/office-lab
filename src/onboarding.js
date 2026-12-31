@@ -7,6 +7,7 @@ import { isDay } from './approval-delegation.js';
 import { hashPassword } from './auth.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { countInto } from './menu-counts.js';
 import { closeNewUser, createNewUser } from './org.js';
 import { isKey } from './orders.js';
 import { canDoOnboardingTask } from './policy.js';
@@ -109,10 +110,10 @@ export async function findOnboarding(db, rawId) {
 export function withOnboarding(pool) {
   return async (req, res, next) => {
     if (req.user) {
-      req.counts.onboarding = (await pool.query(
+      await countInto(pool, req, 'onboarding', async (db) => (await db.query(
         `SELECT count(*)::int AS n FROM onboarding_tasks t JOIN onboardings o ON o.id = t.onboarding_id
           WHERE t.done_at IS NULL AND o.status <> 'cancelled' AND t.department_id = $1 AND t.due_on <= ${TODAY}`,
-        [req.user.departmentId])).rows[0].n;
+        [req.user.departmentId])).rows[0].n);
     }
     next();
   };

@@ -7,6 +7,7 @@ import { addDays } from './attendance.js';
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
+import { countInto } from './menu-counts.js';
 import { canCancelLoan, canManageAssets, canReceiveLoan, canReturnLoan } from './policy.js';
 
 export const AHEAD_DAYS = 60;   // 시작하는 날도 돌려줄 날도 오늘부터 며칠 뒤까지인가 (그 마지막 날도 된다)
@@ -98,7 +99,7 @@ export async function assetOfLoan(db, loanId) {
 export function withAssets(pool) {
   return async (req, res, next) => {
     if (canManageAssets(req.user)) {
-      req.counts.assets = (await pool.query(`SELECT count(*)::int AS n FROM asset_loans WHERE status = 'returning'`)).rows[0].n;
+      await countInto(pool, req, 'assets', async (db) => (await db.query(`SELECT count(*)::int AS n FROM asset_loans WHERE status = 'returning'`)).rows[0].n);
     }
     next();
   };
@@ -107,9 +108,15 @@ export function withAssets(pool) {
 // 이 사람에게서 아직 돌아오지 않은 것 (56편). 반납 확인 중도 담당이 받기 전이므로 들어간다. 둔 곳은 읽지 않는다.
 export async function listHeldBy(db, userId) {
   return (await db.query(
-    `SELECT l.asset_id, a.code, a.name, l.status, to_char(l.due_on, 'YYYY-MM-DD') AS due_on
+    `SELECT l.asset_id, a.code, a.name, l.status, to_char(l.due_on, 'YYYY-MM-DD') AS due_on, l.handed_at
        FROM asset_loans l JOIN assets a ON a.id = l.asset_id
       WHERE l.user_id = $1 AND l.status IN ('out', 'returning') ORDER BY l.due_on, a.code`, [userId])).rows;
+}
+
+// 이 사람이 오늘까지 돌려줘야 하는 것 (57편). 반납했어요를 누른 것은 담당 차례이므로 빠진다.
+export async function listToReturn(db, userId) {
+  const { today } = await assetClock(db);
+  return (await listHeldBy(db, userId)).filter((l) => l.status === 'out' && l.due_on <= today);
 }
 
 // ── 쓰기 ─────────────────────────────────────

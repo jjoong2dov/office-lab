@@ -111,6 +111,10 @@ textarea.short { min-height:90px; } details.card form { margin:0; }
 .hits { list-style:none; margin:0; padding:0; } .hits li { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; } .hits p { margin:4px 0 0; }
 .hits li > a { font-weight:700; } mark { background:#ffe08a; color:inherit; border-radius:3px; }
 
+/* 홈의 할 일 */
+.todos { list-style:none; margin:0 0 14px; padding:0; } .todos li { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.todos li > a { font-weight:700; margin:0 8px; } .todos p { margin:4px 0 0; }
+
 /* 재고. 서로 가리키는 줄의 링크를 누르면 그 줄을 칠한다. */
 tr:target td { background:var(--warn-soft); }
 

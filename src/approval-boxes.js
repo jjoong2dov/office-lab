@@ -28,7 +28,7 @@ const LIST_SQL = `
             cur.assignee_id, a.display_name AS assignee_name, a.status AS assignee_status,
             g.delegate_id AS current_delegate_id,
             (SELECT json_agg(json_build_object('step_no', s.step_no, 'approver_id', s.approver_id, 'assignee_id', s.assignee_id,
-                                               'acted_by', s.acted_by, 'status', s.status))
+                                               'acted_by', s.acted_by, 'status', s.status, 'acted_at', s.acted_at))
                FROM approval_steps s WHERE s.doc_id = d.id) AS steps,
             (SELECT coalesce(json_agg(json_build_object('user_id', c.user_id)), '[]') FROM approval_cc c WHERE c.doc_id = d.id) AS cc,
             EXISTS (SELECT 1 FROM approval_docs nx WHERE nx.previous_doc_id = d.id) AS continued

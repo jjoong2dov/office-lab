@@ -8,6 +8,7 @@ import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
 import { holidaysBetween, leaveHistory, leaveTakenOf } from './leave.js';
+import { countInto } from './menu-counts.js';
 import { canAnswerWorkCheck, canDecideWorkCheck, canReadWorkCheck } from './policy.js';
 import { WORK_RULES } from './work-rules.js';
 
@@ -213,21 +214,24 @@ export async function readSelfDay(db, userId, on) {
 // 메뉴의 근무 확인 옆 숫자: 내가 답할 것(지난달과 이번 달) + 내가 정할 것(답이 왔고 결론이 없는 것. 달을 가리지 않는다).
 export function withWorkChecks(pool) {
   return async (req, res, next) => {
-    if (!req.user) return next();
-    const today = await seoulToday(pool);
-    const me = await peopleOf(pool, [req.user.id]);
-    const { checks } = await checksOf(pool, me, `${monthBefore(today)}-01`, today, today);
-    const closed = await closedMonths(pool);   // 마감한 달은 할 수 있는 일이 없어 세지 않는다
-    const { rows } = await pool.query(
-      `SELECT DISTINCT a.user_id, to_char(a.work_on, 'YYYY-MM') AS month, a.work_on, a.kind FROM work_check_answers a
-        WHERE a.user_id <> $1 AND NOT EXISTS (
-          SELECT 1 FROM work_check_verdicts v WHERE v.user_id = a.user_id AND v.work_on = a.work_on AND v.kind = a.kind)`, [req.user.id]);
-    const answered = rows.filter((a) => !closed.has(a.month));
-    const people = answered.length === 0 ? [] : await peopleOf(pool, [...new Set(answered.map((a) => a.user_id))]);
-    const decidable = new Set(people.filter((p) => canDecideWorkCheck(req.user, p)).map((p) => p.user_id));
-    req.counts.work_checks = checks.filter((c) => c.state === 'waiting' && !closed.has(c.workOn.slice(0, 7))).length + answered.filter((a) => decidable.has(a.user_id)).length;
+    if (req.user) await countInto(pool, req, 'work_checks', (db) => countWorkChecks(db, req.user));
     next();
   };
+}
+
+async function countWorkChecks(db, user) {
+  const today = await seoulToday(db);
+  const me = await peopleOf(db, [user.id]);
+  const { checks } = await checksOf(db, me, `${monthBefore(today)}-01`, today, today);
+  const closed = await closedMonths(db);   // 마감한 달은 할 수 있는 일이 없어 세지 않는다
+  const { rows } = await db.query(
+    `SELECT DISTINCT a.user_id, to_char(a.work_on, 'YYYY-MM') AS month, a.work_on, a.kind FROM work_check_answers a
+      WHERE a.user_id <> $1 AND NOT EXISTS (
+        SELECT 1 FROM work_check_verdicts v WHERE v.user_id = a.user_id AND v.work_on = a.work_on AND v.kind = a.kind)`, [user.id]);
+  const answered = rows.filter((a) => !closed.has(a.month));
+  const people = answered.length === 0 ? [] : await peopleOf(db, [...new Set(answered.map((a) => a.user_id))]);
+  const decidable = new Set(people.filter((p) => canDecideWorkCheck(user, p)).map((p) => p.user_id));
+  return checks.filter((c) => c.state === 'waiting' && !closed.has(c.workOn.slice(0, 7))).length + answered.filter((a) => decidable.has(a.user_id)).length;
 }
 
 // ── 적기 ─────────────────────────────────────

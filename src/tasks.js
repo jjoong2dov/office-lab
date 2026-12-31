@@ -6,6 +6,7 @@ import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
+import { countInto } from './menu-counts.js';
 import { canReadTask } from './policy.js';
 
 export const TITLE_MAX = 100;
@@ -80,6 +81,7 @@ export async function assigneeChoices(db, userId) {
 
 // $1 은 보는 사람. news 는 이 사람이 마지막으로 연 뒤에 상대가 한 일의 종류(차례대로)다. 자기가 한 일은 소식이 아니다.
 // 넘겨받은 사람에게는 넘겨받은 때부터의 일만 소식이다 (56편).
+// turn_since 는 지금 차례가 시작된 때다 (57편). 받기와 날짜 바꾸기는 차례를 옮기지 않고, 이 사람이 넘겨받았으면 그때부터다.
 const VIEW = `
   SELECT t.id, t.title, t.body, t.requester_id, t.assignee_id, t.status, t.created_at, t.closed_at,
          to_char(t.due_on, 'YYYY-MM-DD') AS due, t.due_on - ${TODAY} AS days_left,
@@ -91,7 +93,9 @@ const VIEW = `
          ARRAY(SELECT e.kind FROM task_events e WHERE e.task_id = t.id AND e.actor_id <> $1
                   AND e.id > coalesce((SELECT s.last_event_id FROM task_seen s WHERE s.task_id = t.id AND s.user_id = $1), 0)
                   AND e.id >= coalesce((SELECT max(h.id) FROM task_events h WHERE h.task_id = t.id AND h.kind = 'handover' AND h.to_user_id = $1), 0)
-                ORDER BY e.id) AS news
+                ORDER BY e.id) AS news,
+         coalesce((SELECT max(e.created_at) FROM task_events e WHERE e.task_id = t.id
+                      AND (e.kind IN ('create', 'ask', 'answer', 'reopen') OR (e.kind = 'handover' AND e.to_user_id = $1))), t.created_at) AS turn_since
     FROM tasks t JOIN users r ON r.id = t.requester_id JOIN users a ON a.id = t.assignee_id`;
 
 // 이 사람이 부탁했거나 맡은 일 모두. 끝날 날이 이른 것부터. 어느 칸에 놓을지는 BOXES 가 정한다.
@@ -128,9 +132,11 @@ export function withTasks(pool) {
   const open = Object.keys(TURN).filter((status) => TURN[status] !== null);
   return async (req, res, next) => {
     if (req.user) {
-      const { rows } = await pool.query(
-        'SELECT status, requester_id, assignee_id FROM tasks WHERE (requester_id = $1 OR assignee_id = $1) AND status = ANY($2)', [req.user.id, open]);
-      req.counts.tasks = rows.filter((t) => BOXES.turn.has(t, req.user.id)).length;
+      await countInto(pool, req, 'tasks', async (db) => {
+        const { rows } = await db.query(
+          'SELECT status, requester_id, assignee_id FROM tasks WHERE (requester_id = $1 OR assignee_id = $1) AND status = ANY($2)', [req.user.id, open]);
+        return rows.filter((t) => BOXES.turn.has(t, req.user.id)).length;
+      });
     }
     next();
   };

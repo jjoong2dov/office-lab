@@ -5,6 +5,7 @@ import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
+import { countInto } from './menu-counts.js';
 import { setHeadIn, transferIn } from './org.js';
 import { canManagePersonnel } from './policy.js';
 
@@ -221,7 +222,7 @@ export async function listOrders(db) {
 export function withPersonnel(pool) {
   return async (req, res, next) => {
     if (canManagePersonnel(req.user)) {
-      req.counts.personnel = (await pool.query(`SELECT count(*)::int AS n FROM personnel_orders WHERE status = 'failed'`)).rows[0].n;
+      await countInto(pool, req, 'personnel', async (db) => (await db.query(`SELECT count(*)::int AS n FROM personnel_orders WHERE status = 'failed'`)).rows[0].n);
     }
     next();
   };

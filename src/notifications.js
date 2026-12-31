@@ -5,6 +5,7 @@
 // 모두 actorId(그 일을 한 사람)에게는 알리지 않는다.
 import { LIVE_DELEGATIONS } from './approval-delegation.js';
 import { TODO_COUNT, docsByIds } from './approval-boxes.js';
+import { countInto } from './menu-counts.js';
 
 export const LIST_MAX = 50;
 
@@ -39,16 +40,22 @@ export async function notifyHanded(client, { docId, stepNo, toUserId, actorId })
 }
 
 // 위쪽의 숫자 두 개: { unread, todo }. todo 는 문서함과 같은 조건으로 센다.
+const COUNTS = {
+  unread: '(SELECT count(*)::int FROM notifications n WHERE n.user_id = $1 AND n.read_at IS NULL)',
+  todo: TODO_COUNT,
+};
 export async function loadCounts(db, userId) {
-  return (await db.query(
-    `SELECT (SELECT count(*)::int FROM notifications n WHERE n.user_id = $1 AND n.read_at IS NULL) AS unread,
-            ${TODO_COUNT} AS todo`, [userId])).rows[0];
+  return (await db.query(`SELECT ${COUNTS.unread} AS unread, ${COUNTS.todo} AS todo`, [userId])).rows[0];
 }
 
 // 로그인한 요청마다 숫자를 읽어 둔다. 화면 틀(views.js 의 layout)이 req.counts 를 보여 준다.
 export function withCounts(pool) {
   return async (req, res, next) => {
-    if (req.user) req.counts = await loadCounts(pool, req.user.id);
+    if (req.user) {
+      for (const [key, sql] of Object.entries(COUNTS)) {   // 따로 센다. 하나를 못 세도 다른 하나는 보인다
+        await countInto(pool, req, key, async (db) => (await db.query(`SELECT ${sql} AS n`, [req.user.id])).rows[0].n);
+      }
+    }
     next();
   };
 }

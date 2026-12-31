@@ -7,6 +7,12 @@ import { canSeeOverview } from '../overview.js';
 import { layout, esc } from '../views.js';
 import { loginPage, keptFrom } from '../login-page.js';
 import { safeNext } from '../safe-next.js';
+import { SOURCES, loadTodos } from '../todos.js';
+import { dayText } from './tasks.js';
+
+const SHOWN_MAX = 20;   // 할 일을 몇 줄까지 보이나. 나머지는 건수만 적는다
+const seoulDay = (at) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });   // 'YYYY-MM-DD'
+const objectMark = (word) => ((word.charCodeAt(word.length - 1) - 0xac00) % 28 === 0 ? '를' : '을');   // 받침이 없으면 '를'
 
 export function homeRoutes(pool) {
   const r = express.Router();
@@ -50,20 +56,43 @@ export function homeRoutes(pool) {
          FROM org_assignments a JOIN departments d ON d.id = a.department_id
         WHERE a.user_id = $1
         ORDER BY a.starts_on DESC, a.id DESC`, [req.user.id]);
+    const { items, failed } = await loadTodos(pool, req.user);
     res.send(layout(req, {
       title: '홈', active: 'home',
       body: `<h1>홈</h1>
 <p class="lead">${esc(req.user.displayName)} ${esc(req.user.title)}님, 안녕하세요.</p>
+${todoSection(items, failed)}
 ${canSeeOverview(req.user) ? '<p><a class="btn" href="/overview">한눈에 보기</a></p>' : ''}
-<div class="card"><h2>내 정보</h2>
-<dl><dt>아이디</dt><dd>${esc(req.user.username)}</dd><dt>소속</dt><dd>${esc(req.user.departmentName)}</dd><dt>직급</dt><dd>${esc(req.user.title)}</dd></dl></div>
-<h2>소속 이력</h2>
+<details class="card"><summary>내 정보</summary>
+<dl><dt>아이디</dt><dd>${esc(req.user.username)}</dd><dt>소속</dt><dd>${esc(req.user.departmentName)}</dd><dt>직급</dt><dd>${esc(req.user.title)}</dd></dl></details>
+<details class="card"><summary>소속 이력</summary>
 <table><thead><tr><th>부서</th><th>직급</th><th>시작일</th><th>종료일 <small>(이날부터 다른 소속)</small></th></tr></thead><tbody>
 ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}</td><td>${esc(a.starts_on)}</td>
 <td>${a.ends_on === null ? '<span class="tag">현재</span>' : esc(a.ends_on)}</td></tr>`).join('\n')}
-</tbody></table>`,
+</tbody></table></details>`,
     }));
   });
 
   return r;
+}
+
+// 할 일 (57편). 무엇이 할 일이고 어떤 순서인지는 todos.js 가 정한다. 여기에는 끝냄 버튼이 없다. 끝난 것은 원래 화면이 정한다.
+function todoSection(items, failed) {
+  const counts = SOURCES.filter((s) => !failed.includes(s.kind)).map((s) => `${s.kind}:${items.filter((t) => t.kind === s.kind).length}`);
+  const labels = Object.fromEntries(SOURCES.map((s) => [s.kind, s.label]));
+  const year = seoulDay(new Date()).slice(0, 4);
+  const when = (t) => (t.due === null ? `${dayText(seoulDay(t.since), year)}부터`
+    : `${dayText(t.due, year)}까지${t.late ? ' <span class="tag red">기한 지남</span>' : ''}`);
+  const row = (t) => `<li data-todo="${t.kind}-${t.id}" data-late="${t.late ? 1 : 0}"><span class="tag gray">${labels[t.kind]}</span> <a href="${t.href}">${esc(t.title)}</a> <b>${esc(t.action)}</b>
+<p class="meta">${when(t)}${t.waiting ? ` · ${esc(t.waiting)} 님이 기다립니다` : ''}</p></li>`;
+  const failure = (s) => `<p class="error" data-failed="${s.kind}">${s.label}${objectMark(s.label)} 불러오지 못했습니다. <a href="${s.href}">${s.label} 화면</a>에서 확인해 주세요.</p>`;
+  const list = items.length ? `<ol class="todos">
+${items.slice(0, SHOWN_MAX).map(row).join('\n')}
+</ol>` : `<p>${failed.length ? '불러온 것 가운데에는 할 일이 없습니다.' : '지금 할 일이 없습니다.'}</p>`;
+  return `<section class="card" data-todos="${items.length}" data-counts="${counts.join(' ')}"><h2>지금 내가 할 일</h2>
+${SOURCES.filter((s) => failed.includes(s.kind)).map(failure).join('\n')}
+${list}
+${items.length > SHOWN_MAX ? `<p>그 밖에 ${items.length - SHOWN_MAX}건</p>` : ''}
+<p class="meta">순서: 기한이 지난 것, 오늘까지인 것, 그 뒤 기한이 이른 것, 기한이 없는 것. 기한이 같거나 없으면 오래 기다린 것이 먼저입니다. 일을 끝내면 저절로 빠집니다.</p>
+<p class="meta">모든 할 일이 아닙니다. 모으는 것은 넷입니다: <a href="/approvals?box=todo">결재할 문서</a>, <a href="/tasks?box=turn">내 차례인 업무 요청</a>, <a href="/boards">확인할 공지</a>, <a href="/assets">오늘까지 돌려줄 비품</a>. 연차, 경비, 근무 확인, 판매 기록 같은 일은 왼쪽 메뉴의 각 화면에서 확인하세요.</p></section>`;
 }

@@ -1,4 +1,5 @@
 // 화면은 서버가 문자열로 만든다. 사용자 입력은 반드시 esc() 를 거친다.
+import { UNKNOWN } from './menu-counts.js';
 import { MENU } from './menu.js';
 import { QUERY_MAX } from './search.js';
 
@@ -22,7 +23,8 @@ export function fmtSize(bytes) {
 // 위쪽의 찾기 칸(54편)은 주소로 보내는 GET 이라 CSRF 토큰을 넣지 않는다. find 는 그 칸에 남겨 둘 말이고, 찾기 화면만 준다.
 export function layout(req, { title, active = '', find = '', body }) {
   const u = req.user;
-  const badge = (m) => (m.count && req.counts?.[m.count] > 0 ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
+  const shown = (n) => n > 0 || n === UNKNOWN;
+  const badge = (m) => (m.count && shown(req.counts?.[m.count]) ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
   const menu = MENU.filter((m) => !m.visible || m.visible(u))
     .map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}${badge(m)}</a>`).join('');
   return `<!doctype html>

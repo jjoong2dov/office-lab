@@ -7,6 +7,7 @@ import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { addSaleDue } from './dues.js';
+import { countInto } from './menu-counts.js';
 import { canReadSales } from './policy.js';
 import { todayInSeoul } from './stock.js';
 
@@ -39,7 +40,7 @@ export async function unrecordedShipments(db, shipmentIds = null) {
 // 볼 수 있는 사람의 요청마다 안 적은 출하의 수를 읽어 둔다. 메뉴(menu.js 의 count)가 보여 준다. withCounts 다음에 온다.
 export function withUnrecorded(pool) {
   return async (req, res, next) => {
-    if (canReadSales(req.user)) req.counts.unrecorded = (await unrecordedShipments(pool)).length;
+    if (canReadSales(req.user)) await countInto(pool, req, 'unrecorded', async (db) => (await unrecordedShipments(db)).length);
     next();
   };
 }

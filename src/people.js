@@ -6,6 +6,7 @@ import { withTransaction } from './db.js';
 import { employed } from './employed.js';
 import { balancesOf, isLeaveDay } from './leave.js';
 import { lockLeave } from './leave-requests.js';
+import { countInto } from './menu-counts.js';
 import { FIELD_COLUMNS, labelOf, matches, viewerParams } from './people-fields.js';
 import { canDecidePeopleRequest, canManagePeople } from './policy.js';
 
@@ -84,8 +85,8 @@ export async function listPending(db) {
 export function withPeople(pool) {
   return async (req, res, next) => {
     if (canManagePeople(req.user)) {
-      req.counts.people = (await pool.query(
-        `SELECT count(*)::int AS n FROM people_requests WHERE status = 'pending' AND user_id <> $1`, [req.user.id])).rows[0].n;
+      await countInto(pool, req, 'people', async (db) => (await db.query(
+        `SELECT count(*)::int AS n FROM people_requests WHERE status = 'pending' AND user_id <> $1`, [req.user.id])).rows[0].n);
     }
     next();
   };

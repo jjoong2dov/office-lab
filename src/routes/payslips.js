@@ -88,7 +88,7 @@ ${errorLine(error)}
     const found = await findSlip(pool, req.params.id);
     if (found?.given && isOwnPayslip(req.user, found)) {
       const view = await openOwn(pool, { found, req });
-      if (view.first) req.counts.payslips -= 1;   // 메뉴의 숫자는 열기 전에 세었다
+      if (view.first && req.counts.payslips > 0) req.counts.payslips -= 1;   // 메뉴의 숫자는 열기 전에 세었다
       return res.send(page(req, `${found.month} 급여명세서`, slipPage(view, '<p class="meta no-print"><a href="/payslips">내 명세서</a> · 종이로 뽑으려면 브라우저의 인쇄(Ctrl+P)를 누르세요.</p>')));
     }
     if (found?.started && canOpenPayslip(req.user, found)) return askReason(req, res, found);

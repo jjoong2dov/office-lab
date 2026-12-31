@@ -5,6 +5,7 @@ import { seoulToday } from './approval-delegation.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { employed } from './employed.js';
+import { countInto } from './menu-counts.js';
 import { correctionsOf, readPastDay, slipsOf } from './pay-runs.js';
 import { PayrollError, TEXT_MAX, readText } from './payroll.js';
 import { toId } from './work-checks.js';
@@ -52,9 +53,9 @@ export async function listMine(db, userId) {
 export function withPayslips(pool) {
   return async (req, res, next) => {
     if (req.user) {
-      req.counts.payslips = (await pool.query(
+      await countInto(pool, req, 'payslips', async (db) => (await db.query(
         `SELECT count(*)::int AS n FROM pay_slips s JOIN pay_runs r ON r.id = s.run_id
-          WHERE s.user_id = $1 AND r.status = 'confirmed' AND ${GIVEN} AND ${FIRST_OPENED} IS NULL`, [req.user.id])).rows[0].n;
+          WHERE s.user_id = $1 AND r.status = 'confirmed' AND ${GIVEN} AND ${FIRST_OPENED} IS NULL`, [req.user.id])).rows[0].n);
     }
     next();
   };

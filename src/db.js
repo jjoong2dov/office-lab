@@ -51,3 +51,43 @@ export async function readTx(pool, fn) {
     client.release();
   }
 }
+
+// ms 안에 끝나는 읽기 (57편). fn(db) 는 자기 연결과 자기 트랜잭션에서 돌므로, 여기서 난 오류가 다른 읽기를 망치지 않는다.
+// 시간이 넘으면 기다리기를 그만두고 오류를 던진다. 그때 DB 가 하던 일도 멈춘다: 문장마다 남은 시간을 statement_timeout 으로 준다.
+// (연결만 끊으면 DB 는 그 문장을 끝까지 돌린다.) 연결을 기다린 시간도 ms 에 들어간다.
+export async function readWithin(pool, ms, fn) {
+  const deadline = Date.now() + ms;
+  let held = null;
+  let over = false;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => { over = true; reject(new Error(`${ms}ms 안에 읽지 못했습니다.`)); }, ms);
+  });
+  const work = async () => {
+    const client = await pool.connect();
+    if (over) return client.release();   // 기다리다 시간이 지난 뒤에 온 연결은 쓰지 않고 돌려준다
+    held = client;
+    await client.query('BEGIN READ ONLY');
+    const db = {
+      async query(...args) {
+        await client.query(`SET LOCAL statement_timeout = ${Math.max(1, deadline - Date.now())}`);
+        return client.query(...args);
+      },
+    };
+    const out = await fn(db);
+    await client.query('COMMIT');
+    return out;
+  };
+  try {
+    const out = await Promise.race([work(), late]);
+    held.release();
+    return out;
+  } catch (e) {
+    // 시간이 넘었으면 아직 쓰는 중일 수 있는 연결이라 버린다. 아니면 되돌리고 다시 쓴다.
+    if (over) held?.release(true);
+    else if (held) await held.query('ROLLBACK').then(() => held.release(), (broken) => held.release(broken));
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}

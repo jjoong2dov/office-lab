@@ -3,6 +3,7 @@
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
 import { employed } from './employed.js';
+import { countInto } from './menu-counts.js';
 import { canReadBoard } from './policy.js';
 
 export const BODY_MAX = 20000;   // 글의 본문(1편)과 같다
@@ -38,21 +39,24 @@ export async function loadNotice(db, postId, userId) {
   return { ...n, versions, latest: versions.at(-1), mine: !n.target ? 'none' : n.acked ? 'acked' : 'waiting' };
 }
 
-// 내가 확인할 공지의 글 번호. 지금 볼 수 있는 게시판의 것만.
-export async function waitingPosts(db, userId) {
+// 내가 확인할 공지. 지금 볼 수 있는 게시판의 것만. since 는 확인을 기다리기 시작한 때: 다시 확인받는 버전이 올라왔으면 그때다.
+export async function waitingNotices(db, userId) {
   const { rows } = await db.query(
-    `SELECT t.post_id, b.department_id, u.department_id AS my_department_id
+    `SELECT t.post_id, p.title, b.department_id, u.department_id AS my_department_id,
+            (SELECT greatest(t.added_at, max(v.created_at)) FROM post_notice_versions v WHERE v.post_id = t.post_id AND v.again) AS since
        FROM post_notice_targets t JOIN posts p ON p.id = t.post_id JOIN boards b ON b.id = p.board_id JOIN users u ON u.id = t.user_id
       WHERE t.user_id = $1 AND NOT ${validAck('t.post_id', 't.user_id')}`, [userId]);
-  return rows.filter((r) => canReadBoard({ departmentId: r.my_department_id }, r)).map((r) => Number(r.post_id));
+  return rows.filter((r) => canReadBoard({ departmentId: r.my_department_id }, r));
 }
 
-export const loadNoticeCount = async (db, userId) => (await waitingPosts(db, userId)).length;
+// 그 글 번호만
+export const waitingPosts = async (db, userId) => (await waitingNotices(db, userId)).map((r) => Number(r.post_id));
+export const loadNoticeCount = async (db, userId) => (await waitingNotices(db, userId)).length;
 
 // 메뉴의 게시판 옆 숫자: 내가 확인할 공지
 export function withNotices(pool) {
   return async (req, res, next) => {
-    if (req.user) req.counts.notices = await loadNoticeCount(pool, req.user.id);
+    if (req.user) await countInto(pool, req, 'notices', (db) => loadNoticeCount(db, req.user.id));
     next();
   };
 }
