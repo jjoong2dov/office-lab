@@ -3,10 +3,11 @@
 import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
 import { listToReturn } from './assets.js';
+import { STATES, listContracts } from './contracts.js';
 import { readWithin } from './db.js';
 import { waitingNotices } from './notices.js';
 import { listMyFollows } from './partner-logs.js';
-import { canUsePartnerLogs, displayTitle } from './policy.js';
+import { canSeeContracts, canUsePartnerLogs, displayTitle } from './policy.js';
 import { BOXES, listTasks } from './tasks.js';
 
 // load 는 [{ id, title, action, due, since, waiting, href }] 를 돌려준다.
@@ -50,6 +51,13 @@ async function loadFollows(db, user) {
   }));
 }
 
+// 내가 맡았거나 부서장으로서 챙길 계약 (69편). 기한은 끝나는 날이 아니라 통지기한이고, 모르면 기한이 없다.
+async function loadContracts(db, user) {
+  return (await listContracts(db, user)).contracts.filter((c) => c.my_look).map((c) => ({
+    id: c.id, title: c.name, action: STATES[c.state], due: c.notice_on, since: c.created_at, waiting: null, href: `/contracts/${c.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 export const SOURCES = [
@@ -58,6 +66,7 @@ export const SOURCES = [
   { kind: 'notice', label: '공지', what: '확인할 공지', href: '/boards', load: loadNotices },
   { kind: 'asset', label: '비품', what: '오늘까지 돌려줄 비품', href: '/assets', load: loadAssets },
   { kind: 'follow', label: '연락할 곳', what: '오늘까지 연락할 거래처', href: '/follow-ups', load: loadFollows, visible: canUsePartnerLogs },
+  { kind: 'contract', label: '계약', what: '통지기한 앞에 챙길 계약', href: '/contracts?box=look', load: loadContracts, visible: canSeeContracts },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 

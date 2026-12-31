@@ -386,6 +386,40 @@ export function canChangePartnerOwner(user, owner) {
   return canUsePartnerLogs(user) && (user.isHead === true || same(owner?.user_id, user.id));
 }
 
+// 계약(69편). contract 에는 owner_id(맡은 사람)와 head_id(맡은 사람의 지금 부서의 부서장, 없으면 null)가 있다.
+export const isContractOwner = (user, contract) => Boolean(user && contract) && same(contract.owner_id, user.id);
+export const isContractHead = (user, contract) => Boolean(user && contract) && same(contract.head_id, user.id);
+
+// 계약을 넣고, 고치고, 연장이나 끝냄을 적을 수 있는가. 경영지원팀만 true.
+export function canManageContracts(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 이 계약을 볼 수 있는가. 경영지원팀, 맡은 사람, 맡은 사람의 지금 부서장만 true. 아니면 없는 주소와 같은 404 다.
+export function canReadContract(user, contract) {
+  if (!user || !contract) return false;
+  return canManageContracts(user) || isContractOwner(user, contract) || isContractHead(user, contract);
+}
+
+// 위의 규칙을 SQL 로 적은 것. 둘은 늘 같은 결과여야 하므로 하나를 바꾸면 같이 바꾼다.
+// 계약의 별칭과, 보는 사람의 번호, 그 사람이 canManageContracts 인지가 든 자리를 받는다.
+export const readableContract = (c, me, manages) => `(${manages} OR ${c}.owner_id = ${me} OR coalesce(${c}.head_id = ${me}, false))`;
+
+// '봤음' 을 누르고, 상대에게 통지한 것을 적을 수 있는가. 맡은 사람과 경영지원팀만 true. 부서장은 아니다.
+export function canTellContract(user, contract) {
+  return isContractOwner(user, contract) || (Boolean(contract) && canManageContracts(user));
+}
+
+// 계속 쓸지 정할 수 있는가. 맡은 사람과 그 부서장만 true. 경영지원팀이라고 되지 않는다.
+export function canDecideContract(user, contract) {
+  return isContractOwner(user, contract) || isContractHead(user, contract);
+}
+
+// 메뉴와 홈에 계약이 나오는가. seesContracts(볼 계약이 있나)는 contracts.js 의 withContracts 가 요청마다 넣는다.
+export function canSeeContracts(user) {
+  return canManageContracts(user) || Boolean(user?.seesContracts);
+}
+
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
 export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;

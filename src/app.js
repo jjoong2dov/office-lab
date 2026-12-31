@@ -16,6 +16,7 @@ import { withPayslips } from './payslips.js';
 import { withNotices } from './notices.js';
 import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
+import { withContracts } from './contracts.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
 import { prepareExportDir, tidyAtStart } from './exports.js';
@@ -43,6 +44,7 @@ import { expenseRoutes } from './routes/expenses.js';
 import { cardRoutes } from './routes/cards.js';
 import { roomRoutes } from './routes/rooms.js';
 import { assetRoutes } from './routes/assets.js';
+import { contractRoutes } from './routes/contracts.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
@@ -127,6 +129,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withNotices(pool));   // 메뉴의 게시판 옆 숫자
   app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(withAssets(pool));   // 메뉴의 비품 옆 숫자
+  app.use(withContracts(pool));   // 메뉴에 계약을 보일지
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
   app.use(homeRoutes(pool));
@@ -151,6 +154,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(cardRoutes(pool, dir));
   app.use(roomRoutes(pool));
   app.use(assetRoutes(pool));
+  app.use(contractRoutes(pool));
   app.use(calendarRoutes(pool));
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));

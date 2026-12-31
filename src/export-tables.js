@@ -35,6 +35,8 @@ export const TABLE_NOTES = {
   room_bookings: '회의실 예약',
   assets: '비품',
   asset_loans: '비품을 빌리고 돌려준 기록',
+  contracts: '계약의 끝나는 날과 통지기한, 정한 것과 통지한 것',
+  contract_events: '계약에서 바뀐 칸의 앞뒤',
   notifications: '알림',
   // 결재
   approval_forms: '결재 양식',

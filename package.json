@@ -20,6 +20,7 @@
     "sample:pay": "node scripts/sample-pay.js",
     "sample:payslips": "node scripts/sample-payslips.js",
     "sample:assets": "node scripts/sample-assets.js",
+    "sample:contracts": "node scripts/sample-contracts.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
