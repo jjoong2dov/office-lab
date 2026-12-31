@@ -114,6 +114,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 64 | 오류 번호로 찾기: 어느 화면이었는지 몰라도 | `prompts/ep64.md` | `checks/ep64-errors.test.js` | 공개 예정 |
 | 65 | 자료 전부 꺼내기: 표와 첨부를 한 묶음으로 | `prompts/ep65.md` | `checks/ep65-export.test.js` | 공개 예정 |
 | 66 | 거래처 연락 기록: 다시 연락하기로 한 날과 그때 메모 | `prompts/ep66.md` | `checks/ep66-partner-logs.test.js` | 공개 예정 |
+| 67 | 견적서와 차수: 고쳐 보내도 먼저 보낸 것이 남는다 | `prompts/ep67.md` | `checks/ep67-quotes.test.js` | 공개 예정 |
 
 ## 구조
 
