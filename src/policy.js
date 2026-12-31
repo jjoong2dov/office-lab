@@ -433,6 +433,37 @@ export function canAnswerInquiry(user, inquiry) {
   return Boolean(inquiry) && canUseInquiries(user) && (user.isHead === true || same(inquiry.owner_id, user.id));
 }
 
+// 매달 하는 일(71편)을 볼 수 있는가. 지금 그 부서의 사람만 true. 아니면 없는 주소와 같은 404 다.
+// routine 은 일이나 그 회차다. 둘 다 department_id 와 owner_id 가 있다. 아래의 함수들은 모두 볼 수 있는 사람 가운데에서 정한다.
+export function canReadRoutine(user, routine) {
+  return Boolean(user && routine) && same(routine.department_id, user.departmentId);
+}
+const isRoutineLead = (user, routine) => canReadRoutine(user, routine) && (user.isHead === true || same(routine.owner_id, user.id));
+
+// 매달 하는 일을 맡을 수 있는 사람(SQL 조건): 그 부서의 재직자. users 와 routines 의 별칭을 받는다.
+export const routineOwnerOk = (u, r) => `(${employed(u)} AND ${u}.department_id = ${r}.department_id)`;
+
+// 규칙을 고치고 그만둘 수 있는가. 만든 사람, 맡은 사람, 부서장만 true.
+export function canManageRoutine(user, routine) {
+  return isRoutineLead(user, routine) || (canReadRoutine(user, routine) && same(routine.created_by, user.id));
+}
+
+// 회차를 한 것으로 적을 수 있는가. 부서 사람이면 누구나. 맡은 사람이 아니면 화면에 '대신 함' 으로 나온다.
+export const canDoRun = canReadRoutine;
+
+// 회차를 건너뛸 수 있는가. 그 회차를 맡은 사람과 부서장만 true.
+export const canSkipRun = isRoutineLead;
+
+// 한 것으로 적은 것을 되돌릴 수 있는가. 한 사람, 그 회차를 맡은 사람, 부서장만 true. 며칠 안인지는 routines.js 가 따로 본다 (403 이 아니라 409).
+export function canUndoRun(user, run) {
+  return isRoutineLead(user, run) || (canReadRoutine(user, run) && same(run.done_by, user.id));
+}
+
+// 이미 생긴 회차의 맡은 사람을 바꿀 수 있는가. 부서장만 true.
+export function canChangeRunOwner(user, run) {
+  return canReadRoutine(user, run) && user.isHead === true;
+}
+
 // 처음 받을 돈(이 화면을 쓰기 전부터 있던 외상값)을 넣을 수 있는가. 경영지원팀만 true.
 export function canAddOpeningDue(user) {
   return Boolean(user) && user.departmentName === SUPPORT;

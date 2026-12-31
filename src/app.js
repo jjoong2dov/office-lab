@@ -18,6 +18,7 @@ import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
 import { withContracts } from './contracts.js';
 import { withInquiries } from './inquiries.js';
+import { makeAtStart } from './routines.js';
 import { withRoleReviews } from './role-reviews.js';
 import { resolveBackupDir, withBackups } from './backup-status.js';
 import { prepareExportDir, tidyAtStart } from './exports.js';
@@ -34,6 +35,7 @@ import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
 import { taskRoutes } from './routes/tasks.js';
+import { routineRoutes } from './routes/routines.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
 import { delegationRoutes } from './routes/delegations.js';
@@ -101,6 +103,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   const backups = resolveBackupDir(backupDir);   // 읽기만 한다
   const bundles = prepareExportDir(exportDir, dir);
   tidyAtStart(pool, bundles);   // 꺼내다 멈춘 것과 지난 것 (65편). 기다리지 않는다
+  makeAtStart(pool);   // 꺼져 있던 동안의 매달 하는 일 (71편). 기다리지 않는다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -146,6 +149,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
   app.use(taskRoutes(pool));
+  app.use(routineRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));
   app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다

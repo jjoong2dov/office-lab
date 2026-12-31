@@ -9,6 +9,7 @@ import { listMyInquiries } from './inquiries.js';
 import { waitingNotices } from './notices.js';
 import { listMyFollows } from './partner-logs.js';
 import { canSeeContracts, canUseInquiries, canUsePartnerLogs, displayTitle } from './policy.js';
+import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { BOXES, listTasks } from './tasks.js';
 
 // load 는 [{ id, title, action, due, since, waiting, href }] 를 돌려준다.
@@ -66,8 +67,16 @@ async function loadInquiries(db, user) {
   }));
 }
 
+// 매달 하는 일의 회차 (71편): 내가 맡았고 할 날짜가 가깝거나 지난 것. 맡은 사람이 없어진 것은 부서장에게 나온다.
+async function loadRoutines(db, user) {
+  return (await listMyRuns(db, user)).map((x) => ({
+    id: x.id, title: x.name, action: '하고 적기', due: x.due_on, since: x.planned_on, waiting: null, href: `/routines/${x.routine_id}#run-${x.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
+// prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
 export const SOURCES = [
   { kind: 'approval', label: '결재', what: '결재할 문서', href: '/approvals?box=todo', load: loadApprovals },
   { kind: 'task', label: '업무 요청', what: '내 차례인 업무 요청', href: '/tasks?box=turn', load: loadTasks },
@@ -76,6 +85,7 @@ export const SOURCES = [
   { kind: 'follow', label: '연락할 곳', what: '오늘까지 연락할 거래처', href: '/follow-ups', load: loadFollows, visible: canUsePartnerLogs },
   { kind: 'contract', label: '계약', what: '통지기한 앞에 챙길 계약', href: '/contracts?box=look', load: loadContracts, visible: canSeeContracts },
   { kind: 'inquiry', label: '고객 문의', what: '내가 답할 고객 문의', href: '/inquiries?box=ours', load: loadInquiries, visible: canUseInquiries },
+  { kind: 'routine', label: '매달 하는 일', what: `${HOME_DAYS}일 안에 할 매달 하는 일`, href: '/routines', load: loadRoutines, prepare: (pool, timeoutMs) => makeRuns(pool, { timeoutMs }) },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 
@@ -104,14 +114,15 @@ async function mapAtMost(list, max, fn) {
 }
 
 // 종류마다 다른 연결로 AT_ONCE 개씩 함께 읽는다. 하나가 실패하거나 늦어도 나머지는 그대로다.
-// timeoutMs 는 그 종류를 읽기 시작한 때부터 센다. 차례를 기다린 시간은 들어가지 않는다.
+// timeoutMs 는 그 종류를 읽기 시작한 때부터 센다. 차례를 기다린 시간은 들어가지 않고, prepare 는 따로 센다.
 // items 에는 kind 와 late(기한이 지났나)를 붙인다. failed 는 못 불러온 종류. 까닭은 서버 로그에만 남긴다.
 export async function loadTodos(pool, user, { sources: given = SOURCES, timeoutMs = 2000 } = {}) {
   const sources = sourcesFor(user, given);
   const failed = [];
   let today = '';
-  const lists = await mapAtMost(sources, AT_ONCE, async ({ kind, load }) => {
+  const lists = await mapAtMost(sources, AT_ONCE, async ({ kind, load, prepare }) => {
     try {
+      if (prepare) await prepare(pool, timeoutMs);
       return await readWithin(pool, timeoutMs, async (db) => {
         const now = await seoulToday(db);   // 오늘은 DB 시계다. 어느 종류가 실패해도 알 수 있게 종류마다 읽는다
         const list = await load(db, user);

@@ -135,6 +135,13 @@ export async function whileOpen(pool, fn) {
   }
 }
 
+// 짧은 트랜잭션 하나로 끝나는, 요청이 아닌 저장(매달 하는 일의 회차)이 쓴다. 그 트랜잭션이 끝날 때까지 공유 잠금을 쥔다. 멈췄으면 false.
+// 저장할 연결로 잠금도 얻으므로 위의 작은 묶음이 필요 없다.
+export async function openInTx(db) {
+  await db.query('SELECT pg_advisory_xact_lock_shared($1::int, $2::int)', WRITES);
+  return !await isPaused(db);
+}
+
 // 응답이 끝나면 놓는다. 브라우저가 먼저 끊겨도 저장은 계속 돌고 있을 수 있으므로, 그때는 경로가 답을 다 만들 때까지 쥔다.
 function releaseAfter(res, release) {
   let timer = null;

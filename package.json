@@ -22,6 +22,7 @@
     "sample:assets": "node scripts/sample-assets.js",
     "sample:contracts": "node scripts/sample-contracts.js",
     "sample:inquiries": "node scripts/sample-inquiries.js",
+    "sample:routines": "node scripts/sample-routines.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
