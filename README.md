@@ -118,6 +118,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 68 | 견적 그대로 주문: 값을 다시 치지 않는다 | `prompts/ep68.md` | `checks/ep68-quote-order.test.js` | 공개 예정 |
 | 69 | 해지 통지기한 챙기기: 끝나는 날보다 먼저 | `prompts/ep69.md` | `checks/ep69-contracts.test.js` | 공개 예정 |
 | 70 | 답할 날을 넘긴 문의: 넘긴 것만 모아 본다 | `prompts/ep70.md` | `checks/ep70-inquiries.test.js` | 공개 예정 |
+| 71 | 매달 하는 일: 안 한 달이 보인다 | `prompts/ep71.md` | `checks/ep71-routines.test.js` | 공개 예정 |
 
 ## 구조
 
