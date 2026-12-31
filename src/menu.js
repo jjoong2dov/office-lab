@@ -15,6 +15,7 @@ export const MENU = [
   { key: 'parcels', label: '택배', href: '/parcels', count: 'parcels' },   // 숫자는 내가 받을 것 (둔 곳에 있는 것과 다른 사람이 가지고 있는 것)
   { key: 'memos', label: '전화 메모', href: '/memos', count: 'memos' },   // 숫자는 내가 다시 걸 것 (대신 챙길 차례가 된 것 포함)
   { key: 'drinks', label: '커피 주문', href: '/drinks', count: 'drinks' },   // 숫자는 내가 아직 안 고른 것
+  { key: 'faults', label: '고장 신고', href: '/faults', count: 'faults' },   // 숫자는 고쳤다는 것을 내가 확인할 것. 경영지원팀에게는 안 끝난 것
   { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
   { key: 'requests', label: '승인 요청', href: '/requests' },

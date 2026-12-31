@@ -769,6 +769,12 @@ export function canReadTrip(user, trip) {
 // 돌아온 계기판을 적거나 고칠 수 있는가. 볼 수 있는 사람과 같다: 탄 사람과, 대신 적는 경영지원팀.
 export const canWriteTrip = canReadTrip;
 
+// 고장 신고(84편)의 기계를 넣고, 고쳤다고 적고, 잘못 묶인 사람을 떼어 내고, 누가 신고했는지 볼 수 있는가. 경영지원팀만 true.
+// 신고하고 목록을 보는 것은 재직자 누구나 되므로 따로 묻지 않는다.
+export function canManageFaults(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;
