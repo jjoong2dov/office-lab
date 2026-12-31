@@ -103,6 +103,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 53 | 자료실: 지금 쓰는 파일은 하나 | `prompts/ep53.md` | `checks/ep53-library.test.js` | 공개 예정 |
 | 54 | 한 번에 찾기: 볼 수 없는 것은 건수에도 없다 | `prompts/ep54.md` | `checks/ep54-search.test.js` | 공개 예정 |
 | 55 | 비품 빌려 쓰기: 돌려줬다는 말과 받은 것은 다르다 | `prompts/ep55.md` | `checks/ep55-assets.test.js` | 공개 예정 |
+| 56 | 남은 업무 넘기기: 담당자가 옮겨도 부탁은 남는다 | `prompts/ep56.md` | `checks/ep56-handover.test.js` | 공개 예정 |
 
 ## 구조
 
