@@ -30,7 +30,11 @@ test('핵심: 같은 사람을 열어도 본인·부서장·인사 담당·다�
   assert.deepEqual(fields(await person(yoon, 'lee')), [...PUB, ...WORK, ...PER].sort());
   assert.deepEqual(fields(await person(seo, 'lee')), [...PUB, ...WORK].sort());
   assert.deepEqual(fields(await person(kim, 'lee')), PUB);
-  assert.deepEqual(fields(await person(choi, 'lee')), PUB, '시스템 관리자');
+  // 47편부터 choi 는 급여 담당도 맡아 사번과 입사일을 본다. 여기서는 그 역할을 빼고, 시스템 관리자라는 이유로 보이는 칸이 없는지 본다.
+  const pay = await lab.sql(`DELETE FROM user_roles WHERE user_id = $1 AND role = 'payroll_manager' RETURNING role`, [id.choi]);
+  const seen = fields(await person(choi, 'lee'));
+  for (const { role } of pay) await lab.sql('INSERT INTO user_roles(user_id, role) VALUES ($1, $2)', [id.choi, role]);
+  assert.deepEqual(seen, PUB, '시스템 관리자');
 });
 
 test('핵심: 볼 수 없는 값과 이름표가 응답 어디에도 없다', async () => {
