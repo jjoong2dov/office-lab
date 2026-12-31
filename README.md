@@ -95,6 +95,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 45 | 확인할 근무 기록: 전 직원 말고 물어볼 것만 | `prompts/ep45.md` | `checks/ep45-work-checks.test.js` | 공개 예정 |
 | 46 | 한 달 근무 마감: 일한 시간과 휴가를 나누고, 정정은 옆에 | `prompts/ep46.md` | `checks/ep46-work-months.test.js` | 공개 예정 |
 | 47 | 월급 계산 초안: 줄마다 무엇에 무엇을 곱했는지(학습용) | `prompts/ep47.md` | `checks/ep47-payroll.test.js` | 공개 예정 |
+| 48 | 월급 확정 전 점검: 지난달과 달라진 항목만 | `prompts/ep48.md` | `checks/ep48-pay-review.test.js` | 공개 예정 |
 
 ## 구조
 
