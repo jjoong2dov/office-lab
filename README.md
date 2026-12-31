@@ -102,6 +102,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 52 | 업무 요청: 지금 누구 차례인지 보이게 | `prompts/ep52.md` | `checks/ep52-tasks.test.js` | 공개 예정 |
 | 53 | 자료실: 지금 쓰는 파일은 하나 | `prompts/ep53.md` | `checks/ep53-library.test.js` | 공개 예정 |
 | 54 | 한 번에 찾기: 볼 수 없는 것은 건수에도 없다 | `prompts/ep54.md` | `checks/ep54-search.test.js` | 공개 예정 |
+| 55 | 비품 빌려 쓰기: 돌려줬다는 말과 받은 것은 다르다 | `prompts/ep55.md` | `checks/ep55-assets.test.js` | 공개 예정 |
 
 ## 구조
 
