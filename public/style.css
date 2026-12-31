@@ -74,6 +74,10 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 /* 경비 */
 .total { margin:0 0 10px; } .total strong { font-size:36px; line-height:1.2; font-variant-numeric:tabular-nums; }
 
+/* 부서 경비 */
+dl.budget { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px 20px; }
+.budget dd { font-size:24px; font-weight:700; line-height:1.3; font-variant-numeric:tabular-nums; } .over { color:var(--danger); }
+
 /* 회의실. 너비가 모자라면 회의실이 위아래로 놓인다. */
 .rooms { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:16px; align-items:start; margin:16px 0; }
 .rooms .card { margin:0; padding:16px; min-width:0; } .rooms ul { list-style:none; margin:0; padding:0; }

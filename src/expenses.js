@@ -160,6 +160,18 @@ export const expenseEffects = {
   },
 };
 
+// 부서 예산(78편)이 셀 청구. departmentId 는 올린 때의 부서(문서에 남은 것), docId 면 그 문서의 것만, 둘 다 없으면 모두다. 최근에 올린 것부터.
+// 어느 달의 것이고 어느 상태를 세는지는 여기서 거르지 않는다. budgets.js 의 규칙이 정한다.
+export async function budgetClaims(db, { departmentId = null, docId = null } = {}) {
+  return (await db.query(
+    `SELECT c.id, c.doc_id, c.user_id, u.display_name AS user_name, c.category, c.amount::float8 AS amount, c.status,
+            d.requester_department_id AS department_id, d.requester_department_name AS department_name,
+            to_char(c.spent_on, 'YYYY-MM-DD') AS spent_on, to_char(d.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS submitted_on
+       FROM expense_claims c JOIN approval_docs d ON d.id = c.doc_id JOIN users u ON u.id = c.user_id
+      WHERE ($1::bigint IS NULL OR d.requester_department_id = $1) AND ($2::bigint IS NULL OR c.doc_id = $2)
+      ORDER BY d.created_at DESC, c.id DESC`, [departmentId, docId])).rows;
+}
+
 // 내 청구 목록과 지급 대기 합계
 export async function expensesOf(db, userId) {
   const { rows } = await db.query(

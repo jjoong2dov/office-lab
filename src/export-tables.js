@@ -110,6 +110,9 @@ export const TABLE_NOTES = {
   loss_reviews: '큰 폐기를 확인한 기록',
   stock_counts: '재고 조사',
   stock_count_lines: '재고 조사에서 센 줄',
+  // 부서 예산
+  dept_budgets: '부서마다 달마다의 경비 예산. 쓴 돈과 남은 돈은 저장하지 않고 경비 청구에서 센다',
+  dept_budget_log: '예산을 누가 언제 얼마에서 얼마로, 왜 바꿨는지의 이력',
   // 견적, 주문과 판매
   quotes: '견적',
   quote_versions: '견적의 차수. 보낸 차수는 보낸 때의 값 그대로다',

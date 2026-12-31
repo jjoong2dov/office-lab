@@ -24,6 +24,7 @@ export const MENU = [
   { key: 'payslips', label: '내 명세서', href: '/payslips', count: 'payslips' },   // 숫자는 제공됐는데 아직 안 연 것
   { key: 'leave', label: '연차', href: '/leave' },
   { key: 'expenses', label: '경비', href: '/expenses' },
+  { key: 'budgets', label: '부서 경비', href: '/budgets' },
   { key: 'cards', label: '카드 내역', href: '/cards' },
   { key: 'rooms', label: '회의실', href: '/rooms' },
   { key: 'assets', label: '비품', href: '/assets', count: 'assets' },   // 숫자는 비품 담당에게만, 반납 확인 중인 것

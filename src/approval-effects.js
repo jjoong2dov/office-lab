@@ -10,6 +10,8 @@
 //   costKeys                원가인 칸의 이름(key). 문서를 읽을 수 있어도 policy.js 의 canSeeDocCost 가 아니면 상세에 값을 넣지 않는다.
 //   detail(db, { docId, isRequester, isApprover, seesCost })  문서 상세에 덧붙일 칸 또는 null. 뒤의 셋은 보는 사람이 누구이고 원가를 볼 수 있는지다.
 //     { title, rows: [[이름, 값]], notice(하나) 또는 notices(여럿), attachClosed(첨부를 더 받지 않는 이유) }
+//   writeMark(db, { user })    쓰기 화면의 위에 보일 표시 하나 { name, value, text } 또는 null. 화면에 data-<name>="<value>" 로 적힌다.
+//   decideMark(db, { docId })  지금 결재할 수 있는 사람에게만, 결재하는 칸에 보일 표시. 모양은 위와 같다.
 //   prefill(db, { userId, query })  쓰기 화면에 미리 채울 { title, values } 또는 null
 // 양식의 칸이 아닌 값을 같이 받아, 그 값이 칸을 정하는 양식은 아래를 등록한다.
 //   inputKeys               주소와 요청에서 더 읽을 이름의 목록. 읽은 것은 inputs({ 이름: 값 })로 넘기고, 쓰기 화면의 숨은 칸이 된다.
@@ -19,6 +21,7 @@
 //   sameInputs(client, { docId, inputs })  같은 키로 다시 온 요청의 inputs 가 그 문서를 올릴 때와 같은가
 // 없는 것은 적지 않아도 된다. 등록되지 않은 양식에는 아무 일도 일어나지 않는다.
 import { AttendanceError, correctionEffects } from './attendance.js';
+import { budgetEffects } from './budgets.js';
 import { CardError } from './cards.js';
 import { ExpenseError,expenseEffects } from './expenses.js';
 import { LeaveError } from './leave.js';
@@ -29,7 +32,7 @@ const EFFECTS = new Map([
   ['LEAVE', leaveEffects],
   ['LEAVE_CANCEL', cancelEffects],
   ['ATT_FIX', correctionEffects],
-  ['EXPENSE', expenseEffects],
+  ['EXPENSE', { ...expenseEffects, ...budgetEffects }],
   ['PO_REQ', purchaseEffects],
 ]);
 
@@ -53,6 +56,8 @@ export const lineAmountOf = (formCode, values) => EFFECTS.get(formCode)?.lineAmo
 export const effectWriteNotices = (formCode) => EFFECTS.get(formCode)?.writeNotices ?? [];
 export const effectCostKeys = (formCode) => EFFECTS.get(formCode)?.costKeys ?? [];
 export const effectDetail = async (db, formCode, ctx) => await EFFECTS.get(formCode)?.detail?.(db, ctx) ?? null;
+export const effectWriteMark = async (db, formCode, ctx) => await EFFECTS.get(formCode)?.writeMark?.(db, ctx) ?? null;
+export const effectDecideMark = async (db, formCode, ctx) => await EFFECTS.get(formCode)?.decideMark?.(db, ctx) ?? null;
 // 이 양식이 요청(주소의 query 나 본문)에서 더 받는 값. 원래 문서(previousId)에서 이어받을 것이 있으면 그것을 쓴다.
 export async function effectInputs(db, formCode, source, previousId = null) {
   const inherited = previousId === null ? null : await runEffect('inheritInputs', db, formCode, { docId: previousId });

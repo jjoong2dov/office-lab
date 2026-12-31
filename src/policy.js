@@ -494,6 +494,21 @@ export function canReadClosing(user) {
   return canCorrect(user) || canCloseMonth(user);
 }
 
+// 부서의 달 예산(78편)을 정하고 바꿀 수 있는가. 경영지원팀 부서장만 true. 자기 부서 것도 된다.
+export function canSetBudget(user) {
+  return Boolean(user) && user.isHead === true && user.departmentName === SUPPORT;
+}
+
+// 이 부서의 예산과 세 숫자를 볼 수 있는가. 지금 그 부서의 사람과, 예산을 정하는 사람만 true. 아니면 없는 주소와 같은 404 다.
+export function canSeeBudget(user, departmentId) {
+  return Boolean(user) && (same(departmentId, user.departmentId) || canSetBudget(user));
+}
+
+// 이 부서에서 올린 경비를 남의 것까지 줄마다 볼 수 있는가. 그 부서의 부서장만 true. 예산을 정하는 사람도 다른 부서의 줄은 못 본다.
+export function canSeeBudgetLines(user, departmentId) {
+  return Boolean(user) && user.isHead === true && same(departmentId, user.departmentId);
+}
+
 // 공급처의 명세서를 적고, 차이를 정하고, 지급을 요청하고, 이체한 결과를 적을 수 있는가. roles 에 payer 가 있을 때만 true.
 // 원가 담당이라고 되지 않는다. 이 역할이 있다고 다른 화면의 원가(canSeeCost)가 보이지도 않는다.
 export function canManagePayables(user) {

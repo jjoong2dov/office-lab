@@ -50,6 +50,7 @@ import { approvalRoutes } from './routes/approvals.js';
 import { leaveRoutes } from './routes/leave.js';
 import { attendanceRoutes } from './routes/attendance.js';
 import { expenseRoutes } from './routes/expenses.js';
+import { budgetRoutes } from './routes/budgets.js';
 import { cardRoutes } from './routes/cards.js';
 import { roomRoutes } from './routes/rooms.js';
 import { assetRoutes } from './routes/assets.js';
@@ -95,7 +96,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // 파일 폴더: createApp 에 준 값 → 환경 변수 FILES_DIR → .data/files. 없으면 만든다.
 // 웹으로 바로 열리는 public/ 안에는 둘 수 없다. 받는 길은 권한 검사를 거치는 내려받기 주소 하나뿐이어야 한다.
-function prepareFilesDir(given) {
+export function prepareFilesDir(given) {
   const dir = path.resolve(root, given || process.env.FILES_DIR || '.data/files');
   const rel = path.relative(path.join(root, 'public'), dir);
   if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
@@ -173,6 +174,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(leaveRoutes(pool));
   app.use(attendanceRoutes(pool));
   app.use(expenseRoutes(pool));
+  app.use(budgetRoutes(pool));
   app.use(cardRoutes(pool, dir));
   app.use(roomRoutes(pool));
   app.use(assetRoutes(pool));

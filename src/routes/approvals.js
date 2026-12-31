@@ -28,7 +28,7 @@ import { resolveApprovalLine, resolveLineBands } from '../approval-line.js';
 import { assignNumber } from '../approval-number.js';
 import {
   runEffect, effectDetail, effectPrefill, effectInputs, effectFixedValues, effectSameInputs,
-  effectWriteNotices, effectCostKeys, usesLineAmount, lineAmountOf, EffectRefused,
+  effectWriteNotices, effectWriteMark, effectDecideMark, effectCostKeys, usesLineAmount, lineAmountOf, EffectRefused,
 } from '../approval-effects.js';
 import { loadForms, rawValues, checkValues, diffFields, lockCurrentVersionId } from '../approval-form.js';
 import { FILE_MAX_BYTES, receiveFile, saveUpload, sendStored } from '../file-store.js';
@@ -243,6 +243,7 @@ export function approvalRoutes(pool, filesDir) {
   // 상세 화면에 문서 말고 더 필요한 것
   const detailExtras = async (user, doc) => ({
     nextTodo: await nextTodoFor(user, doc),
+    decideMark: canDecideStep(user, doc) ? await effectDecideMark(pool, doc.form_code, { docId: doc.id }) : null,
     links: await linkedDocs(user, doc), attachments: await attachmentsFor(user, doc),
     effect: await effectDetail(pool, doc.form_code, {
       docId: doc.id, isRequester: Number(doc.requester_id) === Number(user.id), isApprover: isApproverOf(user, doc), seesCost: canSeeDocCost(user, doc),
@@ -255,7 +256,7 @@ export function approvalRoutes(pool, filesDir) {
     const people = await peopleChoices(req.user.id);
     const can = new Set(people.map((p) => String(p.id)));
     const first = Boolean(values.previous && !values.chosen);
-    const page = { ...values, people, ccPeople: people };
+    const page = { ...values, people, ccPeople: people, mark: await effectWriteMark(pool, form.code, { user: req.user }) };
     let taken;   // 결재선에 든 사람
     if (form.line_mode === 'manual') {
       if (first) {
@@ -869,7 +870,7 @@ function linksCard(user, { previous, next }) {
 function newPage(req, forms, form, {
   error = '', title = '', body = '', level = 'normal', chosen = [], people = [], bands = null, raw = new Map(),
   previous = null, dropped = [], submitKey = null, cc = [], ccPeople = [], ccDropped = [], pickCc = false,
-  inputs = {}, fixed = null,
+  inputs = {}, fixed = null, mark = null,
 } = {}) {
   const tab = (f) => `<a class="btn${f === form ? '' : ' ghost'}" href="/approvals/new?form=${f.id}">${esc(f.name)}</a>`;
   const option = (a, i) => `<option value="${a.id}"${String(a.id) === chosen[i] ? ' selected' : ''}>${esc(a.display_name)} ${esc(a.title)} (${esc(a.department_name)})</option>`;
@@ -913,6 +914,7 @@ ${closedReason(previous)}
 <p class="meta">새 문서로 올라가며 결재는 1단계부터 다시 합니다. 원래 문서는 그대로 남습니다. 첨부는 옮기지 않으므로 올린 뒤 새로 붙여 주세요.</p></div>` : `<div class="row tabs">${forms.map(tab).join('')}</div>`}
 <p class="meta">올린 뒤에는 등급·제목·입력한 칸·본문·결재선·참조자를 고칠 수 없습니다. 고치려면 회수한 뒤 고쳐서 다시 올립니다.</p>
 ${[fixed?.notice, ...effectWriteNotices(form.code)].filter(Boolean).map((n) => `<p class="notice">${esc(n)}</p>`).join('\n')}
+${markLine(mark)}
 <form class="card" method="post" action="/approvals">
 ${csrfField(req)}
 <input type="hidden" name="form_id" value="${form.id}">
@@ -937,6 +939,9 @@ ${ccList}
 </form>`,
   });
 }
+
+// 양식에 등록된 일이 보이는 표시 하나 (approval-effects.js 의 writeMark, decideMark)
+const markLine = (mark) => (mark ? `<p class="notice" data-${mark.name}="${esc(mark.value)}">${esc(mark.text)}</p>` : '');
 
 // 상세의 첨부 칸. files 가 null 이면 받을 수 없는 사람이고, 개수만 보인다. closed 는 양식에 등록된 일이 첨부를 더 받지 않는 이유다.
 function attachmentsCard(req, doc, { count, files }, closed = '') {
@@ -970,7 +975,7 @@ ${[effect.notice, ...(effect.notices ?? [])].filter(Boolean).map((n) => `<p clas
 <dl class="fields">${effect.rows.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl></div>`;
 }
 
-function detailPage(req, doc, { error = '', note = '', failed = '', links, attachments, effect, nextTodo }) {
+function detailPage(req, doc, { error = '', note = '', failed = '', links, attachments, effect, decideMark, nextTodo }) {
   const now = currentStep(doc);
   const url = `/approvals/${doc.id}`;
   const dash = '<span class="meta">-</span>';
@@ -998,6 +1003,7 @@ function detailPage(req, doc, { error = '', note = '', failed = '', links, attac
   const written = (name) => (failed === name ? esc(note) : '');
   const hidden = canDecide ? `${csrfField(req)}<input type="hidden" name="step" value="${now.step_no}">` : '';
   const decideForm = canDecide ? `<section id="decide">
+${markLine(decideMark)}
 <form class="card" method="post" action="${url}/approve">
 <h2>${behalf ? '대신 결재' : '내 결재'}</h2>
 ${behalf ? `<p class="notice">${esc(now.assignee_name)}님의 결재를 맡아 대신 처리합니다. 처리한 사람으로 내 이름이 남습니다.</p>` : ''}
