@@ -1,6 +1,6 @@
-// 업무 요청 (52편): tasks, task_events, task_seen 을 읽고 바꾸는 일은 이 파일에만 둔다.
+// 업무 요청 (52편): tasks, task_events, task_seen 을 읽고 바꾸는 일은 이 파일에만 둔다. 담당을 넘기는 일만 handover.js 에 있다 (56편).
 // 누구 차례인지는 TURN, 상태가 바뀌는 길은 MOVES 하나로 정한다. 화면의 버튼도 처리도 메뉴의 숫자도 이것을 본다.
-// 누가 볼 수 있는지는 policy.js 의 canReadTask 가 정한다. 기록(audit_events)에 제목과 글은 넣지 않는다.
+// 누가 볼 수 있는지는 policy.js 의 canReadTask 와 taskReach 가 정한다. 기록(audit_events)에 제목과 글은 넣지 않는다.
 // 오늘은 DB 시계, 한국 날짜다. 날짜는 'YYYY-MM-DD' 글자다.
 import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
@@ -74,11 +74,12 @@ export async function taskClock(db) {
 // 부탁할 수 있는 사람: 재직 중인 다른 직원
 export async function assigneeChoices(db, userId) {
   return (await db.query(
-    `SELECT u.id, u.display_name, u.title, d.name AS department_name FROM users u JOIN departments d ON d.id = u.department_id
+    `SELECT u.id, u.display_name, u.title, u.department_id, d.name AS department_name FROM users u JOIN departments d ON d.id = u.department_id
       WHERE ${employed('u')} AND u.id <> $1 ORDER BY d.id, u.display_name, u.id`, [userId])).rows;
 }
 
 // $1 은 보는 사람. news 는 이 사람이 마지막으로 연 뒤에 상대가 한 일의 종류(차례대로)다. 자기가 한 일은 소식이 아니다.
+// 넘겨받은 사람에게는 넘겨받은 때부터의 일만 소식이다 (56편).
 const VIEW = `
   SELECT t.id, t.title, t.body, t.requester_id, t.assignee_id, t.status, t.created_at, t.closed_at,
          to_char(t.due_on, 'YYYY-MM-DD') AS due, t.due_on - ${TODAY} AS days_left,
@@ -89,6 +90,7 @@ const VIEW = `
          a.display_name AS assignee_name, a.status = 'left' AS assignee_left,
          ARRAY(SELECT e.kind FROM task_events e WHERE e.task_id = t.id AND e.actor_id <> $1
                   AND e.id > coalesce((SELECT s.last_event_id FROM task_seen s WHERE s.task_id = t.id AND s.user_id = $1), 0)
+                  AND e.id >= coalesce((SELECT max(h.id) FROM task_events h WHERE h.task_id = t.id AND h.kind = 'handover' AND h.to_user_id = $1), 0)
                 ORDER BY e.id) AS news
     FROM tasks t JOIN users r ON r.id = t.requester_id JOIN users a ON a.id = t.assignee_id`;
 
@@ -105,8 +107,10 @@ export async function loadTask(pool, taskId, userId) {
     if (!task) return null;
     const { rows: events } = await db.query(
       `SELECT e.id, e.kind, e.note, e.created_at, u.display_name AS actor_name,
-              to_char(e.old_due, 'YYYY-MM-DD') AS old_due, to_char(e.new_due, 'YYYY-MM-DD') AS new_due
-         FROM task_events e JOIN users u ON u.id = e.actor_id WHERE e.task_id = $1 ORDER BY e.id`, [task.id]);
+              to_char(e.old_due, 'YYYY-MM-DD') AS old_due, to_char(e.new_due, 'YYYY-MM-DD') AS new_due,
+              e.side, e.from_user_id, e.to_user_id, f.display_name AS from_name, n.display_name AS to_name
+         FROM task_events e JOIN users u ON u.id = e.actor_id
+         LEFT JOIN users f ON f.id = e.from_user_id LEFT JOIN users n ON n.id = e.to_user_id WHERE e.task_id = $1 ORDER BY e.id`, [task.id]);
     return { ...task, events };
   });
 }
@@ -134,7 +138,7 @@ export function withTasks(pool) {
 
 // ── 쓰기 ─────────────────────────────────────
 // 글 하나를 다듬고 길이를 본다. 글자 수는 DB 의 char_length 와 같게 센다. lines 가 아니면 한 줄로 만든다.
-function readText(raw, { name, max, lines = false }) {
+export function readText(raw, { name, max, lines = false }) {
   const text = lines ? raw.replace(/\r\n?/g, '\n').trim() : raw.replace(/\s+/g, ' ').trim();
   if (text === '' || [...text].length > max) fail(400, `‘${name}’ 칸을 1~${max}자로 적어 주세요.`);
   if (/[^\P{Cc}\n\t]/u.test(text)) fail(400, `‘${name}’ 칸에 쓸 수 없는 글자가 있습니다.`);
@@ -153,11 +157,16 @@ async function checkAssignee(client, userId, message) {
   if (rowCount === 0) fail(400, message);
 }
 
-async function addEvent(client, req, { taskId, kind, note = null, oldDue = null, newDue = null }) {
+// 이력과 기록을 한 줄씩 남긴다. handover 는 담당을 넘길 때만 준다: { from, to, side }.
+export async function addEvent(client, req, { taskId, kind, note = null, oldDue = null, newDue = null, handover = null }) {
   await client.query(
-    'INSERT INTO task_events(task_id, actor_id, kind, note, old_due, new_due) VALUES ($1, $2, $3, $4, $5::date, $6::date)',
-    [taskId, req.user.id, kind, note, oldDue, newDue]);
-  await record(client, req, { action: `task.${kind}`, resourceType: 'task', resourceId: taskId });
+    `INSERT INTO task_events(task_id, actor_id, kind, note, old_due, new_due, from_user_id, to_user_id, side)
+     VALUES ($1, $2, $3, $4, $5::date, $6::date, $7, $8, $9)`,
+    [taskId, req.user.id, kind, note, oldDue, newDue, handover?.from ?? null, handover?.to ?? null, handover?.side ?? null]);
+  await record(client, req, {
+    action: `task.${kind}`, resourceType: 'task', resourceId: taskId,
+    detail: handover ? { side: handover.side, from_user_id: handover.from, to_user_id: handover.to } : {},
+  });
 }
 
 // 부탁한다. 번호를 돌려준다. 규칙에 안 맞으면 TaskError(400).

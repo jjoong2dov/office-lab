@@ -8,6 +8,7 @@ import {
   listPeople, listScheduledOf, retryOrder, standingBefore,
 } from '../personnel.js';
 import { isDay } from '../approval-delegation.js';
+import { visibleHandovers } from '../handover.js';
 import { canManagePersonnel } from '../policy.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
@@ -36,6 +37,7 @@ export function personnelRoutes(pool) {
   // ── 목록 ───────────────────────────────────
   async function listPage(req, error = '') {
     const { scheduled, rest } = await listOrders(pool);
+    const handovers = await visibleHandovers(pool, req.user, [...scheduled, ...rest].map((o) => o.user_id));
     const failed = rest.filter((o) => o.status === 'failed').length;
     const button = (o, path, label, kind) => `<form class="inline" method="post" action="/personnel/${o.id}/${path}">${csrfField(req)}<button class="btn ${kind}" aria-label="${esc(o.display_name)} ${o.effective_on} 발령 ${label}">${label}</button></form>`;
     const successor = (o) => {
@@ -51,7 +53,7 @@ export function personnelRoutes(pool) {
 <td data-label="누구"><a href="/people/${o.user_id}">${esc(o.display_name)}</a>${o.user_status === 'left' ? ' <span class="tag gray">퇴사</span>' : ''}</td>
 <td data-label="발령">${esc(o.from.department)} ${esc(o.from.title)} → <b>${esc(o.to_department)} ${esc(o.to_title)}</b>${o.becomes_head ? ' <span class="tag">부서장으로</span>' : ''}<br><span class="meta">${esc(o.reason)} · ${esc(o.created_by)}</span></td>
 <td data-label="후임">${successor(o)}</td><td data-label="상태">${tag(STATUS[o.status])}${state(o)}</td>
-<td data-label="하기"><div class="row">${o.status === 'failed' ? button(o, 'retry', '다시 시도', '') : ''}${['scheduled', 'failed'].includes(o.status) ? button(o, 'cancel', '취소', 'ghost') : ''}</div></td></tr>`;
+<td data-label="하기"><div class="row">${o.status === 'failed' ? button(o, 'retry', '다시 시도', '') : ''}${['scheduled', 'failed'].includes(o.status) ? button(o, 'cancel', '취소', 'ghost') : ''}${handovers.has(Number(o.user_id)) ? `<a class="btn ghost" href="/handover?user=${o.user_id}" aria-label="${esc(o.display_name)} 남은 일 넘기기">남은 일 넘기기</a>` : ''}</div></td></tr>`;
     const table = (orders) => `<table class="cards"><thead><tr><th>날짜</th><th>누구</th><th>발령</th><th>후임</th><th>상태</th><th></th></tr></thead><tbody>
 ${orders.map(row).join('\n')}
 </tbody></table>`;

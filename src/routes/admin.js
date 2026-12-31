@@ -7,6 +7,7 @@ import { requireLogin } from '../auth.js';
 import { canManageUsers } from '../policy.js';
 import { transferUser, offboardUser } from '../org.js';
 import { listStuckSteps, reassignStep, ReassignError } from '../approval-reassign.js';
+import { countHandover } from '../handover.js';
 import { record } from '../audit.js';
 import { beforeStart, employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
@@ -81,6 +82,7 @@ export function adminRoutes(pool) {
         WHERE a.user_id = $1
         ORDER BY a.starts_on DESC, a.id DESC`, [user.id]);
     const { rows: depts } = await pool.query('SELECT id, name FROM departments ORDER BY id');
+    const remain = await countHandover(pool, user.id);
     const active = user.status !== 'left' && !user.before_start;
     const isMe = Number(user.id) === req.user.id;
     const deptId = String(form.department_id ?? user.department_id);
@@ -99,6 +101,8 @@ ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}</td><td>${esc(a.starts_on)}</td>
 <td>${a.ends_on === null ? '<span class="tag">현재</span>' : esc(a.ends_on)}</td></tr>`).join('\n')}
 </tbody></table>
+<div class="card"><h2>남은 것</h2><p>안 넘긴 업무 ${remain.tasks}건 · 안 돌려준 비품 ${remain.assets}개</p>
+<p class="meta">남아 있어도 부서 이동과 퇴사 처리는 할 수 있다. 업무는 본인이 넘기고, 퇴사한 뒤에는 부서장이나 인사 담당이 넘긴다. 시스템 관리자에게는 수만 보인다.</p></div>
 ${active ? `<form class="card" method="post" action="/admin/users/${user.id}/transfer">
 ${csrfField(req)}
 <h2>부서 이동</h2>

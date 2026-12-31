@@ -104,6 +104,14 @@ export function withAssets(pool) {
   };
 }
 
+// 이 사람에게서 아직 돌아오지 않은 것 (56편). 반납 확인 중도 담당이 받기 전이므로 들어간다. 둔 곳은 읽지 않는다.
+export async function listHeldBy(db, userId) {
+  return (await db.query(
+    `SELECT l.asset_id, a.code, a.name, l.status, to_char(l.due_on, 'YYYY-MM-DD') AS due_on
+       FROM asset_loans l JOIN assets a ON a.id = l.asset_id
+      WHERE l.user_id = $1 AND l.status IN ('out', 'returning') ORDER BY l.due_on, a.code`, [userId])).rows;
+}
+
 // ── 쓰기 ─────────────────────────────────────
 // 글 한 줄을 다듬고 길이를 본다. 글자 수는 DB 의 char_length 와 같게 센다.
 function readText(raw, { name, max, min = 1 }) {

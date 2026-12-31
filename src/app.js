@@ -26,6 +26,7 @@ import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
 import { requestRoutes } from './routes/requests.js';
 import { taskRoutes } from './routes/tasks.js';
+import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
 import { delegationRoutes } from './routes/delegations.js';
 import { formRoutes } from './routes/forms.js';
@@ -117,6 +118,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(auditRoutes(pool));
   app.use(requestRoutes(pool));
   app.use(taskRoutes(pool));
+  app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));
   app.use(delegationRoutes(pool));   // /approvals/:id 보다 먼저 와야 /approvals/delegations 를 문서 번호로 읽지 않는다
   app.use(approvalRoutes(pool, dir));

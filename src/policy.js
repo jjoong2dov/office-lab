@@ -67,6 +67,29 @@ export function canReadTask(user, task) {
   return me === Number(task.requester_id) || me === Number(task.assignee_id);
 }
 
+// 이 업무 요청의 이력을 어디까지 볼 수 있는가 (56편). 볼 수 없으면 null 이다. task.events 에 이력이 번호순으로 있어야 한다.
+// 지금의 두 사람은 처음부터 끝까지(until 이 null). 넘겨받은 사람도 앞사람 때의 이력을 본다.
+// 전에 맡았던 사람은 자기 손을 떠난 이력(until)까지만 보고 처리는 못 한다. 전에 부탁했던 사람은 넘긴 뒤에 볼 수 없다.
+export function taskReach(user, task) {
+  if (!user || !task) return null;
+  if (canReadTask(user, task)) return { until: null };
+  const left = task.events.findLast((e) => e.kind === 'handover' && e.side === 'assignee' && same(e.from_user_id, user.id));
+  return left ? { until: Number(left.id) } : null;
+}
+
+// 이 사람의 남은 업무를 보고 넘길 수 있는가 (56편). person 은 handover.js 의 factsOf 가 읽은 것이다.
+// 본인은 언제나. 퇴사했거나 옮기는 발령이 예정됐으면 지금 부서의 부서장, 30일 안에 반영된 발령으로 옮겼으면 옛 부서의 부서장. 그 때에는 인사 담당도.
+// 부서장과 인사 담당에게는 제목·상대·끝날 날·상태만 보인다. 상세(taskReach)가 열리는 것은 아니다.
+export function canHandOverFor(user, person) {
+  if (!user || !person) return false;
+  if (same(person.user_id, user.id)) return true;
+  const leaving = person.has_left || person.is_moving;
+  const moved = person.old_department_id !== null;
+  if (!leaving && !moved) return false;
+  if (isHr(user)) return true;
+  return Boolean(user.isHead) && ((leaving && same(person.department_id, user.departmentId)) || (moved && same(person.old_department_id, user.departmentId)));
+}
+
 // 자료실의 문서(53편)를 볼 수 있는가. 전 직원 문서이거나 지금 내 부서의 문서일 때만 true. 새 파일로 바꾸는 것도 볼 수 있으면 된다.
 // 담당자라도 부서를 옮기면 볼 수 없다. 시스템 관리자도 더 보지 못한다.
 export function canReadLibraryDoc(user, doc) {
