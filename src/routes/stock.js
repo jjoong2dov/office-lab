@@ -132,7 +132,7 @@ ${errorLine(error)}
     const manage = canManageItems(req.user);
     const jump = (id, label) => `<br><a href="#entry-${id}">${label} (${id}번)</a>`;
     const undoCell = (e) => {
-      if (!Object.hasOwn(MOVE_KINDS, e.kind) || e.reverses_id || e.reversed_by) return '<td data-label="되돌리기"></td>';
+      if (!Object.hasOwn(MOVE_KINDS, e.kind) || e.reverses_id || e.reversed_by || e.bundle_id) return '<td data-label="되돌리기"></td>';
       const mine = undo?.id === e.id;
       return `<td data-label="되돌리기"><details${mine ? ' open' : ''}><summary>되돌리기</summary>
 <form method="post" action="/stock/entries/${e.id}/reverse">${csrfField(req)}
@@ -142,7 +142,8 @@ ${errorLine(error)}
     // 주문이나 발주에서 생긴 줄은 이유 대신 그 번호로 가는 링크를, 재고 조사와 정정의 줄은 이유와 링크를 같이 보여 준다.
     // 재고 조사를 볼 수 없는 사람에게는 링크 없이 번호만 보인다.
     const countMark = (id) => (canReadCounts(req.user) ? `<a href="/counts/${id}">재고 조사 ${id}번</a>` : `<span class="meta">재고 조사 ${id}번</span>`);
-    const why = (e) => (e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>`
+    // 세트를 만들고 푼 줄(80편)은 이유가 그 세트로 가는 링크다. 여기서는 되돌리지 못한다.
+    const why = (e) => (e.bundle_id ? `<a href="/bundles/${e.bundle_id}?warehouse=${e.warehouse_id}">${esc(e.note)}</a>` : e.order_id ? `<a href="/orders/${e.order_id}">${esc(e.order_no)}</a>`
       : e.purchase_id ? `<a href="/purchases/${e.purchase_id}">${esc(e.po_no)}</a>`
         : e.count_id ? `${esc(e.note)}<br>${countMark(e.count_id)}`
           : e.correction_id ? `${esc(e.note)}<br>${correctionMark(req.user, e.correction_id, e.original_on)}` : esc(e.note));

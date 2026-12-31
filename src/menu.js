@@ -46,6 +46,7 @@ export const MENU = [
   { key: 'deals', label: '약속한 값', href: '/deals', visible: canSeePrice },
   { key: 'items', label: '품목', href: '/items' },
   { key: 'stock', label: '재고', href: '/stock' },
+  { key: 'bundles', label: '세트', href: '/bundles' },
   { key: 'reorder', label: '다시 주문할 것', href: '/reorder', visible: canSeeReorder, count: 'reorder' },   // 숫자는 오는 중을 더해도 모자란 품목
   { key: 'counts', label: '재고 조사', href: '/counts', visible: canReadCounts },
   { key: 'closing', label: '마감', href: '/closing', visible: canReadClosing },
