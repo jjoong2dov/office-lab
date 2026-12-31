@@ -14,6 +14,7 @@ import { ENTRY_KINDS, QTY_MAX, StockError, itemEntries, itemHasHistory, todayInS
 import { layout, esc, csrfField, notFound } from '../views.js';
 
 const ITEM_FIELDS = ['code', 'name', 'unit'];
+const OPTIONAL_FIELDS = ['low_at', 'fill_to', 'levels', 'tracks_expiry', 'tracks_expiry_shown', 'tracks_expiry_was'];   // 칸이 왔을 때만 읽는 것
 const PARTNER_FIELDS = ['name', 'kind'];
 const OPENING_FIELDS = ['item', 'warehouse', 'qty', 'on'];
 // 요청에서 쓰는 칸만, 글자 하나인 것만 읽는다.
@@ -91,6 +92,8 @@ ${items.map(row).join('\n')}
       const mine = entries.filter((e) => e.warehouse_id === w.id);
       return `<dt>${esc(w.name)}</dt><dd><a href="/stock/${item.id}?warehouse=${w.id}">${num(mine.reduce((sum, e) => sum + e.qty, 0))} ${esc(item.unit)}</a>${mine.length ? '' : ' <span class="meta">(재고 기록 없음)</span>'}</dd>`;
     };
+    // 막힌 뒤에는 적던 대로, 처음에는 지금 값
+    const tracks = values.tracks_expiry_shown === undefined ? item.tracks_expiry : values.tracks_expiry === '1';
     const manage = () => `<section class="card"><h2>고치기</h2>
 <form method="post" action="${base}">${csrfField(req)}
 ${itemInputs(values, hasHistory)}
@@ -99,6 +102,9 @@ ${itemInputs(values, hasHistory)}
 <label>채울 수량 <input type="number" name="fill_to" value="${esc(values.fill_to === undefined ? item.fill_to : values.fill_to)}" min="1" max="${QTY_MAX}" step="1" placeholder="비우면 주문할 때 직접 정합니다"></label>
 <input type="hidden" name="levels" value="${esc(values.levels ?? levelsOf(item))}">
 <p class="meta">다시 주문할 때 이 수량까지 채웁니다. 부족 기준보다 커야 하고, 부족 기준이 없으면 적을 수 없습니다.</p>
+<input type="hidden" name="tracks_expiry_shown" value="1"><input type="hidden" name="tracks_expiry_was" value="${esc(values.tracks_expiry_was ?? (item.tracks_expiry ? '1' : '0'))}">
+<label class="check"><input type="checkbox" name="tracks_expiry" value="1"${tracks ? ' checked' : ''}> 만료일을 챙김</label>
+<p class="meta">켜면 늦게 들어왔어도 먼저 만료되는 것부터 나갑니다. 지금 있는 재고는 만료일을 모르는 것이 되어, 만료일을 적을 때까지 출하에서 빠집니다. 남은 재고가 있으면 끌 수 없습니다. 세트와 세트의 구성품은 켤 수 없습니다.</p>
 ${hasHistory ? '<p class="meta">거래가 있어 코드와 단위는 바꿀 수 없습니다. 이름을 바꿔도 지난 거래에는 그때 이름이 남습니다.</p>' : ''}
 <button class="primary">저장</button></form></section>
 <section class="card"><h2>사용 중지와 지우기</h2>
@@ -110,7 +116,7 @@ ${hasHistory ? '<p class="meta">거래가 있어 지울 수 없습니다. 지우
       body: `<p class="meta"><a href="/items">품목</a></p>
 <h1>${esc(item.name)} ${state(item)}</h1>
 ${errorLine(error)}
-<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd><dt>부족 기준</dt><dd>${item.low_at === null ? '<span class="meta">없음</span>' : `${num(item.low_at)} ${esc(item.unit)}`}</dd><dt>채울 수량</dt><dd>${item.fill_to === null ? '<span class="meta">없음</span>' : `${num(item.fill_to)} ${esc(item.unit)}`}</dd>${warehouses.map(stock).join('')}</dl>${canSeePrice(req.user) ? `<p><a href="${base}/prices">가격 보기</a></p>` : ''}${canSeeCost(req.user) ? `<p><a href="${base}/lots">남은 묶음과 원가 보기</a></p>` : ''}</section>
+<section class="card"><dl class="fields"><dt>코드</dt><dd>${esc(item.code)}</dd><dt>단위</dt><dd>${esc(item.unit)}</dd><dt>부족 기준</dt><dd>${item.low_at === null ? '<span class="meta">없음</span>' : `${num(item.low_at)} ${esc(item.unit)}`}</dd><dt>채울 수량</dt><dd>${item.fill_to === null ? '<span class="meta">없음</span>' : `${num(item.fill_to)} ${esc(item.unit)}`}</dd>${item.tracks_expiry ? '<dt>만료일</dt><dd>챙김 (<a href="/expiry">곧 만료 보기</a>)</dd>' : ''}${warehouses.map(stock).join('')}</dl>${canSeePrice(req.user) ? `<p><a href="${base}/prices">가격 보기</a></p>` : ''}${canSeeCost(req.user) ? `<p><a href="${base}/lots">남은 묶음과 원가 보기</a></p>` : ''}</section>
 <h2>재고 기록</h2>
 ${entries.length ? `<table class="cards"><thead><tr><th>날짜</th><th>창고</th><th>종류</th><th class="num">수량</th><th>그때 이름</th></tr></thead><tbody>
 ${entries.map((e) => `<tr><td class="day" data-label="날짜">${e.on_day}</td><td data-label="창고">${esc(e.warehouse)}</td><td data-label="종류">${ENTRY_KINDS[e.kind]}${e.reverses_id ? ' 되돌림' : ''}</td><td class="num" data-label="수량">${num(e.qty)}</td><td data-label="그때 이름">${esc(e.item_name)}</td></tr>`).join('\n')}
@@ -222,9 +228,9 @@ ${partners.map((p) => `<tr data-partner="${p.id}"><td data-label="이름">${esc(
       if (!x) return notFound(req, res);
       if (!await allowed(req, res, { action: `${type}.${action}`, type, id: x.id })) return;
       const values = action === 'update' ? pick(req.body, fields) : undefined;
-      // 부족 기준과 채울 수량은 칸이 왔을 때만 바꾼다. 비운 것(없음)과 오지 않은 것(그대로)은 다르다.
+      // 부족 기준과 채울 수량은 칸이 왔을 때만 바꾼다. 비운 것(없음)과 오지 않은 것(그대로)은 다르다. 만료일을 챙김은 items.js 의 checkTracks 가 정한다.
       if (values && type === 'item') {
-        for (const k of ['low_at', 'fill_to', 'levels']) if (typeof req.body?.[k] === 'string') values[k] = req.body[k];
+        for (const k of OPTIONAL_FIELDS) if (typeof req.body?.[k] === 'string') values[k] = req.body[k];
       }
       await run(req, res, () => work(x.id, req, values), to(x), (error) => page(req, x, { values, error }));
     });

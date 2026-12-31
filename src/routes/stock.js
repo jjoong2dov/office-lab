@@ -162,6 +162,7 @@ ${errorLine(error)}
 <div class="row tabs">${warehouses.map(tab).join('')}</div>
 ${errorLine(error)}
 <p class="total">지금 <strong data-stock="${now}">${num(now)}</strong> ${esc(item.unit)}</p>
+${item.tracks_expiry ? '<p class="meta">만료일을 챙기는 품목입니다. 들어옴으로 넣은 것은 <a href="/expiry">곧 만료</a>에서 만료일을 적어야 출하할 수 있습니다. 나감은 만료일이 이른 것부터 빠지고, 모르는 것은 맨 뒤입니다.</p>' : ''}
 ${entries.length ? `<table class="cards"><thead><tr><th>날짜</th><th>종류</th><th class="num">수량</th><th>이유</th><th>적은 사람</th><th class="num">남은 수량</th>${manage ? '<th>되돌리기</th>' : ''}</tr></thead><tbody>
 ${entries.map(row).join('\n')}
 </tbody></table>` : '<div class="card"><p class="meta">이 창고에는 재고 기록이 없습니다.</p></div>'}`,

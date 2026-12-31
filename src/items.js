@@ -58,7 +58,7 @@ export async function listItems(db, q = '') {
 
 export async function findItem(db, id) {
   if (toId(id) === null) return null;
-  return (await db.query('SELECT id, code, name, unit, low_at, fill_to, stopped_at FROM items WHERE id = $1', [id])).rows[0] ?? null;
+  return (await db.query('SELECT id, code, name, unit, low_at, fill_to, tracks_expiry, stopped_at FROM items WHERE id = $1', [id])).rows[0] ?? null;
 }
 
 export async function listPartners(db, q = '') {
@@ -109,21 +109,44 @@ function checkLevels({ low_at: lowAt, fill_to: fillTo }) {
 // 품목 화면을 연 때의 두 수. 고치기 폼의 숨은 칸(levels)으로 갔다가 돌아온다. 그사이 바뀌었으면 옛 값으로 덮지 않는다.
 export const levelsOf = (item) => `${item.low_at ?? ''}/${item.fill_to ?? ''}`;
 
+// 만료일을 챙김 (81편). 켜면 '1' 이 오고, 끄면 칸이 화면에 있었다는 shown 만 온다. 둘 다 없으면 undefined(그대로 둔다).
+function checkTracks({ tracks_expiry: tracks, tracks_expiry_shown: shown }) {
+  if (tracks !== undefined && tracks !== '1') fail(400, '만료일을 챙김 칸의 값이 틀렸습니다. 품목 화면을 다시 열어 주세요.');
+  if (tracks === '1') return true;
+  return shown === '1' ? false : undefined;
+}
+
+// 만료일 챙기기를 켜거나 끌 수 있는가. 품목 줄을 잠근 다음에 부른다. DB 트리거(items_expiry_guard)와 같은 규칙이다.
+async function checkTracksChange(client, { row, values, tracks }) {
+  // 화면을 연 뒤에 다른 사람이 바꿨으면 옛 값으로 덮지 않는다
+  if (values.tracks_expiry_was !== undefined && values.tracks_expiry_was !== (row.tracks_expiry ? '1' : '0')) {
+    fail(409, '그사이 다른 사람이 만료일을 챙김을 바꿨습니다. 품목 화면을 다시 열어 지금 값을 확인하고 고쳐 주세요.');
+  }
+  if (tracks) {
+    if ((await client.query('SELECT 1 FROM bundle_parts WHERE bundle_item_id = $1 OR part_item_id = $1 LIMIT 1', [row.id])).rowCount > 0) {
+      fail(400, '세트와 세트의 구성품은 만료일을 챙길 수 없습니다. 세트로 만들면 낱개의 만료일이 사라집니다.');
+    }
+  } else if ((await client.query('SELECT 1 FROM stock_entries WHERE item_id = $1 GROUP BY warehouse_id HAVING sum(qty) <> 0 LIMIT 1', [row.id])).rowCount > 0) {
+    fail(409, '남은 재고가 있으면 만료일 챙기기를 끌 수 없습니다. 끄면 만료일이 지난 것도 나가게 됩니다.');
+  }
+}
+
 // 품목과 거래처에서 다른 것. check 는 값의 규칙을 보고 저장할 값을 돌려준다. locked 는 거래가 있으면 못 바꾸는 칸이다.
-// checkRow(고친 뒤의 줄, { row: 잠그고 읽은 지금 줄, values }) 는 고칠 때 줄을 잠근 다음에 본다.
+// checkRow(고친 뒤의 줄, { row: 잠그고 읽은 지금 줄, values, client }) 는 고칠 때 줄을 잠근 다음에 본다.
 const TYPES = {
   item: {
-    table: 'items', columns: ['code', 'name', 'unit', 'low_at', 'fill_to'], locked: ['code', 'unit'], hasHistory: itemHasHistory,
+    table: 'items', columns: ['code', 'name', 'unit', 'low_at', 'fill_to', 'tracks_expiry'], locked: ['code', 'unit'], hasHistory: itemHasHistory,
     duplicate: '이미 있는 코드입니다.',
     lockedMessage: '거래가 있는 품목의 코드와 단위는 바꿀 수 없습니다. 다른 코드나 단위가 필요하면 새 품목을 만들어 주세요.',
     deleteMessage: '거래가 있는 품목은 지울 수 없습니다. 더 쓰지 않으면 사용 중지해 주세요.',
-    check({ code, name, unit, low_at: lowAt, fill_to: fillTo }) {
+    check({ code, name, unit, low_at: lowAt, fill_to: fillTo, ...rest }) {
       if (!new RegExp(`^${CODE_PATTERN}$`).test(code.trim())) fail(400, '코드는 영문 대문자, 숫자, - 로 2자에서 20자 사이로 적어 주세요.');
-      return { code: code.trim(), name: checkText('이름', name, NAME_MAX), unit: checkText('단위 이름', unit, UNIT_MAX), low_at: checkLowAt(lowAt), fill_to: checkFillTo(fillTo) };
+      return { code: code.trim(), name: checkText('이름', name, NAME_MAX), unit: checkText('단위 이름', unit, UNIT_MAX), low_at: checkLowAt(lowAt), fill_to: checkFillTo(fillTo), tracks_expiry: checkTracks(rest) };
     },
-    checkRow(next, { row, values }) {
+    async checkRow(next, { row, values, client }) {
       if (values.levels !== undefined && values.levels !== levelsOf(row)) fail(409, '그사이 다른 사람이 부족 기준이나 채울 수량을 바꿨습니다. 품목 화면을 다시 열어 지금 값을 확인하고 고쳐 주세요.');
       checkLevels(next);
+      if (next.tracks_expiry !== row.tracks_expiry) await checkTracksChange(client, { row, values, tracks: next.tracks_expiry });
     },
   },
   partner: {
@@ -156,8 +179,9 @@ async function lockRow(client, type, id) {
 
 // 만들고 번호를 돌려준다. type 은 'item' 이나 'partner'.
 export async function create(pool, type, { values, req }) {
-  const { table, columns, check } = TYPES[type];
+  const { table, check } = TYPES[type];
   const clean = check(values);
+  const columns = TYPES[type].columns.filter((c) => clean[c] !== undefined);   // 오지 않은 칸은 DB 의 처음 값이 된다
   return refuseDuplicate(type, () => withTransaction(pool, async (client) => {
     const { rows: [made] } = await client.query(
       `INSERT INTO ${table}(${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
@@ -175,7 +199,7 @@ export async function update(pool, type, { id, values, req }) {
     const row = await lockRow(client, type, id);
     const fields = columns.filter((c) => clean[c] !== undefined && clean[c] !== row[c]);
     if (fields.length === 0) return;
-    checkRow?.({ ...row, ...Object.fromEntries(fields.map((c) => [c, clean[c]])) }, { row, values });
+    await checkRow?.({ ...row, ...Object.fromEntries(fields.map((c) => [c, clean[c]])) }, { row, values, client });
     if (fields.some((c) => locked.includes(c)) && await hasHistory(client, id)) fail(409, lockedMessage);
     await client.query(
       `UPDATE ${table} SET ${fields.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`,

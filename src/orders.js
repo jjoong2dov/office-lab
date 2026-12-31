@@ -36,7 +36,7 @@ export async function listOrders(db, status = null) {
 // 줄마다 주문 수량(qty), 보낸 수량(shipped), 남은 수량(remaining).
 async function orderLines(db, orderId) {
   const { rows } = await db.query(
-    `SELECT l.id, l.line_no, l.item_id, i.code, l.item_name, l.unit, l.qty, l.unit_price,
+    `SELECT l.id, l.line_no, l.item_id, i.code, i.tracks_expiry, l.item_name, l.unit, l.qty, l.unit_price,
             shipped_qty(l.id) AS shipped
        FROM sales_order_lines l JOIN items i ON i.id = l.item_id
       WHERE l.order_id = $1 ORDER BY l.line_no`, [orderId]);

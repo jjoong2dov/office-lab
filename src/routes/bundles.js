@@ -71,11 +71,11 @@ ${bundles.map(row).join('\n')}
 ${errorLine(error)}
 <form class="card" method="post" action="/bundles">${csrfField(req)}
 <label>세트가 될 품목 <select name="item" required>${choose}${options(bundles.map(label), values.item)}</select></label>
-<p class="meta">목록에 없으면 <a href="/items">품목</a>에서 먼저 만듭니다. 사용 중지한 품목, 이미 세트인 품목, 다른 세트의 구성품은 나오지 않습니다.</p>
+<p class="meta">목록에 없으면 <a href="/items">품목</a>에서 먼저 만듭니다. 사용 중지한 품목, 이미 세트인 품목, 다른 세트의 구성품, 만료일을 챙기는 품목은 나오지 않습니다.</p>
 <table class="cards lines"><thead><tr><th>구성품</th><th>한 세트에 드는 수량</th></tr></thead><tbody>
 ${LINE_NOS.map(line).join('\n')}
 </tbody></table>
-<p class="meta">${PARTS_MIN}가지에서 ${PARTS_MAX}가지까지 적습니다. 남는 줄은 비워 둡니다. 다른 세트는 넣을 수 없습니다.</p>
+<p class="meta">${PARTS_MIN}가지에서 ${PARTS_MAX}가지까지 적습니다. 남는 줄은 비워 둡니다. 다른 세트와 만료일을 챙기는 품목은 넣을 수 없습니다.</p>
 <p class="notice">한 번 정한 구성은 바꿀 수 없습니다. 속이 달라지면 새 품목으로 새 세트를 만듭니다.</p>
 <button class="primary">구성 정하기</button></form>`,
     });

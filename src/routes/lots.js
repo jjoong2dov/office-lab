@@ -16,7 +16,7 @@ const num = (n) => n.toLocaleString('ko-KR');
 const won = (n) => `${num(n)}원`;
 const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error)}</p>` : '');
 const UNKNOWN = '<span class="tag amber">원가 모름</span>';
-const RULE = '<p class="notice">먼저 들어온 것부터 나간다고 보고 정한 원가입니다. 실제로 집은 물건과 다를 수 있습니다. 평균을 내는 회사도 있으니, 회계에서 쓰는 방법은 회계 담당자에게 확인해 주세요. 운임과 그 밖의 비용, 세금은 들어 있지 않습니다.</p>';
+const RULE = '<p class="notice">먼저 들어온 것부터(만료일을 챙기는 품목은 먼저 만료되는 것부터) 나간다고 보고 정한원가입니다. 실제로 집은 물건과 다를 수 있습니다. 평균을 내는 회사도 있으니, 회계에서 쓰는 방법은 회계 담당자에게 확인해 주세요. 운임과 그 밖의 비용, 세금은 들어 있지 않습니다.</p>';
 const FILL_NOTE = '<p class="meta">원가는 한 번만 채울 수 있고 고칠 수 없습니다. 이 묶음에서 이미 나간 출하의 원가도 채운 값으로 정해집니다.</p>';
 // 원가의 속성. 모르면 붙이지 않는다. 빈 값을 0 으로 읽지 않게.
 const costAttr = (cost) => (cost === null ? '' : ` data-unit-cost="${cost}"`);
@@ -98,7 +98,7 @@ ${w.lots.map(row).join('\n')}
       body: `<p class="meta"><a href="/items/${item.id}">품목 화면</a></p>
 <h1>${esc(item.name)}의 남은 묶음 <span class="meta">${esc(item.code)}</span></h1>
 ${RULE}
-<p class="meta">위에 있는 묶음부터 나갑니다. 되돌아온 묶음은 처음 들어온 날을 그대로 갖습니다.</p>
+<p class="meta">위에 있는 묶음부터 나갑니다. 되돌아온 묶음은 처음 들어온 날을 그대로 갖습니다.${item.tracks_expiry ? ' 만료일을 챙기는 품목이라 만료일이 이른 것이 위이고, 지난 것과 모르는 것은 출하에서 빠집니다. 만료일은 <a href="/expiry">곧 만료</a>에서 봅니다.' : ''}</p>
 ${errorLine(error)}
 ${places.map(place).join('\n')}
 ${places.some((w) => w.lots.some((l) => l.unit_cost === null)) ? FILL_NOTE : ''}`,

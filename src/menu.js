@@ -47,6 +47,7 @@ export const MENU = [
   { key: 'items', label: '품목', href: '/items' },
   { key: 'stock', label: '재고', href: '/stock' },
   { key: 'bundles', label: '세트', href: '/bundles' },
+  { key: 'expiry', label: '곧 만료', href: '/expiry', count: 'expiry' },   // 숫자는 만료일이 지난 것과 30일 안의 묶음
   { key: 'reorder', label: '다시 주문할 것', href: '/reorder', visible: canSeeReorder, count: 'reorder' },   // 숫자는 오는 중을 더해도 모자란 품목
   { key: 'counts', label: '재고 조사', href: '/counts', visible: canReadCounts },
   { key: 'closing', label: '마감', href: '/closing', visible: canReadClosing },

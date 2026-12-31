@@ -105,7 +105,7 @@ export async function bundleChoices(db) {
   const { rows } = await db.query(
     `SELECT i.id, i.code, i.name, i.unit, EXISTS (SELECT 1 FROM bundle_parts WHERE bundle_item_id = i.id) AS is_bundle,
             EXISTS (SELECT 1 FROM bundle_parts WHERE part_item_id = i.id) AS is_part
-       FROM items i WHERE i.stopped_at IS NULL ORDER BY i.code`);
+       FROM items i WHERE i.stopped_at IS NULL AND NOT i.tracks_expiry ORDER BY i.code`);
   return { bundles: rows.filter((i) => !i.is_bundle && !i.is_part), parts: rows.filter((i) => !i.is_bundle) };
 }
 
@@ -148,6 +148,8 @@ async function insertParts(client, { bundleId, parts, items }) {
   const all = [bundleId, ...parts.map((p) => p.itemId)].map((id) => itemOf.get(id) ?? fail(400, '없는 품목이 있습니다. 다시 골라 주세요.'));
   const stopped = all.filter((i) => i.stopped_at !== null);
   if (stopped.length > 0) fail(400, `사용 중지한 품목은 쓸 수 없습니다: ${stopped.map((i) => i.name).join(', ')}`);
+  const dated = all.filter((i) => i.tracks_expiry);   // 세트로 만들면 만료일이 사라진다 (81편)
+  if (dated.length > 0) fail(400, `만료일을 챙기는 품목은 세트나 구성품이 될 수 없습니다: ${dated.map((i) => i.name).join(', ')}`);
   if ((await client.query('SELECT 1 FROM bundle_parts WHERE part_item_id = $1 LIMIT 1', [bundleId])).rowCount > 0) {
     fail(400, `${all[0].name}: 이미 다른 세트의 구성품이라 세트가 될 수 없습니다.`);
   }

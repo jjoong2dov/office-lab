@@ -2,6 +2,7 @@
 // 발주는 결재(양식 PO_REQ)의 마지막 승인이 끝나는 그 트랜잭션에서 생긴다. approval-effects.js 가 purchaseEffects 를 부른다.
 // 재고는 입고를 확정할 때만 늘어난다. 받은 수량과 남은 수량은 저장하지 않고 언제나 DB 함수 received_qty 로 센다 (취소한 입고와 상한 것은 뺀다).
 // 잠그는 순서: 발주 줄(purchase_orders) → 품목 줄. 발주를 만들 때는 거래처 → 품목 → 번호 카운터다 (주문과 같다).
+import { isDay } from './approval-delegation.js';
 import { formatDocNo } from './approval-number.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
@@ -26,7 +27,7 @@ const num = (n) => n.toLocaleString('ko-KR');
 
 // ── 읽기 ─────────────────────────────────────
 // 단가는 원가라서 여기서 읽지 않는다. 볼 수 있는 사람의 화면만 findPurchase 의 withCost 로 따로 읽는다.
-const ORDERS =`SELECT p.id, p.po_no, p.doc_id, p.partner_name, p.item_id, i.code AS item_code, p.item_name, p.unit, p.qty,
+const ORDERS =`SELECT p.id, p.po_no, p.doc_id, p.partner_name, p.item_id, i.code AS item_code, i.tracks_expiry, p.item_name, p.unit, p.qty,
             to_char(p.ordered_on, 'YYYY-MM-DD') AS ordered_on, p.status, p.close_reason, p.closed_at, cu.display_name AS closer,
             u.display_name AS requester, received_qty(p.id)::int AS received
        FROM purchase_orders p JOIN items i ON i.id = p.item_id
@@ -64,7 +65,7 @@ export async function findPurchase(db, id, { withCost = false } = {}) {
   const { rows: [purchase] } = await db.query(`${ORDERS} WHERE p.id = $1`, [id]);
   if (!purchase) return null;
   const { rows: receipts } = await db.query(
-    `SELECT r.id, to_char(r.received_on, 'YYYY-MM-DD') AS received_on, w.name AS warehouse, r.qty, r.damaged_qty, r.note, u.display_name AS actor,
+    `SELECT r.id, to_char(r.received_on, 'YYYY-MM-DD') AS received_on, w.name AS warehouse, r.qty, r.damaged_qty, r.note, to_char(r.expires_on, 'YYYY-MM-DD') AS expires_on, u.display_name AS actor,
             c.reason AS cancel_reason, to_char(c.cancelled_on, 'YYYY-MM-DD') AS cancelled_on, cu.display_name AS canceller
        FROM receipts r JOIN warehouses w ON w.id = r.warehouse_id JOIN users u ON u.id = r.received_by
        LEFT JOIN receipt_cancels c ON c.receipt_id = r.id LEFT JOIN users cu ON cu.id = c.cancelled_by
@@ -206,12 +207,12 @@ const readQty = (label, text) => {
 };
 
 // 이 키로 이미 확정한 입고인가. 내용이 다르면 409.
-async function alreadyReceived(client, { submitKey, purchaseId, warehouseId, onDay, qty, damaged, note }) {
+async function alreadyReceived(client, { submitKey, purchaseId, warehouseId, onDay, qty, damaged, note, expiresOn }) {
   const { rows: [found] } = await client.query(
-    `SELECT purchase_order_id, warehouse_id, to_char(received_on, 'YYYY-MM-DD') AS on_day, qty, damaged_qty, note FROM receipts WHERE submit_key = $1`, [submitKey]);
+    `SELECT purchase_order_id, warehouse_id, to_char(received_on, 'YYYY-MM-DD') AS on_day, qty, damaged_qty, note, to_char(expires_on, 'YYYY-MM-DD') AS expires_on FROM receipts WHERE submit_key = $1`, [submitKey]);
   if (!found) return false;
   const same = found.purchase_order_id === purchaseId && found.warehouse_id === warehouseId && found.on_day === onDay
-    && found.qty === qty && found.damaged_qty === damaged && found.note === note;
+    && found.qty === qty && found.damaged_qty === damaged && found.note === note && found.expires_on === expiresOn;
   return same || fail(409, '이 화면에서 이미 저장한 입고와 내용이 다릅니다. 저장한 것은 그대로 있습니다. 입고 기록을 확인하고, 더 받은 것이면 한 번 더 눌러 주세요.', { newKey: true });
 }
 
@@ -225,21 +226,27 @@ export async function confirmReceipt(pool, { purchaseId, values, req }) {
   if (qty === 0 && damaged === 0) fail(400, '받은 수량이나 상해서 돌려보낸 수량을 적어 주세요.');
   if (damaged > 0 && values.note.trim() === '') fail(400, '상해서 돌려보낸 것이 있으면 메모에 어떻게 상했는지 적어 주세요.');
   const note = values.note.trim() === '' ? '' : checkNote(values.note);
+  const expiresOn = values.expires_on.trim() || null;   // 이미 지난 날짜도 받는다 (81편)
+  if (expiresOn !== null && !isDay(expiresOn)) fail(400, '만료일은 실제로 있는 날로 적어 주세요.');
   await withTransaction(pool, async (client) => {
     const purchase = await lockPurchase(client, purchaseId);
     await checkWarehouse(client, warehouseId);
     await checkDay(client, onDay);
     if (onDay < purchase.ordered_on) fail(400, `발주 날짜(${purchase.ordered_on})보다 이른 날에는 받을 수 없습니다.`);
     // 두 번 눌러 온 것은 발주가 그사이 완료됐어도 오류가 아니다. 그래서 끝난 발주인지보다 먼저 본다.
-    if (isKey(submitKey) && await alreadyReceived(client, { submitKey, purchaseId: purchase.id, warehouseId, onDay, qty, damaged, note })) return;
+    if (isKey(submitKey) && await alreadyReceived(client, { submitKey, purchaseId: purchase.id, warehouseId, onDay, qty, damaged, note, expiresOn })) return;
     refuseEnded(purchase);   // 끝난 발주의 화면에는 폼도 키도 없으므로 키가 없다는 것보다 먼저 알린다
     if (!isKey(submitKey)) fail(400, '화면의 확인 값이 없습니다. 내용을 확인하고 다시 눌러 주세요.', { newKey: true });
+    // 품목을 잠그고 본다. 화면을 연 뒤에 켜거나 껐을 수 있다. 받은 것이 없으면(모두 상함) 묶음도 없으므로 만료일이 없어도 된다.
+    const { rows: [{ tracks_expiry: tracks }] } = await client.query('SELECT tracks_expiry FROM items WHERE id = $1 FOR UPDATE', [purchase.item_id]);
+    if (tracks && qty > 0 && expiresOn === null) fail(400, '만료일을 챙기는 품목입니다. 상자에 적힌 만료일을 적어 주세요.');
+    if (!tracks && expiresOn !== null) fail(409, '만료일을 챙기지 않는 품목이라 만료일을 적을 수 없습니다. 내용을 확인하고 다시 눌러 주세요.');
     if (qty > purchase.remaining) {
       fail(409, `남은 수량은 ${num(purchase.remaining)}${purchase.unit}입니다. ${num(qty - purchase.remaining)}${purchase.unit} 많습니다. 남은 수량까지만 적고 더 온 것은 돌려보내 주세요.`);
     }
     const { rows: [{ id }] } = await client.query(
-      `INSERT INTO receipts(purchase_order_id, warehouse_id, received_on, qty, damaged_qty, note, received_by, submit_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, [purchase.id, warehouseId, onDay, qty, damaged, note, actorId, submitKey]);
+      `INSERT INTO receipts(purchase_order_id, warehouse_id, received_on, qty, damaged_qty, note, received_by, submit_key, expires_on)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [purchase.id, warehouseId, onDay, qty, damaged, note, actorId, submitKey, expiresOn]);
     if (qty > 0) await addReceiptEntry(client, { receiptId: id, itemId: purchase.item_id, warehouseId, qty, onDay, actorId });
     if (qty === purchase.remaining) await client.query(`UPDATE purchase_orders SET status = 'done', closed_at = now() WHERE id = $1`, [purchase.id]);
     await record(client, req, {

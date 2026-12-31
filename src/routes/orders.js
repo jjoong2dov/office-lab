@@ -5,6 +5,7 @@ import express from 'express';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { ClosedMonthError } from '../db.js';
+import { nextLots, usedLotsOfOrder } from '../expiry.js';
 import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
@@ -136,11 +137,15 @@ ${rows.map(row).join('\n')}
   // ── 한 주문 ─────────────────────────────────
   // failed 는 막힌 일의 { form: 'ship'|'unship'|'end', values, qtys, reason, shipmentId }. 적던 것을 그대로 보여 준다.
   async function orderPage(req, id, { error = '', failed = {} } = {}) {
-    const [order, stock, warehouses, today, sales, marks] = await Promise.all([
-      findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id), returnsOfOrder(pool, id)]);
+    const [order, stock, warehouses, today, sales, marks, usedLots] = await Promise.all([
+      findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id), returnsOfOrder(pool, id), usedLotsOfOrder(pool, id)]);
     const quote = order.quote_version_id === null ? null : await quoteRefOf(pool, order.quote_version_id);
     const base = `/orders/${order.id}`;
     const open = order.status === 'open';
+    // 만료일을 챙기는 품목이 남았으면(81편) 출하 칸의 창고를 처음부터 골라 두고 그 창고의 나갈 차례를 보여 준다. 막힌 뒤에는 고른 창고의 것이다.
+    const datedIds = order.lines.filter((l) => l.tracks_expiry && l.remaining > 0).map((l) => l.item_id);
+    const shipWarehouse = warehouses.find((w) => failed.form === 'ship' && w.id === failed.values.warehouse) ?? warehouses[0];
+    const next = open && canShip(req.user) && datedIds.length > 0 ? await nextLots(pool, { itemIds: datedIds, warehouseId: shipWarehouse.id, day: today }) : [];
     const priced = canSeePrice(req.user);
     // 견적에서 옮긴 주문(68편)만. 견적을 볼 수 없는 사람에게는 번호만 보이고 링크와 메모는 없다.
     const quoteLine = () => {
@@ -186,15 +191,28 @@ ${rows.map(row).join('\n')}
     };
     // 볼 수 있는 사람에게만 링크가 있다. 원가는 여기서 읽지 않는다.
     const costLink = (s) => (canSeeCost(req.user) ? ` · <a href="/shipments/${s.id}/cost">원가 보기</a>` : '');
-    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${goods(s.lines)} · ${esc(s.actor)}${costLink(s)} · ${shipmentNotes(s)}</li>`;
+    const expiryText = (l) => (l.expires_on === null ? '만료일 모름' : `만료일 ${l.expires_on}`);
+    const usedList = (s) => (usedLots.has(s.id) ? `<ul class="coming">${usedLots.get(s.id).map((u) => `<li data-used-lot="${u.id}" data-qty="${u.qty}">${esc(u.name)} · ${expiryText(u)} · ${num(u.qty)}${esc(u.unit)}</li>`).join('')}</ul>` : '');
+    const shipment = (s) => `<li id="shipment-${s.id}" data-shipment="${s.id}">${s.shipped_on} · ${esc(s.warehouse)} · ${goods(s.lines)} · ${esc(s.actor)}${costLink(s)} · ${shipmentNotes(s)}${usedList(s)}</li>`;
 
     const shipForm = () => {
-      const values = failed.form === 'ship' ? failed.values : { warehouse: '', on: today, submit_key: '' };
+      const values = failed.form === 'ship' ? failed.values : { warehouse: next.length > 0 ? shipWarehouse.id : '', on: today, submit_key: '' };
       const line = (l) => `<tr><td data-label="품목">${esc(l.item_name)}</td><td class="num" data-label="남은 수량">${num(l.remaining)}${esc(l.unit)}</td>
 <td data-label="창고별 재고">${warehouses.map((w) => `${esc(w.name)} ${num(stock.get(l.item_id)?.[w.id] ?? 0)}`).join('<br>')}</td>
 <td data-label="보낼 수량"><input type="number" name="qty_${l.line_no}" value="${esc(failed.form === 'ship' ? failed.qtys[l.line_no] : '')}" min="0" max="${l.remaining}" step="1" aria-label="${esc(l.item_name)} 보낼 수량"></td></tr>`;
+      const nextList = (n) => {
+        const l = order.lines.find((x) => x.item_id === n.item_id);
+        const parked = [n.unknown > 0 ? `만료일을 모르는 것 ${num(n.unknown)}${esc(l.unit)}` : '', n.over > 0 ? `지난 것 ${num(n.over)}${esc(l.unit)}` : ''].filter(Boolean).join(', ');
+        return `<p><b>${esc(l.item_name)}</b></p>
+${n.lots.length ? `<ol>${n.lots.map((x) => `<li data-next-lot="${x.id}">${expiryText(x)} · ${num(x.left_qty)}${esc(l.unit)} 남음</li>`).join('')}</ol>` : '<p class="meta">보낼 수 있는 것이 없습니다.</p>'}
+${parked ? `<p class="meta">출하에서 빠지는 것: ${parked}. <a href="/expiry">곧 만료</a>에서 봅니다.</p>` : ''}`;
+      };
+      const nextPart = next.length === 0 ? '' : `<h3>나갈 차례</h3>
+<p class="meta">${esc(shipWarehouse.name)}, 오늘(${today}) 기준입니다. 다른 창고나 날짜로 보내면 다를 수 있습니다. 먼저 만료되는 것부터 나갑니다.</p>
+${next.map(nextList).join('\n')}
+`;
       return `<section class="card"><h2>보내기</h2>
-<form method="post" action="${base}/shipments">${csrfField(req)}${keyField(values.submit_key)}
+${nextPart}<form method="post" action="${base}/shipments">${csrfField(req)}${keyField(values.submit_key)}
 <label>창고 <select name="warehouse" required>${choose}${options(warehouses.map((w) => [w.id, w.name]), values.warehouse)}</select></label>
 <label>날짜 <input type="date" name="on" value="${esc(values.on)}" min="${order.ordered_on}" max="${today}" required></label>
 <table class="cards lines"><thead><tr><th>품목</th><th class="num">남은 수량</th><th>창고별 재고</th><th>보낼 수량</th></tr></thead><tbody>

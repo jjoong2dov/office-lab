@@ -18,7 +18,7 @@ import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
 // 요청에서 쓰는 칸만, 글자 하나인 것만 읽는다.
 const pick = (from, fields) => Object.fromEntries(fields.map((k) => [k, typeof from?.[k] === 'string' ? from[k] : '']));
-const RECEIPT_FIELDS = ['warehouse', 'on', 'qty', 'damaged', 'note', 'submit_key'];
+const RECEIPT_FIELDS = ['warehouse', 'on', 'qty', 'damaged', 'note', 'expires_on', 'submit_key'];
 
 const num = (n) => n.toLocaleString('ko-KR');
 const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error)}</p>` : '');
@@ -99,11 +99,11 @@ ${purchases.map(row).join('\n')}
       const after = cancelled
         ? `<br><span class="tag gray">취소됨</span> <span class="meta">${x.cancelled_on} · ${esc(x.canceller)} · 이유: ${esc(x.cancel_reason)}</span>`
         : can ? cancelForm(x) : '';
-      return `<li id="receipt-${x.id}" data-receipt="${x.id}">${x.received_on} · ${esc(x.warehouse)} · 받음 ${amount(x.qty)}${damaged} · ${esc(x.actor)}${x.note ? `<br>메모: ${esc(x.note)}` : ''}${after}</li>`;
+      return `<li id="receipt-${x.id}" data-receipt="${x.id}">${x.received_on} · ${esc(x.warehouse)} · 받음 ${amount(x.qty)}${x.expires_on ? ` · 만료일 ${x.expires_on}` : ''}${damaged} · ${esc(x.actor)}${x.note ? `<br>메모: ${esc(x.note)}` : ''}${after}</li>`;
     };
 
     const receiveForm = () => {
-      const v = failed.form === 'receive' ? failed.values : { warehouse: '', on: today, qty: '', damaged: '', note: '', submit_key: '' };
+      const v = failed.form === 'receive' ? failed.values : { warehouse: '', on: today, qty: '', damaged: '', note: '', expires_on: '', submit_key: '' };
       const options = warehouses.map((w) => `<option value="${w.id}"${w.id === v.warehouse ? ' selected' : ''}>${esc(w.name)}</option>`).join('');
       return `<section class="card"><h2>입고</h2>
 <form method="post" action="${base}/receipts">${csrfField(req)}<input type="hidden" name="submit_key" value="${esc(isKey(v.submit_key) ? v.submit_key : crypto.randomUUID())}" autocomplete="off">
@@ -111,7 +111,9 @@ ${purchases.map(row).join('\n')}
 <label>날짜 <input type="date" name="on" value="${esc(v.on)}" min="${p.ordered_on}" max="${today}" required></label>
 <label>받은 수량 <small>(${esc(p.unit)}, 남은 수량 ${num(p.remaining)}까지)</small> <input type="number" name="qty" value="${esc(v.qty)}" min="0" max="${p.remaining}" step="1" placeholder="0"></label>
 <label>상해서 돌려보낸 수량 <small>(받은 수량에 넣지 않습니다)</small> <input type="number" name="damaged" value="${esc(v.damaged)}" min="0" max="${QTY_MAX}" step="1" placeholder="0"></label>
-<label>메모 <input name="note" value="${esc(v.note)}" maxlength="${NOTE_MAX}" placeholder="상한 것이 있으면 꼭"></label>
+${p.tracks_expiry ? `<label>만료일 <small>(상자에 적힌 날짜. 받은 수량이 있으면 꼭 적습니다)</small> <input type="date" name="expires_on" value="${esc(v.expires_on)}"></label>
+<p class="meta">나중에 고칠 수 없습니다. 만료일이 다른 상자가 섞여 있으면 만료일마다 나눠서 입고합니다.</p>
+` : ''}<label>메모 <input name="note" value="${esc(v.note)}" maxlength="${NOTE_MAX}" placeholder="상한 것이 있으면 꼭"></label>
 <p class="notice">확정하면 받은 수량만큼 재고가 늘고, 고치거나 지울 수 없습니다. 남은 수량보다 더 온 것은 적지 말고 돌려보냅니다. 상한 것은 다시 받아야 하므로 남은 수량이 줄지 않습니다.</p>
 <button class="primary">입고 확정</button></form></section>`;
     };

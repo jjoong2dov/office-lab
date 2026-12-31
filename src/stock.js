@@ -123,7 +123,7 @@ async function lockItem(client, itemId) {
 
 // 여러 품목은 번호순으로 잠근다. 모두 이 순서라 서로 멈춰 서지 않는다.
 export async function lockItems(client, itemIds) {
-  return (await client.query('SELECT id, code, name, unit, low_at, stopped_at FROM items WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE', [itemIds])).rows;
+  return (await client.query('SELECT id, code, name, unit, low_at, stopped_at, tracks_expiry FROM items WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE', [itemIds])).rows;
 }
 
 // 그 창고의 지금 수량. Map(품목 번호 → 수량), 기록이 없으면 0. 쓰기 전에 볼 때는 lockItems 로 잠근 다음에 부른다.
@@ -171,6 +171,23 @@ async function refuseNegative(client, line) {
   const amount = (n) => `${num(n)}${item.unit}`;
   if (now + qty < 0) fail(409, `지금 ${amount(now)} 있습니다. 있는 것보다 많이 뺄 수 없습니다.`);
   fail(409, `지금은 ${amount(now)} 있지만 ${short.on} 에는 ${amount(short.had)}뿐이었습니다. ${onDay} 날짜로 ${amount(-qty)} 빼면 그날 0 아래가 됩니다.`);
+}
+
+// 만료일 때문에 출하가 모자라면 알릴 말, 아니면 null (81편). 품목 줄을 잠근 다음에 부른다. 덜어 내는 트리거와 같은 DB 함수(lots_shippable)로 본다.
+// 만료일 때문에 빠지는 것이 없으면 재고 자체가 모자란 것이므로 findShortage 에 맡긴다.
+async function expiryShortage(client, { item, warehouseId, qty, onDay }) {
+  if (!item.tracks_expiry) return null;
+  const { rows: [sums] } = await client.query(
+    `SELECT coalesce(sum(l.left_qty) FILTER (WHERE s.lot_id IS NOT NULL), 0) AS can,
+            coalesce(sum(l.left_qty) FILTER (WHERE s.lot_id IS NULL AND x.lot_id IS NULL), 0) AS unknown,
+            coalesce(sum(l.left_qty) FILTER (WHERE s.lot_id IS NULL AND x.lot_id IS NOT NULL), 0) AS over
+       FROM lots_left($1, $2) l LEFT JOIN lots_shippable($1, $2, $3::date) s ON s.lot_id = l.lot_id LEFT JOIN lot_expiry x ON x.lot_id = l.first_id`,
+    [item.id, warehouseId, onDay]);
+  const [can, unknown, over] = [sums.can, sums.unknown, sums.over].map(Number);
+  if (can >= -qty || unknown + over === 0) return null;
+  const amount = (n) => `${num(n)}${item.unit}`;
+  const parked = [unknown > 0 ? `만료일을 모르는 것 ${amount(unknown)}` : '', over > 0 ? `지난 것 ${amount(over)}` : ''].filter(Boolean).join(', ');
+  return `보낼 수 있는 것은 ${amount(can)}입니다. ${parked}가 따로 있습니다.`;
 }
 
 async function insertEntry(client, { item, warehouseId, kind, qty, onDay, note = '', actorId, reversesId = null, shipmentId = null, returnLineId = null, receiptId = null, countId = null, correctionId = null }) {
@@ -222,6 +239,11 @@ export async function addShipmentEntries(client, { shipmentId, warehouseId, onDa
   const entries = items.map((item) => ({ item, warehouseId, qty: qtyOf.get(item.id), onDay }));
   const problems = [];
   for (const entry of entries) {
+    const parked = await expiryShortage(client, entry);
+    if (parked) {
+      problems.push(`${entry.item.name}: ${parked}`);
+      continue;
+    }
     const short = await findShortage(client, entry);
     if (!short) continue;
     const amount = (n) => `${num(n)}${entry.item.unit}`;

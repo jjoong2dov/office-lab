@@ -19,7 +19,7 @@ const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error
 const UNKNOWN = '<span class="tag amber">원가 모름</span>';
 const LOSING = '<span class="tag red">밑지고 판 것</span>';
 const NO_GOODS = '<span class="tag gray">물건 없는 정정</span>';
-const NOTICE = '<p class="notice"><b>회사의 이익이 아닙니다.</b> 세금을 뺀 판매 금액에서 나간 물건의 원가만 뺀 것입니다. 임대료, 월급, 운임, 카드 수수료는 들어 있지 않습니다. 원가는 먼저 들어온 것부터 나간다고 보고 정한 것이라 회계의 숫자와 다를 수 있습니다.</p>';
+const NOTICE = '<p class="notice"><b>회사의 이익이 아닙니다.</b> 세금을 뺀 판매 금액에서 나간 물건의 원가만 뺀 것입니다. 임대료, 월급, 운임, 카드 수수료는 들어 있지 않습니다. 원가는 먼저 들어온 것부터(만료일을 챙기는 품목은 먼저 만료되는 것부터) 나간다고 보고 정한것이라 회계의 숫자와 다를 수 있습니다.</p>';
 const VIEWS = { sale: '판매마다', partner: '거래처별', item: '품목별' };
 const BAD_MONTH = '달은 2027-03 처럼 적어 주세요. 아래는 이번 달입니다.';
 
