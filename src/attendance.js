@@ -9,7 +9,7 @@ import { withTransaction } from './db.js';
 export const CORRECTION_DAYS = 7;   // 그날부터 며칠 뒤까지 정정을 요청할 수 있나 (그 마지막 날도 된다)
 export const LIST_DAYS = 14;        // 출퇴근 화면에 보이는 날수 (오늘을 넣어서)
 export const KINDS = { in: '출근', out: '퇴근' };
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // 업무 오류. message 를 화면에 보여 준다.
 export class AttendanceError extends Error {}
@@ -48,6 +48,29 @@ async function cellsOf(db, userId, from, to) {
        LEFT JOIN attendance_corrections w ON w.user_id = $1 AND w.work_on = d.day AND w.kind = k.kind AND w.status = 'pending'
       ORDER BY d.day DESC, k.kind`, [userId, from, to]);
   return rows.map((r) => ({ ...r, recognized: r.corrected ?? r.original }));
+}
+
+// 여러 사람의 인정되는 시각 (45편). 찍힌 기록도 승인된 정정도 없는 칸은 나오지 않는다. 고르는 기준은 cellsOf 와 같다.
+export async function recognizedOf(db, userIds, from, to) {
+  return (await db.query(
+    `SELECT DISTINCT ON (c.user_id, c.work_on, c.kind) c.user_id, to_char(c.work_on, 'YYYY-MM-DD') AS work_on, c.kind,
+            to_char(c.at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS time
+       FROM (SELECT user_id, work_on, kind, punched_at AS at, NULL::timestamptz AS decided_at, 0::bigint AS id FROM attendance_punches
+             UNION ALL
+             SELECT user_id, work_on, kind, corrected_at, decided_at, id FROM attendance_corrections WHERE status = 'approved') c
+      WHERE c.user_id = ANY($1::bigint[]) AND c.work_on BETWEEN $2::date AND $3::date
+      ORDER BY c.user_id, c.work_on, c.kind, c.decided_at DESC NULLS LAST, c.id DESC`, [userIds, from, to])).rows;
+}
+
+// 한 사람의 하루에 찍힌 기록과, 승인됐거나 결재 중인 정정 (45편). 정정의 때(at)는 승인된 때이고, 결재 중이면 올린 때다.
+export async function dayHistory(db, userId, workOn) {
+  return (await db.query(
+    `SELECT 'punch' AS type, punched_at AS at, kind, to_char(punched_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS time, NULL AS status
+       FROM attendance_punches WHERE user_id = $1 AND work_on = $2::date
+     UNION ALL
+     SELECT 'correction', coalesce(decided_at, created_at), kind, to_char(corrected_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI'), status
+       FROM attendance_corrections WHERE user_id = $1 AND work_on = $2::date AND status <> 'released'
+      ORDER BY at`, [userId, workOn])).rows;
 }
 
 // 하루의 두 칸: { in, out }

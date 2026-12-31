@@ -360,6 +360,29 @@ export function canSeeScheduledOrders(user, targetUserId) {
   return same(targetUserId, user.id) || canManagePersonnel(user);
 }
 
+const isHr = (user) => Boolean(user && Array.isArray(user.roles) && user.roles.includes('hr_manager'));
+
+// 근무 확인(45편). person 에는 user_id, is_hr(인사 담당인가), head_id(지금 속한 부서의 부서장), other_head_id(번호가 가장 작은 다른 부서의 부서장)가 있다.
+// 이 사람의 확인거리에 결론을 적을 수 있는가. 자기 것은 누구도 못 한다. 부서장이 정하고, 부서장 자신의 것은 인사 담당이 정한다.
+// 그 부서장이 인사 담당이기도 하면 다른 부서의 부서장 한 명이 정한다. 부서장이 비어 있을 때도 부서장 자신의 것과 같은 길로 간다.
+export function canDecideWorkCheck(user, person) {
+  if (!user || !person || same(person.user_id, user.id)) return false;
+  if (person.head_id !== null && !same(person.head_id, person.user_id)) return same(person.head_id, user.id);
+  if (person.is_hr) return same(person.other_head_id, user.id);
+  return isHr(user);
+}
+
+// 확인거리에 답할 수 있는가. 본인만 true. 부서장도 인사 담당도 대신 적지 못한다.
+export function canAnswerWorkCheck(user, person) {
+  return Boolean(user && person) && same(person.user_id, user.id);
+}
+
+// 이 사람의 근무 확인을 볼 수 있는가. 본인, 지금 속한 부서의 부서장, 인사 담당, 그리고 결론을 적어야 하는 사람만 true.
+export function canReadWorkCheck(user, person) {
+  if (!user || !person) return false;
+  return canAnswerWorkCheck(user, person) || same(person.head_id, user.id) || isHr(user) || canDecideWorkCheck(user, person);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

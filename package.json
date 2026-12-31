@@ -16,6 +16,7 @@
     "sample:bank": "node scripts/sample-bank.js",
     "sample:partner": "node scripts/sample-partner.js",
     "sample:order-today": "node scripts/sample-order-today.js",
+    "sample:month": "node scripts/sample-month.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
     "restore": "node scripts/restore.js",

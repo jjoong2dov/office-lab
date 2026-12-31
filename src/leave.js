@@ -55,6 +55,28 @@ export async function balancesOf(db, users, on) {
   });
 }
 
+// 여러 사람이 날마다 쓴 휴가 일수 (45편). 취소로 돌아온 것은 빼고, 연차 담당의 조정은 넣지 않는다. 다 돌아온 날은 나오지 않는다.
+// half 는 반차가 오전('am')인지 오후('pm')인지이고, 모르거나 반차가 아니면 null.
+export async function leaveTakenOf(db, userIds, from, to) {
+  return (await db.query(
+    `SELECT user_id, to_char(on_day, 'YYYY-MM-DD') AS on_day, -sum(days)::float8 AS days, max(half) AS half
+       FROM leave_entries WHERE user_id = ANY($1::bigint[]) AND on_day BETWEEN $2::date AND $3::date AND kind IN ('use', 'cancel')
+      GROUP BY user_id, on_day HAVING sum(days) < 0`, [userIds, from, to])).rows;
+}
+
+// 한 사람의 하루에 적힌 휴가 사용과 취소 (45편). 이유는 읽지 않는다.
+export async function leaveHistory(db, userId, onDay) {
+  return (await db.query(
+    `SELECT 'leave' AS type, created_at AS at, kind, abs(days)::float8 AS days, half
+       FROM leave_entries WHERE user_id = $1 AND on_day = $2::date AND kind IN ('use', 'cancel') ORDER BY created_at, id`, [userId, onDay])).rows;
+}
+
+// from 부터 to 까지의 회사 쉬는 날 (45편). 토·일은 들어 있지 않다.
+export async function holidaysBetween(db, from, to) {
+  return (await db.query(
+    `SELECT to_char(on_day, 'YYYY-MM-DD') AS day FROM company_holidays WHERE on_day BETWEEN $1::date AND $2::date ORDER BY on_day`, [from, to])).rows.map((r) => r.day);
+}
+
 // 조정 한 줄을 더한다. days 와 onDay, reason 은 화면에서 온 글자 그대로 받는다. 할 수 있는 사람인지는 경로가 먼저 본다.
 export async function addAdjustment(pool, { userId, onDay, days, reason, req }) {
   if (!isLeaveDay(onDay)) bad('날짜는 실제로 있는 날을 YYYY-MM-DD 로 적어 주세요.');
