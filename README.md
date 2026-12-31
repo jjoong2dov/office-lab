@@ -132,6 +132,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 82 | 대신 받은 전화: 다시 걸었는지까지 남는다 | `prompts/ep82.md` | `checks/ep82-phone-memos.test.js` | 공개 예정 |
 | 83 | 커피 주문 모으기: 같은 것끼리 묶인 주문표 | `prompts/ep83.md` | `checks/ep83-drinks.test.js` | 공개 예정 |
 | 84 | 고장 신고: 여러 명의 신고가 한 건으로 | `prompts/ep84.md` | `checks/ep84-faults.test.js` | 공개 예정 |
+| 85 | 방문 손님: 나간 확인이 빠진 것만 | `prompts/ep85.md` | `checks/ep85-visits.test.js` | 공개 예정 |
 
 ## 구조
 
