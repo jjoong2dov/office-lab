@@ -1,6 +1,6 @@
 // 결재선 규칙을 사람으로 푸는 일은 이 파일에만 둔다. 쓰기 화면의 미리 보기와 저장이 같은 함수를 쓴다.
 // 부서장은 직급 글자가 아니라 department_heads 의 지금 줄로 찾는다.
-import { employed } from './employed.js';
+import { TODAY, employed } from './employed.js';
 
 // 이 사람이 이 양식에서 쓰는 규칙 줄(r). 올린 사람 부서 전용 규칙이 한 줄이라도 있으면 그것만, 없으면 모든 부서 규칙(department_id NULL)이다.
 // 어느 쪽인지는 금액을 보기 전에 정한다. 전용 규칙이 모두 금액에 걸려 빠져도 모든 부서 규칙으로 넘어가지 않는다.
@@ -26,8 +26,8 @@ ${MY_RULES}
        JOIN departments t ON t.id = CASE r.approver_kind WHEN 'requester_head' THEN me.department_id ELSE r.approver_department_id END
        LEFT JOIN LATERAL (
               SELECT u.*, ${employed('u')} AS employed FROM department_heads dh JOIN users u ON u.id = dh.user_id
-               WHERE dh.department_id = t.id AND dh.starts_on <= current_date
-                 AND (dh.ends_on IS NULL OR dh.ends_on > current_date)
+               WHERE dh.department_id = t.id AND dh.starts_on <= ${TODAY}
+                 AND (dh.ends_on IS NULL OR dh.ends_on > ${TODAY})
                ORDER BY dh.starts_on DESC, dh.id DESC LIMIT 1) h ON true
       WHERE me.id = $2 AND r.min_amount <= $3
       ORDER BY r.step_no`, [formId, requesterId, amount]);

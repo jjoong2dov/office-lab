@@ -10,7 +10,8 @@ import {
   CONTACTS, NAME_MAX, PeopleError, REASON_MAX, REQUEST_FIELDS, SEARCH_MIN, countPendingOf, createRequest, decideRequest, findPerson,
   findRequest, listChanges, listOwnRequests, listPending, listPeople, updateContacts, withdrawRequest,
 } from '../people.js';
-import { canDecidePeopleRequest, canManagePeople } from '../policy.js';
+import { listScheduledOf } from '../personnel.js';
+import { canDecidePeopleRequest, canManagePeople, canManagePersonnel, canSeeScheduledOrders } from '../policy.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
 const textOf = (v) => (typeof v === 'string' ? v : '');
@@ -144,8 +145,13 @@ ${requests.length === 0 ? '<div class="card"><p class="meta">처리할 요청이
     const self = Number(person.id) === req.user.id;
     const hr = canManagePeople(req.user);
     if (person.can_personal && !self) await record(pool, req, { action: 'people.view_personal', resourceType: 'user', resourceId: person.id });
-    const [changes, own, pending] = await Promise.all([
-      person.can_personal ? listChanges(pool, person.id) : [], self ? listOwnRequests(pool, person.id) : [], hr && !self ? countPendingOf(pool, person.id) : 0]);
+    const [changes, own, pending, orders] = await Promise.all([
+      person.can_personal ? listChanges(pool, person.id) : [], self ? listOwnRequests(pool, person.id) : [], hr && !self ? countPendingOf(pool, person.id) : 0,
+      canSeeScheduledOrders(req.user, person.id) ? listScheduledOf(pool, person.id) : []]);
+    // 볼 수 없는 사람에게는 아무것도 나오지 않는다. 적은 이유와 후임은 본인에게도 보이지 않는다 (인사 발령 화면에만 있다).
+    const scheduled = orders.length === 0 ? '' : `<section class="card" data-scheduled><h2>예정된 발령</h2>
+<ul>${orders.map((o) => `<li>${o.effective_on} 부터 <b>${esc(o.to_department)} ${esc(o.to_title)}</b>${o.becomes_head ? ' (부서장)' : ''}</li>`).join('')}</ul>
+<p class="meta">본인과 인사 담당에게만 보입니다. 그날이 되기 전에 취소될 수 있습니다.${canManagePersonnel(req.user) ? ' <a href="/personnel">인사 발령</a>' : ''}</p></section>`;
 
     const editForm = () => `<form class="card" id="edit" method="post" action="/people/me">${csrfField(req)}<h2>고치기</h2>
 <p class="meta">저장하면 바로 바뀝니다. 옛 값은 남지 않고, 언제 어느 칸이 바뀌었는지만 남습니다.</p>
@@ -169,6 +175,7 @@ ${CONTACTS.map((c) => `<label>${labelOf(c.name)} <small>(${c.hint})</small> <inp
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <section class="card"><dl class="fields">${visibleFields(person).map((f) => `<dt>${f.label}</dt><dd data-field="${f.name}">${orNone(person[f.name])}</dd>`).join('\n')}</dl></section>
 ${person.can_personal && !self ? '<p class="meta">이 화면을 연 것은 기록에 남습니다. 연락처는 본인만 고칩니다.</p>' : ''}
+${scheduled}
 ${self ? `${editForm()}
 ${requestForm()}
 <h2>내 요청</h2>

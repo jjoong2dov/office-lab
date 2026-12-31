@@ -349,6 +349,17 @@ export function canDecidePeopleRequest(user, request) {
   return Boolean(request) && canManagePeople(user) && !same(request.user_id, user.id);
 }
 
+// 인사 발령을 보고, 넣고, 취소하고, 다시 시도할 수 있는가. roles 에 hr_manager 가 있을 때만 true. 바로 옮기는 시스템 관리자(canManageUsers)와는 따로다.
+export function canManagePersonnel(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('hr_manager'));
+}
+
+// 이 직원에게 예정된 발령이 있는지 볼 수 있는가. 본인과 인사 담당만 true. 아니면 있다는 것도 알리지 않는다.
+export function canSeeScheduledOrders(user, targetUserId) {
+  if (!user) return false;
+  return same(targetUserId, user.id) || canManagePersonnel(user);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

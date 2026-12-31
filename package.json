@@ -15,6 +15,8 @@
     "sample:card": "node scripts/sample-card.js",
     "sample:bank": "node scripts/sample-bank.js",
     "sample:partner": "node scripts/sample-partner.js",
+    "sample:order-today": "node scripts/sample-order-today.js",
+    "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
     "restore": "node scripts/restore.js",
     "verify-restore": "node scripts/verify-restore.js",

@@ -1,7 +1,7 @@
 // 로그인, 세션, CSRF. 이 파일은 시작 코드에 들어 있는 기반이다.
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import { employed } from './employed.js';
+import { TODAY, employed } from './employed.js';
 import { loginPage, keptFrom } from './login-page.js';
 import { safeNext } from './safe-next.js';
 
@@ -62,7 +62,7 @@ export function loadUser(pool) {
                 d.name AS department_name, s.csrf_token,
                 ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role) AS roles,
                 EXISTS (SELECT 1 FROM department_heads h WHERE h.user_id = u.id AND h.department_id = u.department_id
-                           AND h.starts_on <= current_date AND (h.ends_on IS NULL OR h.ends_on > current_date)) AS is_head
+                           AND h.starts_on <= ${TODAY} AND (h.ends_on IS NULL OR h.ends_on > ${TODAY})) AS is_head
            FROM sessions s
            JOIN users u ON u.id = s.user_id
            JOIN departments d ON d.id = u.department_id

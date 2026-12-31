@@ -97,9 +97,9 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
-scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표),
+scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), approval-line.js(결재선 규칙 풀기),
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -110,7 +110,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, notifications)
+              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -360,6 +360,20 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `people.view_personal`(인사 담당이 남의 상세를 열거나 남의 개인 칸이 든 CSV 를 받을 때), `people.update`(칸 이름만), `people.request`, `people.accept`, `people.reject`. 값은 넣지 않는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 가상 연락처를 넣는다.
 - 한계: 인사 담당이 한 명뿐이면 그 사람의 요청은 처리할 사람이 없다. 인사 담당의 직원 목록에도 모두의 개인 칸이 나오는데, 목록을 연 것은 기록하지 않는다. 사번은 계정 순서대로 붙어 주소의 번호로 짐작할 수 있다. `people_requests` 에는 옛 이름과 옛 입사일이 남는다. 요청이 오거나 처리돼도 알림함에는 나오지 않는다. 퇴사한 사람의 정보를 지우는 길이 없다.
+
+## 인사 발령
+
+인사 담당(`hr_manager`)이 내일부터 1년 안의 날짜로 부서·직급 이동을 미리 넣고(`/personnel`), 그날이 되면 소속과 부서장이 함께 바뀐다.
+
+- **밤에 도는 작업이 없다.** 요청마다 사용자를 읽기 전에 날짜가 된 발령을 찾아 날짜 순서대로 반영한다(`src/personnel.js` 의 `applyDueOrders`). `npm run orders:apply` 로도 된다. 늦게 반영해도 소속 이력과 부서장 이력의 날짜는 발령 날짜다.
+- 한 발령이 한 트랜잭션이고, 줄을 잠근 뒤 상태를 다시 본다. 두 요청이 동시에 와도 한 번만 반영된다. 안 되는 것은 그것만 `실패` 와 까닭으로 남고, 인사 담당의 메뉴에 건수가 나온다. 취소하거나 다시 시도한다. 연결이 끊긴 것처럼 잠깐의 DB 오류는 실패로 적지 않고 다음 요청이 다시 한다.
+- 부서장이 다른 부서로 옮기면 후임(그 부서 사람이나 `비워 두기`)을 반드시 고른다. 직급만 바뀌면 부서장은 그대로다. 그사이 다른 사람이 부서장이 됐으면 후임이 그 사람을 밀어내지 않는다.
+- 예정이 여럿이면 뒤의 발령은 앞의 발령 다음의 소속에서 이어진다. 나갔다 돌아오는 것을 미리 넣을 수 있다.
+- 이미 올린 결재는 옮긴 사람에게 남고, 반영 뒤에 올린 문서는 후임에게 간다. 예정된 발령은 본인과 인사 담당에게만 직원 상세에 보인다. 이유와 후임은 본인에게도 보이지 않는다.
+- 부서장인지를 보는 날짜와, 날짜를 주지 않은 이동·퇴사·부서장 변경의 오늘은 이 편부터 한국 날짜다. DB 의 시간대가 달라도 발령 날짜와 어긋나지 않는다.
+- 기록: `personnel.create`, `personnel.cancel`, `personnel.retry`, `personnel.apply`, `personnel.fail`. 반영과 실패, 그때 함께 남는 `user.transfer`·`department.head_change` 는 `actor_id` 가 비어 있다. 이유는 넣지 않는다.
+- 해 보기: 발령을 넣고 `npm run sample:order-today` 로 날짜를 오늘로 당긴 다음 아무 화면이나 연다. 한 사람에게 예정이 여럿이면 가장 가까운 것만 당긴다.
+- 한계: 지난 날짜로 고치는 길이 없다. 인사 담당이 자기 발령도 넣을 수 있고, 다른 사람이 확인하는 단계가 없다. 발령이 반영되거나 실패해도 알림함에는 나오지 않는다. 옮겨도 역할(`user_roles`)은 그대로다. 관리 화면의 부서 이동은 예정된 발령과 후임을 보지 않는다. 실패한 발령은 내용을 고칠 수 없어, 까닭을 없애고 다시 시도하거나 취소하고 내일 이후로 다시 넣는다.
 
 ## 품목·창고·거래처
 
