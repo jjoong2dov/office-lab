@@ -109,6 +109,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 59 | 비밀번호를 잊었을 때: 새 비밀번호는 본인만 적는다 | `prompts/ep59.md` | `checks/ep59-password-reset.test.js` | 공개 예정 |
 | 60 | 두고 온 로그인: 내 자리에서 끊는다 | `prompts/ep60.md` | `checks/ep60-sessions.test.js` | 공개 예정 |
 | 61 | 옮긴 뒤 남은 권한: 살펴볼 것부터 | `prompts/ep61.md` | `checks/ep61-role-reviews.test.js` | 공개 예정 |
+| 62 | 매일 도는 백업: 마지막으로 성공한 때가 보인다 | `prompts/ep62.md` | `checks/ep62-daily-backup.test.js` | 공개 예정 |
 
 ## 구조
 
