@@ -81,6 +81,16 @@ td[data-att] { font-variant-numeric:tabular-nums; vertical-align:top; }
 .rooms .booking { background:var(--accent-soft); } .rooms .time { font-variant-numeric:tabular-nums; }
 .rooms .free { border:1px dashed var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .rooms .free a { margin-left:auto; font-weight:700; }
 
+/* 달력. 오늘 칸을 칠한다. 종류는 글자로도 적혀 있어 색만으로 가리지 않는다. */
+.weeks { margin-bottom:14px; } .week { min-width:820px; table-layout:fixed; } .week th:first-child { width:120px; }
+.wide .week :is(th, td) { white-space:normal; vertical-align:top; padding:10px; overflow-wrap:anywhere; } .week .meta { font-weight:400; }
+.week td.today { background:var(--accent-soft); } .week th.today { background:var(--accent); color:#fff; } .week .holiday { color:var(--danger); }
+.week th.today :is(.meta, .holiday) { color:#fff; }
+.ev { margin-bottom:6px; padding:4px 8px; border-left:4px solid var(--muted); border-radius:4px; background:var(--bg); font-size:15px; line-height:1.45; }
+.ev[data-kind="off"] { border-color:var(--warn); background:var(--warn-soft); } .ev[data-kind="meeting"] { border-color:var(--accent); } .ev[data-kind="out"] { border-color:var(--danger); }
+.ev .time, .own .time { font-variant-numeric:tabular-nums; }
+.own { list-style:none; margin:0; padding:0; } .own li { margin-bottom:8px; overflow-wrap:anywhere; }
+
 /* 알림. 위쪽 줄의 숫자 둘과 알림함 */
 .alerts { display:flex; gap:18px; margin:0 24px 0 auto; } .alerts a { color:#fff; white-space:nowrap; }
 .alerts span { background:#fff; color:var(--accent); padding:1px 9px; border-radius:999px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }

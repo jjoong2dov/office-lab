@@ -86,6 +86,13 @@ export async function holidaysBetween(db, from, to) {
     `SELECT to_char(on_day, 'YYYY-MM-DD') AS day FROM company_holidays WHERE on_day BETWEEN $1::date AND $2::date ORDER BY on_day`, [from, to])).rows.map((r) => r.day);
 }
 
+// from 부터 to 까지의 회사 쉬는 날과 그 이름 (51편). Map('YYYY-MM-DD' → 이름)
+export async function holidayNames(db, from, to) {
+  const { rows } = await db.query(
+    `SELECT to_char(on_day, 'YYYY-MM-DD') AS day, name FROM company_holidays WHERE on_day BETWEEN $1::date AND $2::date`, [from, to]);
+  return new Map(rows.map((r) => [r.day, r.name]));
+}
+
 // 조정 한 줄을 더한다. days 와 onDay, reason 은 화면에서 온 글자 그대로 받는다. 할 수 있는 사람인지는 경로가 먼저 본다.
 export async function addAdjustment(pool, { userId, onDay, days, reason, req }) {
   if (!isLeaveDay(onDay)) bad('날짜는 실제로 있는 날을 YYYY-MM-DD 로 적어 주세요.');

@@ -4,6 +4,7 @@ import { requireLogin } from '../auth.js';
 import { isDay } from '../approval-delegation.js';
 import { addDays } from '../attendance.js';
 import { record } from '../audit.js';
+import { PARTS, offOn } from '../calendar.js';
 import {
   AHEAD_DAYS, RoomError, TITLE_MAX, activeRooms, book, cancelBooking, conflictInfo, dayBoard, defaultEnd, firstStart, roomClock,
 } from '../rooms.js';
@@ -64,6 +65,11 @@ ${conflict.conflicts.length ? `<ul>${conflict.conflicts.map((b) => `<li><b>${b.s
 <h2>같은 길이로 비어 있는 시간</h2>
 ${conflict.free.length ? `<div class="row">${conflict.free.map(freeLink).join('')}</div>
 <p class="meta">알려 드리는 것일 뿐 잡아 둔 것은 아닙니다. 누르면 제목은 다시 적어야 합니다.</p>` : '<p class="meta">이 날에는 같은 길이로 비어 있는 시간이 없습니다.</p>'}</div>`;
+    // 그날 쉬는 사람: 내 부서만. 날짜가 아닌 값이 왔으면 보여 줄 것이 없다.
+    const off = isDay(values.on) ? await offOn(pool, req.user.departmentId, values.on) : null;
+    const offCard = off === null ? '' : `<section class="card"><h2>그날 쉬는 사람 <span class="meta">${dayLabel(values.on)} · ${esc(req.user.departmentName)}</span></h2>
+<p data-off-count="${off.length}">${off.length ? off.map((p) => `${esc(p.name)} (${PARTS[p.part]})`).join(', ') : '이 부서에 쉬는 사람이 없습니다'}</p>
+<p class="meta">날짜를 바꿨으면 위의 ‘그날 쉬는 사람 보기’를 눌러 주세요. 다른 부서는 <a href="/calendar?week=${values.on}">달력</a>에서 봅니다.</p></section>`;
     const plainError = error ? `<p class="error" role="alert">${esc(error)}</p>` : '';
     return layout(req, {
       title: '회의실 예약', active: 'rooms',
@@ -79,8 +85,9 @@ ${csrfField(req)}
 <label>제목 <input name="title" value="${esc(values.title)}" maxlength="${TITLE_MAX}" required></label>
 <p class="notice">제목은 모두에게 보입니다</p>
 <p class="meta">${OPEN}~${CLOSE}, ${SLOT}분 단위로 한 번에 ${MAX_MINUTES / 60}시간까지, ${clock.last} 까지 예약할 수 있습니다.</p>
-<div class="row"><button class="primary">예약</button></div>
-</form>`,
+<div class="row"><button class="primary">예약</button><button class="btn ghost" name="look" value="1" formnovalidate>그날 쉬는 사람 보기</button></div>
+</form>
+${offCard}`,
     });
   }
 
@@ -93,6 +100,8 @@ ${csrfField(req)}
 
   r.post('/rooms/bookings', async (req, res) => {
     const values = pick(req.body);
+    // 예약하지 않고 쓰던 내용 그대로, 고른 날에 쉬는 사람만 다시 보여 준다. 스크립트를 쓰지 않아서 단추로 묻는다.
+    if (req.body?.look === '1') return res.send(await form(req, values));
     try {
       await book(pool, { ...values, userId: req.user.id, req });
     } catch (e) {

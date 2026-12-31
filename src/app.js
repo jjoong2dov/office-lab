@@ -30,6 +30,7 @@ import { attendanceRoutes } from './routes/attendance.js';
 import { expenseRoutes } from './routes/expenses.js';
 import { cardRoutes } from './routes/cards.js';
 import { roomRoutes } from './routes/rooms.js';
+import { calendarRoutes } from './routes/calendar.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
 import { orderRoutes } from './routes/orders.js';
@@ -114,6 +115,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(expenseRoutes(pool));
   app.use(cardRoutes(pool, dir));
   app.use(roomRoutes(pool));
+  app.use(calendarRoutes(pool));
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
   app.use(orderRoutes(pool));

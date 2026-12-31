@@ -49,6 +49,19 @@ async function bookingsOn(db, on, roomId = null) {
   return rows;
 }
 
+// 여러 사람이 from 부터 to 까지 잡은 예약 (51편의 달력). 이른 것부터. 제목은 읽지 않는다.
+export async function bookingsOf(db, userIds, from, to) {
+  return (await db.query(
+    `SELECT b.user_id, r.name AS room, to_char(b.starts_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS on_day,
+            to_char(b.starts_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS start,
+            to_char(b.ends_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS "end"
+       FROM room_bookings b JOIN rooms r ON r.id = b.room_id
+      WHERE b.cancelled_at IS NULL AND b.user_id = ANY($1::bigint[])
+        AND b.starts_at >= $2::date::timestamp AT TIME ZONE 'Asia/Seoul'
+        AND b.starts_at < ($3::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul'
+      ORDER BY b.starts_at, b.id`, [userIds, from, to])).rows;
+}
+
 // 하루 시간표: 회의실마다 예약과 비어 있는 시간대를 시각 순서로. 쓰지 않는 회의실은 그날 예약이 남아 있을 때만 나온다.
 export async function dayBoard(db, on, clock) {
   const bookings = await bookingsOn(db, on);
