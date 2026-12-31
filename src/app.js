@@ -16,6 +16,7 @@ import { withPayslips } from './payslips.js';
 import { withNotices } from './notices.js';
 import { withTasks } from './tasks.js';
 import { homeRoutes } from './routes/home.js';
+import { searchRoutes } from './routes/search.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
 import { noticeRoutes } from './routes/notices.js';
@@ -104,6 +105,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withNotices(pool));   // 메뉴의 게시판 옆 숫자
   app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(homeRoutes(pool));
+  app.use(searchRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(noticeRoutes(pool));

@@ -116,11 +116,11 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               leave-requests.js(휴가 신청·취소), approval-effects.js(결재가 바뀔 때 양식마다 같이 할 일),
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약),
-              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), library.js(자료실의 문서와 버전),
+              room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글),
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, tasks, library, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, audit, requests, tasks, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -782,6 +782,17 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 파일의 이력은 추가만 되고 문서는 지울 수 없다(DB 트리거). 제목·쓰임·볼 수 있는 곳은 만든 뒤 바뀌지 않는다.
 - 기록: `library.create` `library.replace` `library.conflict` `library.download` `library.stop` `library.resume`. 볼 수 없는 문서나 그 파일을 열려던 것은 `library.read` 의 `denied` 다. 제목·파일 이름·적은 글은 넣지 않는다.
 - 한계: 고른 버전이 사실인지는 모른다. 파일을 잠그지 않으므로 내려받은 것을 각자 고치는 것은 막지 못한다. 담당자를 바꾸는 화면이 없어, 담당자가 퇴사하거나 부서를 옮기면 그만 쓰거나 다시 쓸 사람이 없다. 다시 쓰면 그만 쓴 까닭이 지워진다. 새 파일이 올라와도 알리지 않는다. 파일의 종류와 내용은 검사하지 않고, 버전이 계속 쌓여도 지우는 기능이 없다.
+
+## 한 번에 찾기
+
+모든 화면의 위쪽 칸에 적으면 게시판 글(제목과 본문. 공지면 가장 최근 버전의 본문)과 자료실 문서(제목·쓰임·지금 쓰는 파일의 원래 이름)를 함께 찾는다 (`/search`). 결재 문서와 파일 안의 글은 찾지 않는다.
+
+- **볼 수 있는지는 찾는 SQL 안에서 본다.** 그래서 건수와 `더 있습니다` 에도 볼 수 없는 것이 들어가지 않는다. 조건은 `policy.js` 의 `readableDept` 하나이고 자료실 목록도 같이 쓴다. 결과를 누르면 원래 화면이 권한을 다시 본다.
+- 띄어쓰기를 빼고 두 글자부터, 말은 5개·전체 50자까지. 띄어 쓴 말은 모두 들어 있어야 한다. 큰 글자·작은 글자는 가리지 않고, `%` `_` `\` 는 그 글자 그대로 찾는다.
+- 제목에 모두 들어 있는 것이 먼저, 그다음 최근 것(글은 쓴 날, 파일은 올린 날)이다. 종류마다 20건까지 보여 준다.
+- `지난 파일까지 찾기` 를 켜면 자료실은 파일 하나(버전)가 한 줄이고, `지난 파일` / `그만 쓴 문서` 딱지가 붙는다.
+- 기록: `search.run`. `detail` 에는 `history` 여부만 있다. 찾은 말과 건수는 남기지 않는다. 다만 찾은 말은 주소에 들어가므로 브라우저의 방문 기록에는 남는다. 앱은 주소를 로그에 적지 않는다. 앞에 웹 서버(프록시)를 두면 그 서버의 접속 기록에는 남을 수 있다.
+- 한계: 색인이 없어 찾을 때마다 글과 문서를 모두 훑는다. 느려지면 색인(`pg_trgm`)을 더해야 한다. 21번째부터는 볼 수 없다. 결과에 본문 일부가 보이지만 `post.read` 로는 남지 않는다. 비슷한 말이나 틀린 글자는 찾아 주지 않는다.
 
 ## 휴대폰에서 결재
 

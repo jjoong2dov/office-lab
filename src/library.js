@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { saveUpload } from './file-store.js';
-import { canManageLibraryDoc, canReadLibraryDoc } from './policy.js';
+import { canManageLibraryDoc, canReadLibraryDoc, readableDept } from './policy.js';
 
 export const TITLE_MAX = 80;   // 내려받는 파일 이름에 들어가므로, 한글로도 파일 이름 길이(255바이트) 안에 들게
 export const PURPOSE_MAX = 200;
@@ -33,11 +33,11 @@ const FILES = `
 // 이 사람이 볼 수 있는 문서 모두 (그만 쓴 것까지). file 은 지금 쓰는 파일이다.
 export async function listDocs(pool, user) {
   const { docs, files } = await readTx(pool, async (db) => ({
-    docs: (await db.query(`${DOC} ORDER BY d.title, d.id`)).rows,
+    docs: (await db.query(`${DOC} WHERE ${readableDept('d.department_id', '$1')} ORDER BY d.title, d.id`, [user.departmentId])).rows,
     files: (await db.query(`${FILES} WHERE f.version = (SELECT max(version) FROM library_files WHERE doc_id = f.doc_id)`)).rows,
   }));
   const current = new Map(files.map((f) => [f.doc_id, f]));
-  return docs.filter((d) => canReadLibraryDoc(user, d)).map((d) => ({ ...d, file: current.get(d.id) }));
+  return docs.map((d) => ({ ...d, file: current.get(d.id) }));
 }
 
 // 한 건과 모든 버전. files 는 새것부터이고 files[0] 이 지금 쓰는 파일이다. 없으면 null. 볼 수 있는지는 부르는 쪽이 본다.

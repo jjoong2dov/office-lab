@@ -10,6 +10,10 @@ export function canReadBoard(user, board) {
   return Number(board.department_id) === Number(user.departmentId);
 }
 
+// 위의 canReadBoard 와 아래 canReadLibraryDoc 의 규칙을 SQL 로 적은 것 (54편). 셋은 늘 같은 결과여야 하므로 하나를 바꾸면 모두 바꾼다.
+// 건수까지 맞아야 하는 곳(찾기, 자료실 목록)은 읽은 뒤에 거르지 않고 이 조건을 WHERE 에 넣는다. 부서 칸의 이름과, 사용자의 부서 번호가 든 자리($1)를 받는다.
+export const readableDept = (column, param) => `(${column} IS NULL OR ${column} = ${param})`;
+
 // 글에 파일을 붙일 수 있는가. 글쓴이만 true.
 // 글을 볼 수 있는지는 따로 canReadBoard 로 먼저 본다 (부서를 옮긴 글쓴이는 거기서 막힌다).
 export function canAttachToPost(user, post) {

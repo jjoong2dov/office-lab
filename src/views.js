@@ -1,5 +1,6 @@
 // 화면은 서버가 문자열로 만든다. 사용자 입력은 반드시 esc() 를 거친다.
 import { MENU } from './menu.js';
+import { QUERY_MAX } from './search.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,7 +19,8 @@ export function fmtSize(bytes) {
 
 // 메뉴는 한 벌이다. 좁은 화면에서는 details.menu 가 닫혀 있는 동안 CSS 가 .who 와 .side 를 숨긴다.
 // 둘을 details 안에 넣지 않은 것은, 넓은 화면에서 닫힌 details 의 속을 보이게 할 수 없는 브라우저가 있기 때문이다.
-export function layout(req, { title, active = '', body }) {
+// 위쪽의 찾기 칸(54편)은 주소로 보내는 GET 이라 CSRF 토큰을 넣지 않는다. find 는 그 칸에 남겨 둘 말이고, 찾기 화면만 준다.
+export function layout(req, { title, active = '', find = '', body }) {
   const u = req.user;
   const badge = (m) => (m.count && req.counts?.[m.count] > 0 ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
   const menu = MENU.filter((m) => !m.visible || m.visible(u))
@@ -29,7 +31,8 @@ export function layout(req, { title, active = '', body }) {
 <body>
 <header class="top">
   <a class="brand" href="/">예제상사 <small>사내 시스템</small></a>
-  ${u ? `<nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
+  ${u ? `<form id="find" class="find" method="get" action="/search" role="search"><input type="search" name="q" value="${esc(find)}" maxlength="${QUERY_MAX}" aria-label="게시판과 자료실에서 찾기" placeholder="게시판·자료실"><button>찾기</button></form>
+  <nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
     <a href="/approvals?box=todo">결재할 문서 <span data-count="todo">${req.counts.todo}</span></a></nav>
 </header>
 <details class="menu"><summary>메뉴</summary></details>

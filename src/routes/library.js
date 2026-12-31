@@ -123,7 +123,7 @@ ${doc.files.map((f) => `<option value="${f.version}"${String(f.version) === pick
 <label>까닭 <input name="note" value="${esc(valuesOf('stop').note)}" maxlength="${NOTE_MAX}" required></label>
 <p class="meta">목록에서 빠지고 새 파일을 올릴 수 없습니다. 파일은 지워지지 않고, 담당자가 다시 쓸 수 있습니다.</p><button class="danger">그만 쓰기</button></form></details>`;
 
-    const pastRow = (f) => `<tr data-file-version="${f.version}">
+    const pastRow = (f) => `<tr id="v${f.version}" data-file-version="${f.version}">
 <td data-label="버전">v${f.version}</td>
 <td data-label="고친 것">${esc(f.change_note)}</td>
 <td data-label="올린 사람">${who(f)}</td>
