@@ -122,6 +122,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 72 | 회의의 남은 일: 다음 회의로 이어진다 | `prompts/ep72.md` | `checks/ep72-meetings.test.js` | 공개 예정 |
 | 73 | 취소된 자리 넘기기: 대기 1번에게 | `prompts/ep73.md` | `checks/ep73-courses.test.js` | 공개 예정 |
 | 74 | 회사로 온 택배: 누가 가져갔는지까지 남는다 | `prompts/ep74.md` | `checks/ep74-parcels.test.js` | 공개 예정 |
+| 75 | 회사 차 운행일지: 앞사람 기록과 이어지는지 본다 | `prompts/ep75.md` | `checks/ep75-vehicles.test.js` | 공개 예정 |
 
 ## 구조
 
