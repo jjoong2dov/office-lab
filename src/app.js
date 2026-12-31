@@ -9,6 +9,7 @@ import { requestId } from './audit.js';
 import { withCounts } from './notifications.js';
 import { withUnrecorded } from './sales.js';
 import { withOnboarding } from './onboarding.js';
+import { withPeople } from './people.js';
 import { homeRoutes } from './routes/home.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
@@ -42,6 +43,7 @@ import { marginRoutes } from './routes/margins.js';
 import { countRoutes } from './routes/counts.js';
 import { closingRoutes } from './routes/closing.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { peopleRoutes } from './routes/people.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,6 +82,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withCounts(pool));   // 위쪽 줄의 숫자 두 개
   app.use(withUnrecorded(pool));   // 메뉴의 판매 옆 숫자
   app.use(withOnboarding(pool));   // 메뉴의 입사 준비 옆 숫자
+  app.use(withPeople(pool));   // 메뉴의 직원 옆 숫자
   app.use(homeRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
@@ -113,6 +116,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(countRoutes(pool));
   app.use(closingRoutes(pool));
   app.use(onboardingRoutes(pool));
+  app.use(peopleRoutes(pool));
   app.use(notificationRoutes(pool));
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다

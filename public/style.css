@@ -109,6 +109,9 @@ details.reject { margin-top:56px; } details.reject summary { color:var(--danger)
 .tile:hover { text-decoration:none; border-color:var(--accent); } .tile b { color:var(--accent); }
 .tile strong { font-size:28px; line-height:1.3; } .tile .tag { align-self:flex-start; white-space:normal; }
 
+/* 직원. 볼 수 있는 칸이 많으면 표 안에서만 옆으로 민다. */
+.wide { overflow-x:auto; margin-bottom:14px; } .wide th, .wide td { white-space:nowrap; }
+
 /* 휴대폰 너비. 기능은 같고 모양만 바뀐다. */
 @media (max-width: 640px) {
   body { display:block; }

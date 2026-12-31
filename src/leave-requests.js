@@ -15,7 +15,7 @@ const REQUEST = `
          to_char(r.start_on, 'YYYY-MM-DD') AS start_on, to_char(r.last_on, 'YYYY-MM-DD') AS last_on
     FROM leave_requests r`;
 
-const lockLeave = (client, userId) => client.query(
+export const lockLeave = (client, userId) => client.query(
   `SELECT pg_advisory_xact_lock(hashtextextended('leave:' || $1::bigint, 0))`, [userId]);
 
 // 지금의 쉬는 날로 센 날짜들

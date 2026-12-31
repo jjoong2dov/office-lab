@@ -54,6 +54,9 @@ export const HIRED_ON = {
   han: '2025-12-01', seo: '2018-04-02', yoon: '2017-10-10', moon: '2026-08-31',
 };
 
+// 직원 연락처 (43편): 회사 안 번호, 휴대전화, 개인 이메일, 주소. i 는 USERS 의 순서다. 모두 지어낸 것이다.
+export const contactOf = (username, i) => [String(101 + i), `010-0000-${String(i + 1).padStart(4, '0')}`, `${username}@example.com`, `가온시 나래로 ${i + 1}`];
+
 // 연차 발생 규칙: 적용 시작일, 몇 년부터, 일수. 적용 시작일이 같은 줄들이 규칙 한 벌이다. 계산을 보여 주려고 지어낸 가상 규칙이다.
 export const LEAVE_RULES = [
   ['2000-01-01', 0, 12],
@@ -461,6 +464,13 @@ export async function seed(pool) {
   // 연차: 입사일은 비어 있는 사람에게만, 규칙과 기록은 하나도 없을 때만 넣는다.
   for (const [username, day] of Object.entries(HIRED_ON)) {
     await pool.query('UPDATE users SET hired_on = $2::date WHERE username = $1 AND hired_on IS NULL', [username, day]);
+  }
+  // 직원 연락처: 모두 비어 있고 본인이 고친 적이 없는 사람에게만. 본인이 일부러 비운 칸을 다시 채우지 않는다.
+  for (const [i, [username]] of USERS.entries()) {
+    await pool.query(
+      `UPDATE people p SET ext = $2, phone = $3, email = $4, address = $5 FROM users u
+        WHERE u.id = p.user_id AND u.username = $1 AND p.ext || p.phone || p.email || p.address = ''
+          AND NOT EXISTS (SELECT 1 FROM people_changes c WHERE c.user_id = p.user_id)`, [username, ...contactOf(username, i)]);
   }
   await withTransaction(pool, async (client) => {
     const isEmpty = async (table) => (await client.query(`SELECT 1 FROM ${table} LIMIT 1`)).rowCount === 0;

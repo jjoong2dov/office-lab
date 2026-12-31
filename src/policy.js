@@ -337,6 +337,18 @@ export function canDoOnboardingTask(user, task) {
   return Boolean(user && task) && same(task.department_id, user.departmentId);
 }
 
+// 인사 담당으로서 직원 정보를 보고, 이름·입사일 요청을 볼 수 있는가. roles 에 hr_manager 가 있을 때만 true. 시스템 관리자도, 연차 담당도 아니다.
+// 어느 칸을 누가 보는지는 people-fields.js 의 표에 있다. 연락처를 고치는 것은 본인뿐이라 따로 묻지 않는다.
+export function canManagePeople(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('hr_manager'));
+}
+
+// 이 이름·입사일 요청을 처리할 수 있는가. 인사 담당만 true 이고, 자기 요청은 false.
+// 아직 처리 안 된 요청인지는 people.js 가 따로 본다 (403 이 아니라 409).
+export function canDecidePeopleRequest(user, request) {
+  return Boolean(request) && canManagePeople(user) && !same(request.user_id, user.id);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

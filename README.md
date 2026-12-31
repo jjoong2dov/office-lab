@@ -98,7 +98,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), approval-line.js(결재선 규칙 풀기),
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -109,7 +109,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, notifications)
+              routes/(home, overview, boards, files, admin, audit, requests, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, notifications)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -347,6 +347,18 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 기록: `onboarding.create`, `onboarding.account`, `onboarding.join`, `onboarding.cancel`. 인사 담당이 아닌 사람의 시도는 `denied` 로 남는다. 이름·아이디·비밀번호·이유는 넣지 않는다. 할 일의 끝냄과 되돌림은 여기가 아니라 `onboarding_task_log` 에 있다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 인사 담당 역할을 넣는다.
 - 한계: 첫날을 바꾸는 길이 없다. 취소했거나 다 끝내고 입사한 사람은 목록에 없어, 상세 주소를 알아야 다시 볼 수 있다. 거둬들였는지는 적지 못한다. 처음 비밀번호를 잃어버리면 다시 만드는 길이 없고, 바꾸는 화면도 없다. 오지 않은 사람도 취소하기 전까지는 첫날부터 로그인할 수 있다. 이름과 이유 칸에 주민등록번호를 적어도 앱이 알아채지 못한다. 할 일이 생기거나 늦어도 알림함에는 나오지 않는다.
+
+## 직원 정보
+
+직원 정보를 한 곳에 두고(`/people`), 연락처는 본인이 바로 고치고, 이름과 입사일은 요청해서 인사 담당(`hr_manager`)이 받아들이면 바뀐다.
+
+- **어느 칸을 누가 보는지는 `src/people-fields.js` 의 표 하나다.** 목록·상세·찾기·CSV 가 모두 이 표로 만든 SQL 을 쓴다. 볼 수 없는 칸은 DB 가 값을 돌려주지 않고, 이름표도 나오지 않는다. 찾기도 볼 수 있는 칸에서만 한다. 시스템 관리자는 공개 칸만 본다.
+- 휴대전화·개인 이메일·주소·회사 안 번호는 본인만 고친다. 바뀐 때와 칸 이름만 `people_changes` 에 남고 값은 남지 않는다.
+- 이름·입사일 요청은 `people_requests` 에 있고, 같은 칸에 처리 안 된 요청은 하나다. 처리 화면(`/people/requests`)에 지금 값과 요청한 값, 오늘 기준의 남은 연차가 나란히 나온다. 그사이 지금 값이 달라졌으면 받아들이지 못한다. 자기 요청은 자기가 처리하지 못한다.
+- 사번은 계정이 들어갈 때 DB 트리거가 붙이고 바뀌지 않는다. 목록에는 재직 중인 사람만 나오고, 퇴사했거나 첫날 전인 사람의 상세는 인사 담당만 연다.
+- 기록: `people.view_personal`(인사 담당이 남의 상세를 열거나 남의 개인 칸이 든 CSV 를 받을 때), `people.update`(칸 이름만), `people.request`, `people.accept`, `people.reject`. 값은 넣지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 가상 연락처를 넣는다.
+- 한계: 인사 담당이 한 명뿐이면 그 사람의 요청은 처리할 사람이 없다. 인사 담당의 직원 목록에도 모두의 개인 칸이 나오는데, 목록을 연 것은 기록하지 않는다. 사번은 계정 순서대로 붙어 주소의 번호로 짐작할 수 있다. `people_requests` 에는 옛 이름과 옛 입사일이 남는다. 요청이 오거나 처리돼도 알림함에는 나오지 않는다. 퇴사한 사람의 정보를 지우는 길이 없다.
 
 ## 품목·창고·거래처
 
