@@ -56,6 +56,7 @@ import { marginRoutes } from './routes/margins.js';
 import { countRoutes } from './routes/counts.js';
 import { closingRoutes } from './routes/closing.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { passwordRoutes } from './routes/passwords.js';
 import { peopleRoutes } from './routes/people.js';
 import { peopleImportRoutes } from './routes/people-import.js';
 import { personnelRoutes } from './routes/personnel.js';
@@ -150,6 +151,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(closingRoutes(pool));
   app.use(onboardingRoutes(pool));
   app.use(peopleImportRoutes(pool));   // /people/:id 보다 먼저 와야 /people/import 를 직원 번호로 읽지 않는다
+  app.use(passwordRoutes(pool));
   app.use(peopleRoutes(pool));
   app.use(personnelRoutes(pool));
   app.use(workCheckRoutes(pool));
@@ -166,6 +168,7 @@ export function createApp(pool, { filesDir } = {}) {
         title: '마감한 달', body: `<div class="empty"><h1>적을 수 없습니다</h1><p>${new ClosedMonthError().message}</p><p><a href="/">홈으로</a></p></div>`,
       }));
     }
+    delete err.body;   // 본문을 읽다 난 오류에는 보낸 내용이 통째로 붙어 온다. 비밀번호와 번호가 로그에 남지 않게 뺀다 (59편)
     console.error(err);
     res.status(500).send('서버 오류가 났습니다.');
   });

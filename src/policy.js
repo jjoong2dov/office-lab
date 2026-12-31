@@ -408,6 +408,12 @@ export function canDecidePeopleRequest(user, request) {
   return Boolean(request) && canManagePeople(user) && !same(request.user_id, user.id);
 }
 
+// 이 사람에게 비밀번호를 다시 정하는 번호(59편)를 줄 수 있는가. 인사 담당만 true 이고, 자기 것은 false.
+// 재직 중인지는 passwords.js 가 따로 본다 (403 이 아니라 409).
+export function canGivePasswordCode(user, person) {
+  return Boolean(person) && canManagePeople(user) && !same(person.id, user.id);
+}
+
 // 인사 발령을 보고, 넣고, 취소하고, 다시 시도할 수 있는가. roles 에 hr_manager 가 있을 때만 true. 바로 옮기는 시스템 관리자(canManageUsers)와는 따로다.
 export function canManagePersonnel(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('hr_manager'));

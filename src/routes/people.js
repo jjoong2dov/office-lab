@@ -13,6 +13,7 @@ import {
 import { listScheduledOf } from '../personnel.js';
 import { canDecidePeopleRequest, canManagePeople, canManagePersonnel, canSeeScheduledOrders } from '../policy.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
+import { passwordCodeSection } from './passwords.js';
 
 const textOf = (v) => (typeof v === 'string' ? v : '');
 const STATUS = { pending: ['확인 기다리는 중', ' amber'], accepted: ['받아들임', ''], rejected: ['받아들이지 않음', ' red'], withdrawn: ['거둠', ' gray'] };
@@ -171,11 +172,12 @@ ${CONTACTS.map((c) => `<label>${labelOf(c.name)} <small>(${c.hint})</small> <inp
     res.status(status).send(layout(req, {
       title: `${person.display_name} 직원 정보`, active: 'people',
       body: `<p class="meta"><a href="/people">직원</a></p>
-<div class="bar"><h1>${esc(person.display_name)} ${esc(person.title)}${state}</h1><div class="row">${self ? '<a class="btn" href="#edit">고치기</a>' : ''}${hr ? `<a class="btn ghost" href="/people/requests">처리할 요청${pending > 0 ? ` ${pending}건` : ''}</a>` : ''}</div></div>
+<div class="bar"><h1>${esc(person.display_name)} ${esc(person.title)}${state}</h1><div class="row">${self ? '<a class="btn" href="#edit">고치기</a><a class="btn ghost" href="/me/password">내 비밀번호 바꾸기</a>' : ''}${hr ? `<a class="btn ghost" href="/people/requests">처리할 요청${pending > 0 ? ` ${pending}건` : ''}</a>` : ''}</div></div>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <section class="card"><dl class="fields">${visibleFields(person).map((f) => `<dt>${f.label}</dt><dd data-field="${f.name}">${orNone(person[f.name])}</dd>`).join('\n')}</dl></section>
 ${person.can_personal && !self ? '<p class="meta">이 화면을 연 것은 기록에 남습니다. 연락처는 본인만 고칩니다.</p>' : ''}
 ${scheduled}
+${hr ? passwordCodeSection(req, person) : ''}
 ${self ? `${editForm()}
 ${requestForm()}
 <h2>내 요청</h2>

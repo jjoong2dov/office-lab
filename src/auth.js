@@ -51,6 +51,16 @@ export async function destroySession(pool, req, res) {
   res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
 }
 
+// 이 사람의 로그인을 모두 끊는다 (59편). 부르는 쪽의 트랜잭션 안에서 부른다.
+export async function endSessions(client, userId) {
+  await client.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+}
+
+// 로그인한 사람의 로그인 가운데 이 요청의 것만 남기고 끊는다.
+export async function endOtherSessions(client, req) {
+  await client.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [req.user.id, sha256(readCookie(req, COOKIE))]);
+}
+
 // 요청마다 쿠키 → 세션 → 사용자를 DB 에서 다시 읽는다.
 // 재직 중이 아닌 사람(퇴사했거나 첫날 전)은 세션 행이 남아 있어도 로그인한 사람으로 취급하지 않는다.
 // 역할(roles)도 요청마다 다시 읽는다. 역할을 빼면 다시 로그인하지 않아도 다음 요청부터 바로 막힌다.
@@ -113,11 +123,15 @@ export function csrfOk(req) {
 
 export const isMultipart = (req) => /^multipart\//i.test(req.headers['content-type'] || '');
 
+// 번호로 새 비밀번호를 정하는 화면(59편)은 로그인하지 않은 사람의 것이라 토큰이 없다. 로그인했는지도 보지 않는다.
+// 대신 routes/passwords.js 가 다른 사이트에서 온 요청을 막는다.
+const NO_TOKEN_PATH = /^\/password\/?$/i;
+
 // 로그인한 사용자의 POST 는 화면에 심어 둔 토큰이 같이 와야 한다.
 // multipart 요청은 본문을 읽기 전에는 _csrf 를 알 수 없어서 여기서는 건너뛴다.
 // 건너뛴 요청은 그 경로가 본문을 읽은 뒤에 csrfOk() 로 같은 검사를 해야 한다 (app.js 가 그런 경로만 통과시킨다).
 export function checkCsrf(req, res, next) {
-  if (req.method !== 'POST' || !req.user) return next();
+  if (req.method !== 'POST' || !req.user || NO_TOKEN_PATH.test(req.path)) return next();
   if (isMultipart(req)) return next();
   if (!csrfOk(req)) return res.status(403).send(CSRF_MESSAGE);
   next();

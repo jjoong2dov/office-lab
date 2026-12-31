@@ -136,6 +136,9 @@ details.reject { margin-top:56px; } details.reject summary { color:var(--danger)
 .tile:hover { text-decoration:none; border-color:var(--accent); } .tile b { color:var(--accent); }
 .tile strong { font-size:28px; line-height:1.3; } .tile .tag { align-self:flex-start; white-space:normal; }
 
+/* 비밀번호를 다시 정하는 번호. 옮겨 적기 쉽게 크게 */
+.reset-code { font-family:ui-monospace,Consolas,monospace; font-size:40px; line-height:1.3; letter-spacing:2px; margin:0 0 12px; overflow-wrap:anywhere; }
+
 /* 직원. 볼 수 있는 칸이 많으면 표 안에서만 옆으로 민다. */
 .wide { overflow-x:auto; margin-bottom:14px; } .wide th, .wide td { white-space:nowrap; }
 

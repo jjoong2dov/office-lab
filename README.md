@@ -114,7 +114,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람),
               backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), approval-line.js(결재선 규칙 풀기),
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -125,7 +125,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -362,7 +362,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 준비가 안 끝나도 `입사함` 으로 바꿀 수 있고, 안 끝난 일은 계속 보인다. 취소하면 계정은 `left` 가 되고 소속 이력에는 길이 0 의 줄이 남으며, 이미 끝낸 일이 상세에 `거둬들일 것` 으로 나온다.
 - 기록: `onboarding.create`, `onboarding.account`, `onboarding.join`, `onboarding.cancel`. 인사 담당이 아닌 사람의 시도는 `denied` 로 남는다. 이름·아이디·비밀번호·이유는 넣지 않는다. 할 일의 끝냄과 되돌림은 여기가 아니라 `onboarding_task_log` 에 있다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 인사 담당 역할을 넣는다.
-- 한계: 첫날을 바꾸는 길이 없다. 취소했거나 다 끝내고 입사한 사람은 목록에 없어, 상세 주소를 알아야 다시 볼 수 있다. 거둬들였는지는 적지 못한다. 처음 비밀번호를 잃어버리면 다시 만드는 길이 없고, 바꾸는 화면도 없다. 오지 않은 사람도 취소하기 전까지는 첫날부터 로그인할 수 있다. 이름과 이유 칸에 주민등록번호를 적어도 앱이 알아채지 못한다. 할 일이 생기거나 늦어도 알림함에는 나오지 않는다.
+- 한계: 첫날을 바꾸는 길이 없다. 취소했거나 다 끝내고 입사한 사람은 목록에 없어, 상세 주소를 알아야 다시 볼 수 있다. 거둬들였는지는 적지 못한다. 처음 비밀번호를 꼭 바꾸게 하지는 않는다(잃어버리면 첫날부터 아래 `비밀번호를 잊었을 때` 의 번호로 다시 정한다). 오지 않은 사람도 취소하기 전까지는 첫날부터 로그인할 수 있다. 이름과 이유 칸에 주민등록번호를 적어도 앱이 알아채지 못한다. 할 일이 생기거나 늦어도 알림함에는 나오지 않는다.
 
 ## 직원 정보
 
@@ -383,10 +383,23 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 파일: 엑셀의 `CSV UTF-8` 과 그냥 `CSV`(EUC-KR), 500줄, 1MB 까지. 첫 줄은 `아이디,이름,직함,부서,첫날` 이고 순서는 바뀌어도 된다. 빠진 칸, 두 번 있는 칸, 모르는 칸(비밀번호·역할·월급 등)이 있으면 파일 전체를 받지 않는다.
 - 줄 확인은 `src/people-import.js` 의 `checkRoster` 하나다. 미리 보기와 넣기가 같은 함수를 쓴다. 파일 안에서 아이디가 겹치면 겹친 줄이 모두 틀린 줄이다. 줄 번호는 엑셀에서 보이는 번호다(칸 안의 줄바꿈은 세지 않는다).
 - `넣기` 는 부서를 잠그고 다시 확인한다. 그사이 달라졌으면 아무도 넣지 않고 409 이며, 어느 줄이 왜 틀렸는지 미리 보기에 다시 나온다. 두 번 눌러도 한 번만 들어간다.
-- **넣은 사람은 비밀번호가 없어 로그인할 수 없다**(`password_hash` 가 `auth.js` 의 `NO_PASSWORD`). 처음 비밀번호를 정하는 길은 59편에서 만든다. 입사 준비의 할 일은 만들지 않는다.
+- **넣은 사람은 비밀번호가 없어 로그인할 수 없다**(`password_hash` 가 `auth.js` 의 `NO_PASSWORD`). 처음 비밀번호는 아래 `비밀번호를 잊었을 때` 의 번호로 본인이 정한다. 입사 준비의 할 일은 만들지 않는다.
 - 올린 파일은 메모리에서만 읽는다. 줄 내용은 넣거나 그만두면 DB 트리거가 바로 지우고, 30분이 지난 것은 인사 담당이 이 화면을 열 때 지운다. 백업에도 넣지 않는다.
 - 기록: `people.import`(몇 명인지만), `people.import_drop`. 인사 담당이 아닌 사람이 이 주소를 열거나 누르면 `denied` 로 남는다. 이름·아이디·파일 이름은 넣지 않는다.
 - 한계: 30분이 지나도 인사 담당이 이 화면을 열지 않으면 줄 내용이 DB 에 남아 있다. 넣은 것을 한꺼번에 되돌리는 길이 없다. 사번·연락처·이미 쓴 연차는 옮기지 않는다. 첫날이 지난 사람은 넣자마자 재직 중이라, 로그인하지 못하는데도 결재자나 맡을 사람을 고르는 목록에 나오고, 지난 근무일이 근무 확인에 기록 없는 날로 나올 수 있다. 첫날의 연도를 옛날로 잘못 적어도(2024 를 1024 로) 틀린 줄이 되지 않는다.
+
+## 비밀번호를 잊었을 때
+
+인사 담당(`hr_manager`)은 새 비밀번호를 정해 주지 않고 **한 번만 쓰는 번호**를 준다(직원 상세의 `비밀번호 번호 주기`). 새 비밀번호는 본인이 `/password` 에서 적는다. 명단으로 옮겨 아직 비밀번호가 없는 사람의 첫 비밀번호도 이 길로 정한다.
+
+- 재직 중인 사람에게만 주고, 자기 것은 스스로 못 준다. 본인인지 어떻게 확인했는지(`얼굴을 보고`, `알고 있던 번호로 전화해서`)를 골라야 한다. 앱이 확인한 것이 아니라 담당이 그렇게 적은 것이다.
+- 번호는 15분, 한 번이다(DB 시계). 다섯 번 틀리거나 새 번호를 주면 버려진다. 만든 응답에서 한 번만 보이고 `password_resets` 에는 해시만 있으며, 쓰거나 버려지면 해시도 비운다. 화면의 `issue_key` 때문에 새로 고쳐도 새 번호가 생기지 않는다.
+- 없는 아이디, 틀린 번호, 지난 번호, 다 쓴 번호는 모두 같은 말로 답한다. 새 비밀번호가 규칙에 안 맞는 것은 번호가 맞을 때만 알려 주고, 번호는 그대로 남는다. 견주는 동안 번호의 줄을 잠그므로 한꺼번에 보내도 다섯 번을 넘기지 못한다.
+- 새 비밀번호의 규칙: 10자에서 100자, 아이디가 들어 있지 않을 것, `src/common-passwords.js` 에 없을 것. 새로 정할 때만 본다. 연습 계정의 `pass1234` 는 그대로 로그인된다.
+- 정하면 같은 트랜잭션에서 그 사람의 로그인을 모두 끊는다. `내 비밀번호 바꾸기`(`/me/password`)는 지금 쓰는 로그인만 남긴다. 로그인도 세션을 만들기 전에 비밀번호가 그사이 바뀌지 않았는지 다시 본다.
+- `/password` 에는 세션 CSRF 토큰이 없다. 대신 `Origin` 이나 `Sec-Fetch-Site` 가 와 있는데 다른 사이트면 403 이다.
+- 기록: `password.code`(확인 방법), `password.reset`, `password.change`, `password.wrong`(살아 있는 번호를 틀림. 누구인지 모르므로 `actor_id` 는 비어 있다). 인사 담당이 아닌 사람의 시도와 자기 것을 주려 한 것은 `denied` 다. 번호와 비밀번호는 기록에도 서버 로그에도 없다.
+- 한계: **번호를 준 담당이 본인보다 먼저 그 번호를 쓸 수 있다.** 앱은 막지 못하고 `password.code` 기록만 남는다. `password.reset` 의 `actor_id` 도 번호를 쓴 사람이 정말 본인인지는 말해 주지 않는다. 인사 담당이 한 사람뿐이면 그 사람은 번호를 받을 길이 없다. 아이디를 아는 사람이 일부러 다섯 번 틀려 남의 번호를 버리게 할 수 있다. 보내는 횟수를 막는 속도 제한이 없다. 비밀번호가 바뀌어도 본인에게 알리지 않는다. 지난 번호의 해시는 새 번호를 주거나 누가 그 번호를 써 볼 때까지 남는다. 프록시가 `Host` 를 바꿔 보내면 제대로 보낸 요청도 403 이 된다.
 
 ## 인사 발령
 
@@ -867,7 +880,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기, 비밀번호 번호 주기·정하기·바꾸기)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.
@@ -893,7 +906,7 @@ npm run verify-restore -- <백업 폴더> postgres://.../office_lab_restore /srv
 
 백업 한 벌은 폴더 하나다.
 
-- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`)과 명단 미리 보기의 줄(`people_import_rows`)은 표 구조만 있고 내용은 넣지 않는다.
+- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`)는 표 구조만 있고 내용은 넣지 않는다.
 - `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글), `approval_attachments`(결재), `library_files`(자료실의 모든 버전) 행이 가리키는 파일만 넣는다.
 - `manifest.json` — 만든 시각, 원본 DB, 적용된 migration 목록, 표마다 행 수와 내용 지문(md5), 첨부 파일마다 저장 이름·크기·sha256, 두 묶음의 sha256.
 

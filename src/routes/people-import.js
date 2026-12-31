@@ -12,7 +12,7 @@ import {
 import { canManagePeople } from '../policy.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
-const NO_LOGIN = '넣은 사람은 아직 비밀번호가 없어 로그인할 수 없습니다. 처음 비밀번호를 정하는 화면은 아직 없습니다 (59편에서 만듭니다).';
+const NO_LOGIN = '넣은 사람은 아직 비밀번호가 없어 로그인할 수 없습니다. 첫날부터 직원 정보의 비밀번호 번호 주기로 번호를 주면, 본인이 처음 비밀번호를 정합니다.';
 const BACK = '<p class="meta"><a href="/people">직원</a> · <a href="/people/import">명단 올리기</a></p>';
 
 export function peopleImportRoutes(pool) {

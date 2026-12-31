@@ -12,7 +12,8 @@ export function keptFrom(action, note) {
 }
 
 // kept 가 있으면 처리되지 않았다는 것과 적던 글을 보여 준다. 비밀번호를 틀려도 사라지지 않게 숨은 칸으로 같이 보낸다.
-export function loginPage(req, { error = '', username = '', next = '/', kept = null } = {}) {
+// reset 이면 방금 번호로 새 비밀번호를 정하고 온 것이다 (59편).
+export function loginPage(req, { error = '', username = '', next = '/', kept = null, reset = false } = {}) {
   const to = safeNext(next);
   const name = kept && ACTION_NAMES[kept.action];
   const written = kept?.note ? `<p>적던 ${kept.action === 'reject' ? '반려 이유' : '의견'}입니다. 저장되지 않았으니 로그인하기 전에 복사해 두세요.</p>
@@ -26,11 +27,13 @@ ${written}</div>
     body: `<form class="login card" method="post" action="/login">
 <h1>로그인</h1>
 ${notice}
+${reset ? '<p class="ok" role="status">새 비밀번호로 로그인해 주세요</p>' : ''}
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${to === '/' ? '' : `<input type="hidden" name="next" value="${esc(to)}">`}
 <label>아이디 <input name="username" value="${esc(username)}"${kept ? '' : ' autofocus'} required></label>
 <label>비밀번호 <input name="password" type="password" required></label>
 <button class="primary">로그인</button>
+<p>비밀번호를 잊었으면 인사 담당에게 번호를 받으세요. <a href="/password">번호를 받았어요</a></p>
 <p class="hint">예제 계정: kim, lee, park, jung, choi, han · 비밀번호 pass1234</p>
 </form>`,
   });

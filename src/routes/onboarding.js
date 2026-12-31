@@ -131,7 +131,7 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     }
     const accountForm = `<form class="card" method="post" action="/onboarding/${o.id}/account">${csrfField(req)}<h2>계정 만들기</h2>
 <label>아이디 <small>(영문 소문자로 시작, 소문자와 숫자로 3~20자. 한 번 쓴 아이디는 다시 쓰지 않습니다)</small> <input name="username" value="${esc(username)}" pattern="${USERNAME_PATTERN}" maxlength="20" autocapitalize="none" autocomplete="off" required></label>
-<p class="meta">처음 비밀번호는 다음 화면에서 한 번만 보여 줍니다. 새 직원에게 이 비밀번호를 바꾸게 하는 기능은 이 예제에 없습니다.</p>
+<p class="meta">처음 비밀번호는 다음 화면에서 한 번만 보여 줍니다. 새 직원이 로그인한 뒤 내 정보에서 바꿀 수 있지만, 꼭 바꾸게 하지는 않습니다.</p>
 <button class="primary">계정 만들기</button></form>`;
     const joinForm = o.days_left <= 0 && o.user_id !== null
       ? `<form method="post" action="/onboarding/${o.id}/join">${csrfField(req)}<p class="meta">준비가 안 끝났어도 됩니다. 안 끝난 일은 목록에 계속 남습니다. 입사함으로 바꾸면 되돌리지 않습니다.</p><button class="primary">입사함으로 바꾸기</button></form>`
@@ -149,8 +149,8 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 ${password === null ? '' : `<div class="card" role="status"><h2>처음 비밀번호</h2>
 <p class="what"><code data-first-password>${esc(password)}</code></p>
-<p class="notice">지금 한 번만 보입니다. 이 화면을 떠나면 다시 볼 수 없고, 다시 만드는 기능도 없습니다. 아이디는 <b>${esc(o.username)}</b> 입니다. 본인에게 직접 전해 주세요.</p>
-<p class="meta">이 비밀번호로는 ${o.starts_on} 부터 로그인할 수 있습니다. 새 직원에게 처음 비밀번호를 바꾸게 하지는 않습니다(이 예제에서 만들지 않음).</p></div>`}
+<p class="notice">지금 한 번만 보입니다. 이 화면을 떠나면 다시 볼 수 없습니다. 잃어버리면 첫날부터 직원 정보에서 비밀번호 번호를 줄 수 있습니다. 아이디는 <b>${esc(o.username)}</b> 입니다. 본인에게 직접 전해 주세요.</p>
+<p class="meta">이 비밀번호로는 ${o.starts_on} 부터 로그인할 수 있습니다. 새 직원이 내 정보에서 바꿀 수 있지만, 꼭 바꾸게 하지는 않습니다.</p></div>`}
 <section class="card"><dl class="fields"><dt>상태</dt><dd>${tag(STATUS[o.status])}${waiting ? ` ${daysText(o.days_left)}` : ` <span class="meta">${esc(o.closer)} · ${fmtDate(o.closed_at)}</span>`}</dd>
 <dt>부서</dt><dd>${esc(o.department_name)}</dd><dt>첫날</dt><dd>${o.starts_on}</dd><dt>계정</dt><dd>${account}</dd>
 <dt>넣은 사람</dt><dd>${esc(o.creator)} <span class="meta">${fmtDate(o.created_at)}</span></dd>
