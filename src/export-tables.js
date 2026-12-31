@@ -90,7 +90,11 @@ export const TABLE_NOTES = {
   loss_reviews: '큰 폐기를 확인한 기록',
   stock_counts: '재고 조사',
   stock_count_lines: '재고 조사에서 센 줄',
-  // 주문과 판매
+  // 견적, 주문과 판매
+  quotes: '견적',
+  quote_versions: '견적의 차수. 보낸 차수는 보낸 때의 값 그대로다',
+  quote_lines: '견적의 차수마다의 줄',
+  quote_counters: '견적번호를 어디까지 썼는지',
   sales_orders: '주문',
   sales_order_lines: '주문의 줄',
   sales_order_counters: '주문번호를 어디까지 썼는지',

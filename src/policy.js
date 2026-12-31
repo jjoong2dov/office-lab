@@ -287,6 +287,27 @@ export function canSeePrice(user) {
   return Boolean(user) && [SALES, SUPPORT].includes(user.departmentName);
 }
 
+// 견적(67편)을 볼 수 있는가. 판매 가격을 보는 사람과 같다. 아니면 403 이 아니라 없는 주소와 같은 404 다.
+export function canReadQuotes(user) {
+  return canSeePrice(user);
+}
+
+// 견적을 만들고, 고치고, 보낸 것으로 기록할 수 있는가. 영업팀이면 만든 사람이 아니어도 된다.
+export function canManageQuotes(user) {
+  return Boolean(user) && user.departmentName === SALES;
+}
+
+// 확인을 기다리는 견적을 돌려보낼 수 있는가. 영업팀 부서장만 true.
+export function canSendBackQuote(user) {
+  return canManageQuotes(user) && user.isHead === true;
+}
+
+// 이 차수를 확인할 수 있는가. 영업팀 부서장만 true 이고, 자기가 만든 견적이나 자기가 마지막으로 적은 차수는 false.
+// 확인을 기다리는지는 quotes.js 가 따로 본다 (403 이 아니라 409).
+export function canApproveQuote(user, quote, version) {
+  return Boolean(quote) && canSendBackQuote(user) && !same(quote.created_by, user.id) && !same(version?.written_by, user.id);
+}
+
 // 판매 가격을 넣을 수 있는가. 영업팀만 true.
 export function canSetPrice(user) {
   return Boolean(user) && user.departmentName === SALES;

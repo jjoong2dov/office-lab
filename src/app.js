@@ -46,6 +46,7 @@ import { assetRoutes } from './routes/assets.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { itemRoutes } from './routes/items.js';
 import { stockRoutes } from './routes/stock.js';
+import { quoteRoutes } from './routes/quotes.js';
 import { orderRoutes } from './routes/orders.js';
 import { returnRoutes } from './routes/returns.js';
 import { saleRoutes } from './routes/sales.js';
@@ -153,6 +154,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(calendarRoutes(pool));
   app.use(itemRoutes(pool));
   app.use(stockRoutes(pool));
+  app.use(quoteRoutes(pool));
   app.use(orderRoutes(pool));
   app.use(returnRoutes(pool));
   app.use(saleRoutes(pool));

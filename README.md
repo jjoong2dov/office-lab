@@ -130,10 +130,10 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약), assets.js(비품의 예약·내주기·반납·받기),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), handover.js(남은 업무 넘기기), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글), todos.js(홈의 할 일. 종류마다 어디서 읽는지의 배열과 순서), menu-counts.js(메뉴의 숫자를 읽는 틀),
-              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
+              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), quote-calc.js(견적의 금액. DB 도 시계도 쓰지 않는다), quotes.js(견적과 차수), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(돈의 약속을 적는 연락 기록), partner-logs.js(거래처의 담당, 연락 기록과 다음 연락), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -546,6 +546,23 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 들어옴·나감의 처음 자료를 넣는다.
 - 한계: 같은 내용을 두 번 보내면 두 줄이 된다. 창고 사이를 옮기려면 나감과 들어옴을 따로 적어야 한다. 부족은 목록에만 보이고 알림은 가지 않는다. 기록이 쌓이면 목록과 적기가 느려진다(쪽 나누기도 없다). DB 에 직접 넣으면 0 아래가 될 수 있다.
 
+## 견적과 차수
+
+견적을 고쳐서 다시 보내도 먼저 보낸 것이 남는다(`/quotes`). 견적 하나에 번호 하나(`QT-연도-0001`), 그 안에 1차, 2차…가 있다. **보낸 차수는 굳고, 고치면 다음 차수가 된다.**
+
+**앱은 견적을 보내지 않는다.** 인쇄용 화면을 사람이 직접 보내고, `보낸 것으로 기록` 에 보낸 날을 적는다. **견적이 법적으로 어떤 뜻인지(언제까지 지켜야 하는지, 계약이 되는지)는 이 앱이 정하지 않는다.** 회사의 담당자나 전문가에게 확인한다.
+
+- 보는 것은 영업팀과 경영지원팀, 만들고 고치고 보내는 것은 영업팀이다. 다른 부서는 모두 404, 경영지원팀이 고치려 하면 403.
+- 금액은 `src/quote-calc.js` 의 `quoteTotals` 로만 센다: 할인한 단가(원 아래 버림) → 줄 금액 → 공급가 → 세금 10%(원 아래 버림) → 합계. 화면과 인쇄는 저장된 그 값을 그린다. 품목은 모두 세금이 붙는 것으로 친다(연습용).
+- 상태는 차수마다 `draft` → (`asking` → `approved` →) `sent` → `replaced`. `고쳐서 다시` 는 보낸 차수를 옮겨 다음 차수를 만들고, 그것을 **보낼 때까지는** 앞의 차수가 지금 견적이다. 보내기 전인 차수는 견적마다 하나뿐이다(부분 UNIQUE).
+- 할인이 `DISCOUNT_FREE`(10%)를 넘으면 영업팀 부서장이 확인해야 보낼 수 있다(아니면 409). 보내는 때의 숫자로 다시 본다. 자기가 만든 견적과 자기가 마지막으로 고친 차수(`written_by`)는 스스로 확인할 수 없다(403). 고치면 확인은 없어진다.
+- 보낸 차수의 이름, 단위, 단가, 할인, 금액은 DB 트리거가 굳힌다. 적는 중에는 품목과 거래처의 지금 이름이 보이고, 확인을 요청하거나 보낼 때 그 이름으로 굳는다.
+- 유효 날짜가 지났는지는 저장하지 않고 볼 때 센다. 보낸 날은 그 차수를 만든 날부터 오늘까지이고, 유효 날짜보다 뒤일 수 없다.
+- 견적이 있는 품목은 코드와 단위를 바꿀 수 없고, 품목도 거래처도 지울 수 없다(409).
+- 기록: `quote.create` `quote.edit` `quote.ask` `quote.approve` `quote.back` `quote.send` `quote.revise`. 견적 번호와 차수만 남기고 금액, 할인, 까닭은 남기지 않는다. 다른 부서의 거부된 저장은 `quote.write` 로 남는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다. 새로 넣는 처음 자료는 없다.
+- 한계: 영업팀 부서장이 만든 견적은 확인할 다른 사람이 없어 할인 10% 를 넘겨 보낼 수 없다. 확인을 요청해도 부서장에게 알림이 가지 않는다. 실제로 보냈는지, 보낸 파일이 이 차수인지는 앱이 모른다. 보낸 것으로 잘못 기록해도 되돌릴 수 없고 다음 차수로만 바로잡는다. 적는 중인 차수를 지우거나 그만둘 수 없다. 돌려보낸 까닭은 마지막 것만 남는다. 견적에서 주문으로 이어지지 않는다. 목록에 찾기와 쪽 나누기가 없다.
+
 ## 주문과 출하
 
 거래처 주문을 받고(`/orders`), 있는 만큼 먼저 보내고, 남은 수량을 이어서 보낸다. **재고는 출하를 확정하는 순간에만 줄어든다.** 주문을 받았다고 미리 잡아 두지 않으므로, 먼저 보내는 주문이 재고를 가져간다.
@@ -932,7 +949,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 
 - 남기는 것: 누가, 무엇을(`action`), 어떤 대상에(종류와 번호), 결과(`ok`/`denied`), 언제, 어느 요청에서.
 - 남기지 않는 것: 글 제목·본문, 파일 이름·내용, 비밀번호, 로그인에 실패한 아이디.
-- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 거래처의 담당 바꾸기와 다음 연락의 미루기·끝내기, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기, 비밀번호 번호 주기·정하기·바꾸기, 내 로그인 끊기, 역할의 거두기·계속 쓰기, 오류의 표시 바꾸기, 자료 꺼내기의 시작과 끝)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
+- 변경(글 저장, 첨부 올리기, 부서 이동, 퇴사 처리, 부서장 변경, 승인 요청과 결재 올리기·처리, 맡기기·거두기·넘기기, 양식의 새 버전, 연차 조정과 새 규칙, 출퇴근 찍기, 근무 확인의 답과 결론, 월 근무의 마감과 정정, 급여 조건·요율·수당·기타 줄 적기, 월급의 올림·돌려보냄·확정·지급 확인과 정정, 명세서의 제공·전달과 담당자의 열람, 카드 파일 가져오기, 회의실 예약·취소, 달력의 외근·바쁨 넣기·지우기, 업무 요청의 부탁하기와 처리와 넘기기, 자료실의 새 문서·새 파일·그만 쓰기·다시 쓰기, 비품의 넣기·예약·내주기·반납·받기·취소·쓰지 않음, 품목·거래처·재고 기록, 견적의 만들기·고치기·확인 요청·확인·돌려보내기·보낸 것으로 기록·고쳐서 다시, 주문·출하, 출하 취소·반품·검수, 판매 기록, 발주·입고·입고 취소, 재고 조사의 시작·승인 요청·승인·반려·그만두기, 원가·판매가 넣기, 묶음의 빈 원가 채우기, 큰 폐기의 확인, 월 마감과 정정, 처음 받을 돈, 입금 적기·잇기·취소, 통장 파일 올리기와 확인 필요한 줄 정하기, 충당·차액 정리·풀기, 잔액표 확정, 연락 기록, 거래처의 담당 바꾸기와 다음 연락의 미루기·끝내기, 명세서 적기·감액·인정, 지급 요청·승인·완료·그만두기, 공지의 켜기·확인·고치기, 직원 명단 넣기·그만두기, 비밀번호 번호 주기·정하기·바꾸기, 내 로그인 끊기, 역할의 거두기·계속 쓰기, 오류의 표시 바꾸기, 자료 꺼내기의 시작과 끝)의 `ok` 기록은 그 변경과 같은 트랜잭션에 넣는다. 변경이 되돌려지면 기록도 남지 않는다.
 - `scripts/transfer.js`, `scripts/offboard.js`, `scripts/set-head.js` 로 한 변경도 기록된다. 로그인한 사람이 없으므로 `actor_id` 는 비어 있다.
 
 기록은 추가만 한다. `UPDATE`, `DELETE`, `TRUNCATE` 는 DB 의 트리거가 막는다. 다만 알아 둘 한계가 있다.

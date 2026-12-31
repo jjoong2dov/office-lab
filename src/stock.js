@@ -40,7 +40,8 @@ export async function itemHasHistory(db, itemId) {
          OR EXISTS (SELECT 1 FROM purchase_orders WHERE item_id = $1)
          OR EXISTS (SELECT 1 FROM stock_count_lines WHERE item_id = $1)
          OR EXISTS (SELECT 1 FROM item_costs WHERE item_id = $1)
-         OR EXISTS (SELECT 1 FROM item_prices WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
+         OR EXISTS (SELECT 1 FROM item_prices WHERE item_id = $1)
+         OR EXISTS (SELECT 1 FROM quote_lines WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
 }
 
 // 품목마다 { 창고 번호: 수량 }. 기록이 없는 품목과 창고는 없다.

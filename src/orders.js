@@ -62,8 +62,8 @@ export async function findOrder(db, id) {
 }
 
 // ── 주문 넣기 ──────────────────────────────────
-// 화면의 다섯 줄에서 빈 줄을 빼고 규칙을 본다. rows: [{ item, qty, price }] (글자 그대로)
-function checkRows(rows) {
+// 화면의 다섯 줄에서 빈 줄을 빼고 규칙을 본다. rows: [{ item, qty, price }] (글자 그대로). 견적(quotes.js)도 이것을 쓴다.
+export function checkRows(rows) {
   const lines = [];
   for (const [i, row] of rows.entries()) {
     const [item, qty, price] = [row.item.trim(), row.qty.trim(), row.price.trim()];

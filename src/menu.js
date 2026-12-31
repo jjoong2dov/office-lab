@@ -2,7 +2,7 @@
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { canSeeOverview } from './overview.js';
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -26,6 +26,7 @@ export const MENU = [
   { key: 'people', label: '직원', href: '/people', count: 'people' },   // 숫자는 인사 담당에게만, 처리할 요청
   { key: 'onboarding', label: '입사 준비', href: '/onboarding', count: 'onboarding' },   // 숫자는 내 부서가 맡았고 끝낼 날이 됐거나 지난 일
   { key: 'personnel', label: '인사 발령', href: '/personnel', visible: canManagePersonnel, count: 'personnel' },   // 숫자는 실패한 채 남아 있는 발령
+  { key: 'quotes', label: '견적', href: '/quotes', visible: canReadQuotes },
   { key: 'orders', label: '주문', href: '/orders' },
   { key: 'returns', label: '반품', href: '/returns' },
   { key: 'sales', label: '판매', href: '/sales', visible: canReadSales, count: 'unrecorded' },   // 숫자는 아직 판매로 적지 않은 출하
