@@ -106,6 +106,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 56 | 남은 업무 넘기기: 담당자가 옮겨도 부탁은 남는다 | `prompts/ep56.md` | `checks/ep56-handover.test.js` | 공개 예정 |
 | 57 | 출근하면 첫 화면: 오늘 내가 할 일부터 | `prompts/ep57.md` | `checks/ep57-home.test.js` | 공개 예정 |
 | 58 | 직원 명단 옮기기: 저장하기 전에 틀린 줄부터 | `prompts/ep58.md` | `checks/ep58-people-import.test.js` | 공개 예정 |
+| 59 | 비밀번호를 잊었을 때: 새 비밀번호는 본인만 적는다 | `prompts/ep59.md` | `checks/ep59-password-reset.test.js` | 공개 예정 |
 
 ## 구조
 
