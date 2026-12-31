@@ -1,15 +1,17 @@
 // 견적과 차수 (67편): quotes, quote_versions, quote_lines 를 읽고 바꾸는 일은 이 파일에만 둔다. 금액은 quote-calc.js 로만 센다.
 // 보낸 차수는 바뀌지 않는다(DB 트리거). 고치려면 다음 차수를 만든다. 적는 중인 차수의 이름은 지금 이름이고, 확인을 요청하거나 보낼 때 굳는다.
 // 유효 날짜가 지났는지(expired)는 저장하지 않고 읽을 때마다 정한다.
+// 거래처가 고른 차수를 주문으로 옮기는 일(68편)도 여기 있다. 주문을 넣는 것은 orders.js 의 addOrder 다.
 // 기록(audit_events)의 detail 은 { quote_id, ver } 만이다. 업무 오류는 OrderError 와 TaskError(글자 칸) 다.
-// 잠그는 순서는 늘 견적(quotes) → 거래처 → 품목(번호순)이다. 차수를 바꾸는 일은 모두 견적을 먼저 잠근다.
+// 잠그는 순서는 늘 견적(quotes) → 거래처 → 품목(번호순)이다. 차수를 바꾸는 일과 주문으로 옮기는 일은 모두 견적을 먼저 잠근다.
+import crypto from 'node:crypto';
 import { isDay } from './approval-delegation.js';
 import { formatDocNo } from './approval-number.js';
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { TODAY } from './employed.js';
-import { OrderError, checkRows, isKey } from './orders.js';
-import { canApproveQuote, canManageQuotes, canSendBackQuote } from './policy.js';
+import { OrderError, addOrder, checkRows, isKey, liveOrderOf } from './orders.js';
+import { canApproveQuote, canManageOrders, canManageQuotes, canSendBackQuote } from './policy.js';
 import { quoteTotals } from './quote-calc.js';
 import { toQty, todayInSeoul } from './stock.js';
 import { readText } from './tasks.js';
@@ -19,6 +21,8 @@ export const DISCOUNT_MAX = 30;    // migrations/067 의 CHECK 와 같은 숫자
 export const VALID_DAYS = 90;      // 유효 날짜는 오늘부터 이만큼 안
 export const WORDS_MAX = 300;
 export const BACK_REASON_MAX = 200;
+export const AGREED_NOTE_MAX = 200;   // migrations/068 의 CHECK 와 같은 숫자
+export const AGREED_HOW = { phone: '전화', mail: '메일', visit: '만나서', paper: '문서' };   // 거래처가 골랐다는 것을 어떻게 알았는가
 export const QUOTE_STATUS = { draft: '적는 중', asking: '확인 기다림', approved: '확인됨', sent: '보냄', replaced: '새 차수로 바뀜' };
 
 const fail = (status, message, options) => { throw new OrderError(status, message, options); };
@@ -27,6 +31,22 @@ const toId = (v) => (/^\d{1,15}$/.test(String(v)) ? String(v) : null);
 export const isOpenVersion = (v) => ['draft', 'asking', 'approved'].includes(v.status);
 // 이 할인을 보내려면 확인이 필요한가. 저장하지 않고 볼 때와 보낼 때마다 지금 규칙으로 정한다.
 export const needsApproval = (v) => v.discount > DISCOUNT_FREE;
+
+// 이 차수를 주문으로 옮길 수 있는가 (68편). DB 도 시계도 쓰지 않는다. 화면과 저장이 같이 쓴다.
+// 유효 날짜는 주문을 적는 오늘(today)로 본다. 거래처가 고른 날(agreedOn)은 받기만 하고 지금은 쓰지 않는다.
+export function canOrder(version, { today, agreedOn }) {
+  const reason = version.status === 'replaced' ? 'replaced'
+    : version.status !== 'sent' ? 'not_sent'
+      : today > version.valid_until ? 'expired' : null;
+  return { ok: reason === null, reason };
+}
+
+// 옮길 수 없는 까닭을 화면에 적는 말. versions 는 그 견적의 모든 차수다.
+export function noOrderText(reason, versions) {
+  if (reason === 'replaced') return `${versions.find((v) => v.status === 'sent').ver}차가 있습니다. 거래처가 어느 것을 골랐는지 확인해 주세요`;
+  if (reason === 'expired') return '유효 날짜가 지났습니다. 고쳐서 다시 보내 주세요';
+  return '아직 보내지 않은 차수입니다. 보낸 것으로 기록한 다음에 주문으로 옮길 수 있습니다';
+}
 
 // ── 읽기 ─────────────────────────────────────
 const VERSIONS = `SELECT v.id, v.quote_id, v.ver, v.status, CASE WHEN v.status = 'draft' THEN p.name ELSE v.partner_name END AS partner_name,
@@ -62,15 +82,20 @@ export async function listQuotes(db) {
        FROM (SELECT DISTINCT ON (y.quote_id) y.* FROM (${VERSIONS}) y ORDER BY y.quote_id, y.ver DESC) x ORDER BY x.quote_id DESC`)).rows;
 }
 
-// 견적 하나의 모든 차수(줄까지, 1차부터)와 오늘. 모두 같은 순간의 값이다. 없으면 null.
+// 견적 하나의 모든 차수(줄까지, 1차부터)와 살아 있는 주문(order, 없으면 null), 오늘. 모두 같은 순간의 값이다. 없으면 null.
 export async function loadQuote(pool, id) {
   if (toId(id) === null) return null;
   return readTx(pool, async (db) => {
     const { rows } = await db.query(`${VERSIONS} WHERE v.quote_id = $1 ORDER BY v.ver`, [id]);
     if (rows.length === 0) return null;
     const { quote_id: quoteId, quote_no: no, partner_id: partnerId, created_by: createdBy, creator } = rows[0];
-    return { id: quoteId, quote_no: no, partner_id: partnerId, created_by: createdBy, creator, versions: await withLines(db, rows), today: await todayInSeoul(db) };
+    return { id: quoteId, quote_no: no, partner_id: partnerId, created_by: createdBy, creator, versions: await withLines(db, rows), order: await liveOrderOf(db, rows.map((v) => v.id)), today: await todayInSeoul(db) };
   });
+}
+
+// 주문 화면에 적을 견적의 번호와 차수: { quote_id, quote_no, ver }
+export async function quoteRefOf(db, versionId) {
+  return (await db.query('SELECT q.id AS quote_id, q.quote_no, v.ver FROM quote_versions v JOIN quotes q ON q.id = v.quote_id WHERE v.id = $1', [versionId])).rows[0];
 }
 
 // ── 적은 칸의 규칙 ───────────────────────────────
@@ -162,17 +187,29 @@ export async function createQuote(pool, { values, rows, req }) {
 }
 
 // ── 차수를 바꾸는 일 ──────────────────────────────
-// 모두 이 틀을 지난다. 견적을 잠그고 → 할 수 있는 사람인가(403) → 적은 값(400) → 상태와 rev(409) → 바꾸고 기록한다.
+// 견적을 잠그고, 할 수 있는 사람인지(403)와 있는 차수인지(400)를 본다. 잠근 다음에 읽으므로 뒤의 판단은 모두 지금 값이다.
+async function lockVersion(client, { quoteId, values, req }, { can, denied }) {
+  const { rows: [quote] } = await client.query('SELECT id, partner_id, created_by FROM quotes WHERE id = $1 FOR UPDATE', [quoteId]);
+  const { rows: versions } = await client.query(
+    `SELECT id, ver, status, discount, rev, written_by, supply::float8 AS supply, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, to_char(sent_on, 'YYYY-MM-DD') AS sent_on,
+            to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS made_on FROM quote_versions WHERE quote_id = $1 ORDER BY ver`, [quoteId]);
+  const version = versions.find((v) => String(v.ver) === values.ver) ?? null;
+  if (!can(req.user, quote, version)) fail(403, denied);
+  if (!version) fail(400, '없는 차수입니다. 견적을 다시 열어 주세요.');
+  return { quote, versions, version };
+}
+
+// 살아 있는 주문이 있으면 409. 견적을 잠근 다음에 부른다.
+async function refuseOrdered(client, versions, what) {
+  const order = await liveOrderOf(client, versions.map((v) => v.id));
+  if (order) fail(409, `${versions.find((v) => v.id === order.quote_version_id).ver}차로 만든 주문 ${order.order_no} 이 있어 ${what} 수 없습니다. 먼저 그 주문을 취소해 주세요.`);
+}
+
+// 차수를 바꾸는 일은 모두 이 틀을 지난다. 견적을 잠그고 → 할 수 있는 사람인가(403) → 적은 값(400) → 상태와 rev(409) → 바꾸고 기록한다.
 // can(user, quote, version), check(client, version), from 은 할 수 있는 상태, work(client, version, check 의 결과, 모든 차수).
 async function onVersion(pool, what, { quoteId, values, req }, { can = canManageQuotes, denied, check = () => null, from, wrong, work }) {
   await withTransaction(pool, async (client) => {
-    const { rows: [quote] } = await client.query('SELECT id, partner_id, created_by FROM quotes WHERE id = $1 FOR UPDATE', [quoteId]);
-    const { rows: versions } = await client.query(
-      `SELECT id, ver, status, discount, rev, written_by, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
-              to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS made_on FROM quote_versions WHERE quote_id = $1 ORDER BY ver`, [quoteId]);
-    const version = versions.find((v) => String(v.ver) === values.ver) ?? null;
-    if (!can(req.user, quote, version)) fail(403, denied);
-    if (!version) fail(400, '없는 차수입니다. 견적을 다시 열어 주세요.');
+    const { quote, versions, version } = await lockVersion(client, { quoteId, values, req }, { can, denied });
     const clean = await check(client, version);
     if (!from.includes(version.status)) fail(409, `${wrong} 지금 상태: ${version.ver}차 ${QUOTE_STATUS[version.status]}.`);
     if (values.rev !== String(version.rev)) fail(409, '보고 있는 사이에 다른 사람이 바꿨습니다. 지금 내용을 확인하고 다시 해 주세요.');
@@ -260,7 +297,8 @@ const sendQuote = (pool, args) => onVersion(pool, 'send', args, {
   },
   from: OPEN,
   wrong: '이미 보낸 차수입니다.',
-  async work(client, version, day, { quote }) {
+  async work(client, version, day, { quote, versions }) {
+    await refuseOrdered(client, versions, '다음 차수를 보낼');
     if (needsApproval(version) && version.status !== 'approved') {
       fail(409, `할인이 ${DISCOUNT_FREE}% 를 넘어 부서장의 확인이 있어야 보낼 수 있습니다. 지금 상태: ${QUOTE_STATUS[version.status]}.`);
     }
@@ -275,7 +313,8 @@ const reviseQuote = (pool, args) => onVersion(pool, 'revise', args, {
   denied: ONLY_SALES,
   from: ['sent'],
   wrong: '마지막에 보낸 차수만 고쳐서 다시 만들 수 있습니다.',
-  async work(client, version, _, { quote, versions }) {
+  async work(client, version, _, { versions }) {
+    await refuseOrdered(client, versions, '고쳐서 다시 만들');
     const open = versions.find(isOpenVersion);
     if (open) fail(409, `이미 ${open.ver}차를 적고 있습니다. 한 번에 한 차수만 적을 수 있습니다.`);
     const next = versions.at(-1).ver + 1;
@@ -289,6 +328,49 @@ const reviseQuote = (pool, args) => onVersion(pool, 'revise', args, {
     return next;
   },
 });
+
+// ── 주문으로 옮기기 (68편) ──────────────────────────
+// 직원이 적은 칸. 틀리면 400. 아직 보내지 않은 차수는 보낸 날이 없어 오늘까지인지만 보고, 상태는 뒤에서 409 로 막는다.
+function readAgreed(values, version, today) {
+  const { agreed_on: on, agreed_how: how, agreed_note: note } = values;
+  if (!isDay(on)) fail(400, '거래처가 고른 날은 실제로 있는 날로 적어 주세요.');
+  if (on > today || (version.sent_on !== null && on < version.sent_on)) {
+    fail(400, `거래처가 고른 날은 ${version.sent_on === null ? '' : `보낸 날(${version.sent_on})부터 `}오늘(${today})까지 적을 수 있습니다.`);
+  }
+  if (!Object.hasOwn(AGREED_HOW, how)) fail(400, '거래처가 골랐다는 것을 어떻게 알았는지 골라 주세요.');
+  return { versionId: version.id, on, how, note: note.trim() === '' ? null : readText(note, { name: '메모', max: AGREED_NOTE_MAX }) };
+}
+
+// 보낸 차수 하나를 그대로 주문으로 만들고 주문의 번호를 돌려준다. 이미 살아 있는 주문이 있으면 새로 만들지 않고 그 번호다.
+// 값은 모두 견적에 저장된 것이고 화면에서 받지 않는다. 보낸 차수의 내용은 바뀌지 않으므로 rev 를 묻지 않는다.
+export async function orderQuote(pool, { quoteId, values, req }) {
+  return withTransaction(pool, async (client) => {
+    const { quote, versions, version } = await lockVersion(client, { quoteId, values, req }, { can: canManageOrders, denied: '주문은 영업팀만 만들 수 있습니다.' });
+    const today = await todayInSeoul(client);
+    const agreed = readAgreed(values, version, today);
+    // 두 번 눌렀거나 다른 사람이 먼저 만들었다. 그사이 유효 날짜가 지났어도 오류가 아니라서 canOrder 보다 먼저 본다.
+    const live = await liveOrderOf(client, [version.id]);
+    if (live) return live.id;
+    const { ok, reason } = canOrder(version, { today, agreedOn: agreed.on });
+    if (!ok) fail(409, `${noOrderText(reason, versions)}.`);
+
+    const { rows } = await client.query('SELECT item_id, qty, unit_price::float8 AS unit_price FROM quote_lines WHERE version_id = $1 ORDER BY line_no', [version.id]);
+    const lines = rows.map((l) => ({ itemId: l.item_id, qty: l.qty, unitPrice: l.unit_price }));
+    if (lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0) !== version.supply) fail(409, '주문 금액의 합이 견적의 공급가와 달라 주문을 만들지 않았습니다.');
+    let id;
+    try {
+      id = await addOrder(client, { partnerId: quote.partner_id, onDay: today, lines, actorId: req.user.id, submitKey: crypto.randomUUID(), agreed });
+    } catch (e) {
+      // 적은 칸이 틀린 것이 아니라 거래처의 지금 상태(그사이 공급처로 바뀜) 때문이다.
+      if (e instanceof OrderError && e.status === 400) fail(409, e.message);
+      throw e;
+    }
+    await record(client, req, {
+      action: 'order.create', resourceType: 'sales_order', resourceId: id, detail: { partner_id: Number(quote.partner_id), lines: lines.length, quote_version_id: Number(version.id) },
+    });
+    return id;
+  });
+}
 
 // 주소의 이름 → 하는 일
 export const QUOTE_ACTS = { ask: askQuote, approve: approveQuote, back: backQuote, send: sendQuote, revise: reviseQuote };

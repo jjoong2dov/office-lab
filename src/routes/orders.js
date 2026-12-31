@@ -10,7 +10,8 @@ import { listPartners, listWarehouses, selectableItems } from '../items.js';
 import {
   LINES_MAX, ORDER_STATUS, OrderError, PRICE_MAX, confirmShipment, createOrder, endOrder, findOrder, isKey, listOrders,
 } from '../orders.js';
-import { canManageOrders, canReadSales, canSeeCost, canSeePrice, canShip } from '../policy.js';
+import { canManageOrders, canReadQuotes, canReadSales, canSeeCost, canSeePrice, canShip } from '../policy.js';
+import { AGREED_HOW, quoteRefOf } from '../quotes.js';
 import { canCancelShipment, canReturn, lastCancelDay, lastReturnDay } from '../return-rules.js';
 import { ReturnError, cancelShipment, findShipment, returnsOfOrder } from '../returns.js';
 import { salesOfOrder } from '../sales.js';
@@ -133,9 +134,19 @@ ${rows.map(row).join('\n')}
   async function orderPage(req, id, { error = '', failed = {} } = {}) {
     const [order, stock, warehouses, today, sales, marks] = await Promise.all([
       findOrder(pool, id), stockByItem(pool), listWarehouses(pool), todayInSeoul(pool), salesOfOrder(pool, id), returnsOfOrder(pool, id)]);
+    const quote = order.quote_version_id === null ? null : await quoteRefOf(pool, order.quote_version_id);
     const base = `/orders/${order.id}`;
     const open = order.status === 'open';
     const priced = canSeePrice(req.user);
+    // 견적에서 옮긴 주문(68편)만. 견적을 볼 수 없는 사람에게는 번호만 보이고 링크와 메모는 없다.
+    const quoteLine = () => {
+      const [y, m, d] = order.agreed_on.split('-').map(Number);
+      const on = `${order.ordered_on.startsWith(order.agreed_on.slice(0, 5)) ? '' : `${y}년 `}${m}월 ${d}일`;
+      const how = order.agreed_how === 'visit' ? AGREED_HOW.visit : `${AGREED_HOW[order.agreed_how]}로`;
+      const name = `견적 ${esc(quote.quote_no)} ${quote.ver}차`;
+      const canRead = canReadQuotes(req.user);
+      return `<p>${canRead ? `<a href="/quotes/${quote.quote_id}?ver=${quote.ver}">${name}</a>` : name} 그대로 · ${on} ${how} 확인${canRead && order.agreed_note ? `<br><span class="meta">메모: ${esc(order.agreed_note)}</span>` : ''}</p>`;
+    };
     const cell = (label, n, unit = '') => `<td class="num" data-label="${label}">${num(n)}${unit}</td>`;
     const row = (l) => {
       const now = sumOf(stock.get(l.item_id));
@@ -205,6 +216,7 @@ ${order.lines.filter((l) => l.remaining > 0).map(line).join('\n')}
       body: `<p class="meta"><a href="/orders">주문</a></p>
 <h1>${esc(order.order_no)} ${statusTag(order.status)}</h1>
 ${errorLine(error)}
+${quote ? quoteLine() : ''}
 <section class="card"><dl class="fields"><dt>거래처</dt><dd>${esc(order.partner_name)}</dd><dt>주문 날짜</dt><dd>${order.ordered_on}</dd><dt>넣은 사람</dt><dd>${esc(order.creator)}</dd>
 ${open ? '' : `<dt>끝난 때</dt><dd>${fmtDate(order.closed_at)}</dd>`}${order.close_reason ? `<dt>이유</dt><dd>${esc(order.close_reason)}</dd>` : ''}</dl></section>
 <table class="cards"><thead><tr><th>품목</th><th>단위</th><th class="num">주문 수량</th><th class="num">보낸 수량</th><th class="num">남은 수량</th><th class="num">지금 재고</th>${priced ? '<th class="num">단가</th><th class="num">금액</th>' : ''}</tr></thead><tbody>

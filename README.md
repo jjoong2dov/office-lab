@@ -131,7 +131,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               attendance.js(출퇴근 기록·정정), work-rules.js(정한 근무 시각), work-checks.js(확인할 근무 기록 찾기·답·결론. 찾는 함수 findChecks 는 DB 도 시계도 쓰지 않는다), work-months.js(월 근무 세기·마감·정정. 하루를 세는 countDay 는 DB 도 시계도 쓰지 않는다), pay-calc.js(월급 초안의 계산. DB 도 시계도 쓰지 않는다), payroll.js(급여 조건·요율·수당·기타 줄), pay-compare.js(두 달의 월급을 줄마다 견주기. DB 도 시계도 쓰지 않는다), pay-runs.js(월급의 올림·확정·지급 확인·정정), payslips.js(명세서의 제공·전달과 연 기록), expenses.js(경비 청구), file-sniff.js(영수증 파일의 종류 확인), cards.js(카드 내역·청구와 잇기·가져오기),
               csv-read.js, csv-write.js(CSV 읽기와 쓰기. DB 를 쓰지 않는다), rooms.js(회의실 예약), assets.js(비품의 예약·내주기·반납·받기),
               room-times.js(회의실 시간 계산. DB 도 시계도 쓰지 않는다), notifications.js(알림 만들기·읽음·위쪽 숫자), notices.js(공지 확인. 유효한 확인의 뜻은 여기 하나다), calendar.js(부서 달력. 무엇이 누구에게 보이는지 정한다), tasks.js(업무 요청. 누구 차례이고 상태가 어떻게 바뀌는지의 표), handover.js(남은 업무 넘기기), library.js(자료실의 문서와 버전), search.js(한 번에 찾기와 자른 글), todos.js(홈의 할 일. 종류마다 어디서 읽는지의 배열과 순서), menu-counts.js(메뉴의 숫자를 읽는 틀),
-              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), quote-calc.js(견적의 금액. DB 도 시계도 쓰지 않는다), quotes.js(견적과 차수), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
+              items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), quote-calc.js(견적의 금액. DB 도 시계도 쓰지 않는다), quotes.js(견적과 차수, 주문으로 옮기기), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(돈의 약속을 적는 연락 기록), partner-logs.js(거래처의 담당, 연락 기록과 다음 연락), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
               routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, quotes, orders, returns, sales, dues, payments, bank-files, statements, contacts, partner-logs, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, errors, exports, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
@@ -562,7 +562,22 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 견적이 있는 품목은 코드와 단위를 바꿀 수 없고, 품목도 거래처도 지울 수 없다(409).
 - 기록: `quote.create` `quote.edit` `quote.ask` `quote.approve` `quote.back` `quote.send` `quote.revise`. 견적 번호와 차수만 남기고 금액, 할인, 까닭은 남기지 않는다. 다른 부서의 거부된 저장은 `quote.write` 로 남는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다. 새로 넣는 처음 자료는 없다.
-- 한계: 영업팀 부서장이 만든 견적은 확인할 다른 사람이 없어 할인 10% 를 넘겨 보낼 수 없다. 확인을 요청해도 부서장에게 알림이 가지 않는다. 실제로 보냈는지, 보낸 파일이 이 차수인지는 앱이 모른다. 보낸 것으로 잘못 기록해도 되돌릴 수 없고 다음 차수로만 바로잡는다. 적는 중인 차수를 지우거나 그만둘 수 없다. 돌려보낸 까닭은 마지막 것만 남는다. 견적에서 주문으로 이어지지 않는다. 목록에 찾기와 쪽 나누기가 없다.
+- 한계: 영업팀 부서장이 만든 견적은 확인할 다른 사람이 없어 할인 10% 를 넘겨 보낼 수 없다. 확인을 요청해도 부서장에게 알림이 가지 않는다. 실제로 보냈는지, 보낸 파일이 이 차수인지는 앱이 모른다. 보낸 것으로 잘못 기록해도 되돌릴 수 없고 다음 차수로만 바로잡는다. 적는 중인 차수를 지우거나 그만둘 수 없다. 돌려보낸 까닭은 마지막 것만 남는다. 목록에 찾기와 쪽 나누기가 없다.
+
+## 견적 그대로 주문
+
+거래처가 고른 견적의 차수 하나를 **전부 그대로** 주문으로 만든다(견적 화면의 `주문 만들기`). 거래처가 누르는 것이 아니라 직원이 듣고 적는다. 값은 다시 치지 않는다.
+
+- 만드는 것은 영업팀이다. 경영지원팀은 403, 견적을 못 보는 사람은 404.
+- `sent` 이고 주문을 적는 오늘이 유효 날짜를 넘지 않은 차수만 된다(`src/quotes.js` 의 `canOrder`. 아니면 409). 유효 날짜 당일은 된다. 법으로 어떤지가 아니라 이 회사가 다시 확인하기로 한 규칙이다.
+- 거래처·품목·수량·**할인한 단가**는 견적의 것, 주문 날짜는 오늘이다. 견적에 적은 할인 전 단가가 지금 판매가와 다르면 `지금 가격표와 다릅니다` 라고 알리기만 한다. 합계가 견적의 공급가와 다르거나, 사용 중지한 거래처·품목이 있으면 만들지 않는다(409).
+- 거래처가 고른 날(보낸 날부터 오늘까지), 어떻게 알았는지, 메모(200자까지)를 주문에 남긴다(`sales_orders` 의 `agreed_*`). 한번 적으면 바꾸지 못한다(DB 트리거).
+- 한 차수로 살아 있는 주문은 하나다(부분 UNIQUE). 두 번 누르거나 둘이 동시에 눌러도 모두 그 주문으로 간다. 취소하면 다시 옮길 수 있다.
+- 살아 있는 주문이 있으면 `고쳐서 다시` 도, 적던 다음 차수를 보내는 것도 안 된다(409). 세 가지 일 모두 견적 줄(`quotes`)을 먼저 잠근다.
+- 재고, 판매, 받을 돈은 그대로다. 출하와 판매 기록이 한다.
+- 기록: `order.create` 에 `quote_version_id` 를 더한다. 메모와 금액은 남기지 않는다.
+- 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 만 하면 된다.
+- 한계: 이미 출하한 주문은 취소할 수 없으므로 그 견적은 더 고칠 수 없고 새 견적을 만들어야 한다. 거래처가 유효 날짜 안에 골랐어도 늦게 적으면 막힌다. 잘못 적은 고른 날·방법·메모는 주문을 취소하고 다시 만들어야 바로잡힌다. 둘이 동시에 만들면 늦은 사람이 적은 메모는 남지 않는다. 정말 거래처가 골랐는지는 앱이 모른다.
 
 ## 주문과 출하
 
@@ -575,6 +590,7 @@ exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
 - 주문 줄과 확정한 출하는 바뀌지 않는다(DB 트리거). 주문보다 많이 나가지 않는지, 출하 줄과 재고 줄의 짝이 맞는지도 DB 가 한 번 더 본다.
 - 잠그는 순서는 주문 줄 → 출하 줄 → 품목 줄(번호순)이다. 같은 화면에서 두 번 누르면 `submit_key` 로 하나만 저장한다. 같은 키로 다른 내용이 오면 409 로 알린다.
 - 주문 번호는 `SO-연도-0001`, 연도는 주문 날짜의 것이다. 연도마다 카운터 줄(`sales_order_counters`)로 세어 빈 번호가 없다.
+- 견적에서 만든 주문은 어느 견적의 몇 차인지와 거래처가 고른 날이 주문 화면에 보인다. 견적 링크와 메모는 견적을 볼 수 있는 사람에게만 보인다.
 - 기록: `order.create`, `order.close`, `order.cancel`, `shipment.confirm`. 거래처 이름·단가·이유는 남기지 않는다.
 - 앞 편의 DB 를 이어 쓸 때는 `npm run db:migrate` 다음에 `npm run db:seed` 로 처음 주문을 넣는다.
 - 한계: 출하 한 건은 창고 하나에서만 나간다. 주문 하나에 품목은 다섯 줄까지다. 영업팀·경영지원팀은 부서 이름으로 가리므로 부서 이름을 바꾸면 `src/policy.js` 도 바꿔야 한다. 목록에 쪽 나누기와 찾기가 없다.

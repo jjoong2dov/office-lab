@@ -8,9 +8,10 @@ import { record } from '../audit.js';
 import { currentPrices } from '../costs.js';
 import { listPartners, selectableItems } from '../items.js';
 import { LINES_MAX, OrderError, PRICE_MAX, isKey } from '../orders.js';
-import { canApproveQuote, canManageQuotes, canReadQuotes, canSendBackQuote } from '../policy.js';
+import { canApproveQuote, canManageOrders, canManageQuotes, canReadQuotes, canSendBackQuote } from '../policy.js';
 import {
-  BACK_REASON_MAX, DISCOUNT_FREE, DISCOUNT_MAX, QUOTE_ACTS, QUOTE_STATUS, VALID_DAYS, WORDS_MAX, createQuote, editQuote, isOpenVersion, listQuotes, loadQuote, needsApproval,
+  AGREED_HOW, AGREED_NOTE_MAX, BACK_REASON_MAX, DISCOUNT_FREE, DISCOUNT_MAX, QUOTE_ACTS, QUOTE_STATUS, VALID_DAYS, WORDS_MAX,
+  canOrder, createQuote, editQuote, isOpenVersion, listQuotes, loadQuote, needsApproval, noOrderText, orderQuote,
 } from '../quotes.js';
 import { QTY_MAX, todayInSeoul } from '../stock.js';
 import { TaskError } from '../tasks.js';
@@ -159,7 +160,7 @@ ${closed ? '<p class="notice">이 차수는 이제 고칠 수 없습니다. 적�
         out.push(`<form ${at('ask')}>${hiddenOf(req, v)}<p>할인이 ${DISCOUNT_FREE}% 를 넘어 부서장의 확인이 있어야 보낼 수 있습니다.</p><button class="primary">부서장 확인 요청</button></form>`);
       } else if (needsApproval(v) && v.status === 'asking') {
         out.push('<p class="meta">부서장의 확인을 기다리고 있습니다. 확인되면 보낸 것으로 기록할 수 있습니다. 앱이 부서장에게 알리지는 않습니다.</p>');
-      } else {
+      } else if (!quote.order) {
         out.push(`<form ${at('send')}>${hiddenOf(req, v)}
 <p class="notice"><b>앱이 보낸 것이 아닙니다.</b> 인쇄 화면을 메일 등으로 직접 보낸 다음, 보낸 날을 적습니다. 기록하면 이 차수는 고칠 수 없습니다.</p>
 <label>보낸 날 <input type="date" name="sent_on" value="${tried('send', 'sent_on', quote.today)}" min="${v.made_on}" max="${quote.today}" required></label>
@@ -176,14 +177,49 @@ ${closed ? '<p class="notice">이 차수는 이제 고칠 수 없습니다. 적�
     if (v.status === 'sent') {
       const open = quote.versions.find(isOpenVersion);
       if (open) out.push(`<p class="meta">다음 차수를 적고 있습니다: <a href="/quotes/${quote.id}?ver=${open.ver}">${open.ver}차</a>. 보낼 때까지는 이 차수가 지금 견적입니다.</p>`);
-      else if (canManageQuotes(req.user)) {
+      else if (canManageQuotes(req.user) && !quote.order) {
         out.push(`<form ${at('revise')}>${hiddenOf(req, v)}<p class="meta">이 차수를 그대로 옮겨 ${v.ver + 1}차를 만듭니다. 이 차수는 그대로 남고, ${v.ver + 1}차를 보낼 때까지는 지금 견적입니다.</p><button class="primary">고쳐서 다시</button></form>`);
       }
     }
     return out.length ? `<section class="card"><h2>할 일</h2>${out.join('\n')}</section>` : '';
   }
 
-  function quotePage(req, quote, v, { error = '', failed = null } = {}) {
+  // 이 차수의 주문 (68편). 있으면 링크, 옮길 수 있으면 적는 칸, 없으면 까닭. 칸과 까닭은 주문을 만들 수 있는 사람에게만 보인다.
+  async function orderSection(req, quote, v, failed) {
+    const { order } = quote;
+    const card = (title, body) => `<section class="card"><h2>${title}</h2>\n${body}</section>`;
+    const link = () => `<a href="/orders/${order.id}" data-order="${order.id}">주문 ${esc(order.order_no)}</a>`;
+    if (order?.quote_version_id === v.id) return card('주문', `<p>이 차수 그대로 만든 ${link()} 이 있습니다. 고쳐서 다시 보내려면 먼저 그 주문을 취소합니다.</p>`);
+    if (order && isOpenVersion(v)) {
+      const { ver } = quote.versions.find((x) => x.id === order.quote_version_id);
+      return card('주문', `<p class="notice" data-no-order="not_sent">${ver}차로 만든 ${link()} 이 있어 이 차수는 보낼 수 없습니다. 이 차수로 바꾸려면 먼저 그 주문을 취소합니다.</p>`);
+    }
+    if (!canManageOrders(req.user)) return '';
+    const { ok, reason } = canOrder(v, { today: quote.today, agreedOn: quote.today });
+    if (!ok) return card('주문', `<p class="notice" data-no-order="${reason}">${noOrderText(reason, quote.versions)}</p>`);
+
+    const prices = await currentPrices(pool, req.user);
+    const values = failed?.what === 'order' ? failed.values : { agreed_on: quote.today, agreed_how: '', agreed_note: '' };
+    // 견적에 적은 단가(할인 전)를 지금 판매가와 견준다. 알리기만 하고, 주문에는 견적의 값이 들어간다.
+    const differs = (l) => (prices.has(l.item_id) && prices.get(l.item_id) !== l.list_price
+      ? `<br><span class="tag amber">지금 가격표와 다릅니다</span> <span class="meta">할인 전 ${num(l.list_price)}원, 지금 가격표 ${num(prices.get(l.item_id))}원</span>` : '');
+    const line = (l) => `<tr><td data-label="품목">${esc(l.item_name)} <span class="meta">${esc(l.code)}</span></td><td class="num" data-label="수량">${num(l.qty)}${esc(l.unit)}</td>
+<td class="num" data-label="단가">${num(l.unit_price)}원${differs(l)}</td><td class="num" data-label="금액">${num(l.amount)}원</td></tr>`;
+    const open = quote.versions.find(isOpenVersion);
+    return card('주문 만들기', `<p>거래처가 이 ${v.ver}차를 골랐다고 들었을 때 적습니다. 아래 줄이 <b>전부 그대로</b> 주문이 됩니다. 다르게 주문하면 고쳐서 다시 보낸 다음에 옮깁니다.</p>
+<table class="cards"><thead><tr><th>품목</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th></tr></thead><tbody>
+${v.lines.map(line).join('\n')}
+</tbody></table>
+<p>주문 금액 <b>${num(v.supply)}원</b> <span class="meta">세금은 넣지 않은 금액입니다. 재고는 출하할 때 줄어듭니다.</span></p>
+${open ? `<p class="notice">${open.ver}차를 적고 있습니다. 이 차수로 주문을 만들면 ${open.ver}차는 보낼 수 없습니다.</p>` : ''}
+<form method="post" action="/quotes/${quote.id}/order">${csrfField(req)}<input type="hidden" name="ver" value="${v.ver}">
+<label>거래처가 고른 날 <input type="date" name="agreed_on" value="${esc(values.agreed_on)}" min="${v.sent_on}" max="${quote.today}" required></label>
+<label>어떻게 알았나요 <select name="agreed_how" required>${choose}${options(Object.entries(AGREED_HOW), values.agreed_how)}</select></label>
+<label>메모 <small>(${AGREED_NOTE_MAX}자까지, 비워도 됩니다)</small> <input name="agreed_note" value="${esc(values.agreed_note)}" maxlength="${AGREED_NOTE_MAX}"></label>
+<button class="primary">주문 만들기</button></form>`);
+  }
+
+  async function quotePage(req, quote, v, { error = '', failed = null } = {}) {
     const last = quote.versions.at(-1);
     const line = (l) => `<tr><td data-label="품목">${esc(l.item_name)} <span class="meta">${esc(l.code)}</span></td><td class="num" data-label="수량">${num(l.qty)}${esc(l.unit)}</td><td class="num" data-label="단가">${num(l.list_price)}원</td>
 <td class="num" data-label="할인한 단가">${num(l.unit_price)}원</td><td class="num" data-label="금액">${num(l.amount)}원</td></tr>`;
@@ -206,6 +242,7 @@ ${v.lines.map(line).join('\n')}
 <p class="meta">${RULE_NOTE}</p>
 ${v.words ? `<h2>거래처에 보일 말</h2><p class="post-body">${esc(v.words)}</p>` : ''}
 <p><a class="btn ghost" href="/quotes/${quote.id}/print?ver=${v.ver}">인쇄용 화면</a></p></section>
+${await orderSection(req, quote, v, failed)}
 ${actions(req, quote, v, failed)}
 <section class="card"><h2>차수</h2><ul class="own">${quote.versions.toReversed().map(history).join('\n')}</ul></section>`,
     });
@@ -217,16 +254,16 @@ ${actions(req, quote, v, failed)}
     return req.quote ? next() : notFound(req, res);
   });
 
-  r.get('/quotes/:id', (req, res) => {
+  r.get('/quotes/:id', async (req, res) => {
     const v = versionOf(req.quote, req.query.ver);
-    return v ? res.send(quotePage(req, req.quote, v)) : notFound(req, res);
+    return v ? res.send(await quotePage(req, req.quote, v)) : notFound(req, res);
   });
 
   r.get('/quotes/:id/edit', async (req, res) => {
     const v = versionOf(req.quote, req.query.ver);
     if (!v) return notFound(req, res);
     if (!canManageQuotes(req.user)) return forbidden(req, res);
-    if (!isOpenVersion(v)) return res.status(409).send(quotePage(req, req.quote, v, { error: '보낸 차수는 고칠 수 없습니다. ‘고쳐서 다시’ 로 다음 차수를 만들어 주세요.' }));
+    if (!isOpenVersion(v)) return res.status(409).send(await quotePage(req, req.quote, v, { error: '보낸 차수는 고칠 수 없습니다. ‘고쳐서 다시’ 로 다음 차수를 만들어 주세요.' }));
     res.send(await formPage(req, { ...formOf(v), quote: req.quote, version: v }));
   });
 
@@ -250,21 +287,39 @@ ${actions(req, quote, v, failed)}
     res.redirect(`/quotes/${req.quote.id}`);
   });
 
+  // 막힌 일을 적던 것과 함께 지금 견적 화면에 보여 준다. deny(견적, 차수) 는 403 일 때 거부를 남긴다.
+  async function refused(req, res, e, { what, values, deny }) {
+    if (!isKnown(e)) throw e;
+    const quote = await loadQuote(pool, req.quote.id);
+    const v = versionOf(quote, values.ver) ?? quote.versions.at(-1);
+    if (e.status === 403) await deny(quote, v);
+    res.status(e.status).send(await quotePage(req, quote, v, { error: e.message, failed: { what, values } }));
+  }
+
   for (const [what, work] of Object.entries(QUOTE_ACTS)) {
     r.post(`/quotes/:id/${what}`, async (req, res) => {
       const values = pick(req.body, ['ver', 'rev', 'reason', 'sent_on']);
       try {
         await work(pool, { quoteId: req.quote.id, values, req });
       } catch (e) {
-        if (!isKnown(e)) throw e;
-        const quote = await loadQuote(pool, req.quote.id);
-        const v = versionOf(quote, values.ver) ?? quote.versions.at(-1);
-        if (e.status === 403) await denied(req, what, quote, v.ver);
-        return res.status(e.status).send(quotePage(req, quote, v, { error: e.message, failed: { what, values } }));
+        return refused(req, res, e, { what, values, deny: (quote, v) => denied(req, what, quote, v.ver) });
       }
       res.redirect(`/quotes/${req.quote.id}`);
     });
   }
+
+  // 거래처가 고른 차수를 주문으로. 이미 만든 주문이 있으면 그 주문으로 간다.
+  r.post('/quotes/:id/order', async (req, res) => {
+    const values = pick(req.body, ['ver', 'agreed_on', 'agreed_how', 'agreed_note']);
+    let id;
+    try {
+      id = await orderQuote(pool, { quoteId: req.quote.id, values, req });
+    } catch (e) {
+      const deny = (quote, v) => record(pool, req, { action: 'order.create', resourceType: 'sales_order', result: 'denied', detail: { quote_version_id: Number(v.id) } });
+      return refused(req, res, e, { what: 'order', values, deny });
+    }
+    res.redirect(`/orders/${id}`);
+  });
 
   // ── 두 차수 견주기 ─────────────────────────────
   r.get('/quotes/:id/compare', (req, res) => {

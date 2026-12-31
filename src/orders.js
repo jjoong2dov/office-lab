@@ -48,7 +48,7 @@ export async function findOrder(db, id) {
   if (toId(id) === null) return null;
   const { rows: [order] } = await db.query(
     `SELECT o.id, o.order_no, o.partner_name, to_char(o.ordered_on, 'YYYY-MM-DD') AS ordered_on, o.status, o.close_reason,
-            o.closed_at, u.display_name AS creator
+            o.closed_at, u.display_name AS creator, o.quote_version_id, to_char(o.agreed_on, 'YYYY-MM-DD') AS agreed_on, o.agreed_how, o.agreed_note
        FROM sales_orders o JOIN users u ON u.id = o.created_by WHERE o.id = $1`, [id]);
   if (!order) return null;
   const lines = await orderLines(db, id);
@@ -59,6 +59,14 @@ export async function findOrder(db, id) {
        FROM shipments s JOIN warehouses w ON w.id = s.warehouse_id JOIN users u ON u.id = s.confirmed_by
       WHERE s.order_id = $1 ORDER BY s.id`, [id]);
   return { ...order, lines, shipments };
+}
+
+// 이 견적 차수들로 만든 살아 있는(취소하지 않은) 주문. 없으면 null.
+// 살아 있는 주문이 있으면 다음 차수를 보낼 수 없으므로(quotes.js) 견적 하나에 많아야 하나다.
+export async function liveOrderOf(db, versionIds) {
+  const { rows: [order] } = await db.query(
+    `SELECT id, order_no, quote_version_id FROM sales_orders WHERE quote_version_id = ANY($1::bigint[]) AND status <> 'cancelled'`, [versionIds]);
+  return order ?? null;
 }
 
 // ── 주문 넣기 ──────────────────────────────────
@@ -104,13 +112,15 @@ async function nextOrderNo(client, onDay) {
 }
 
 // 주문 하나를 넣고 번호를 돌려준다. lines: [{ itemId, qty, unitPrice }]. 감사 기록은 부르는 쪽이 같은 client 로 남긴다.
-export async function addOrder(client, { partnerId, onDay, lines, actorId, submitKey }) {
+// agreed 는 견적에서 옮긴 주문(68편)만 준다: { versionId, on, how, note }.
+export async function addOrder(client, { partnerId, onDay, lines, actorId, submitKey, agreed = null }) {
   await checkDay(client, onDay);
   const { partner, items } = await lockForOrder(client, partnerId, lines.map((l) => l.itemId));
   const { rows: [{ id }] } = await client.query(
-    `INSERT INTO sales_orders(order_no, partner_id, partner_name, ordered_on, created_by, submit_key)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [await nextOrderNo(client, onDay), partner.id, partner.name, onDay, actorId, submitKey]);
+    `INSERT INTO sales_orders(order_no, partner_id, partner_name, ordered_on, created_by, submit_key, quote_version_id, agreed_on, agreed_how, agreed_note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [await nextOrderNo(client, onDay), partner.id, partner.name, onDay, actorId, submitKey,
+      agreed?.versionId ?? null, agreed?.on ?? null, agreed?.how ?? null, agreed?.note ?? null]);
   for (const [i, line] of lines.entries()) {
     const item = items.get(line.itemId);
     await client.query(
