@@ -46,7 +46,8 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 function readCookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0 || part.slice(0, i).trim() !== name) continue;
+    try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }   // 깨진 값은 로그인하지 않은 것과 같다
   }
   return null;
 }
