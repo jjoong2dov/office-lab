@@ -112,6 +112,20 @@ details.reject { margin-top:56px; } details.reject summary { color:var(--danger)
 /* 직원. 볼 수 있는 칸이 많으면 표 안에서만 옆으로 민다. */
 .wide { overflow-x:auto; margin-bottom:14px; } .wide th, .wide td { white-space:nowrap; }
 
+/* 명세서. 인쇄에는 메뉴와 버튼, 담당자가 연 기록이 빠지고 A4 한 장에 들어간다. */
+.payslip { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:20px 24px; margin:0 0 24px; }
+.payslip h2 { margin-top:18px; } .payslip dl.fields { margin:0; } .sums th { width:60%; }
+@page { size:A4; margin:12mm; }
+@media print {
+  .top, .menu, .who, .side, .no-print { display:none !important; }
+  body, .shell { display:block; min-height:0; background:#fff; } main { padding:0; max-width:none; }
+  .payslip { border:0; padding:0; margin:0; font-size:10pt; line-height:1.35; }
+  .payslip h1 { font-size:16pt; margin:6px 0; } .payslip h2 { font-size:11pt; margin:8px 0 3px; }
+  .payslip th, .payslip td { padding:3px 8px; } .payslip .meta { font-size:9pt; margin:2px 0; }
+  .payslip .notice { margin:0 0 4px; padding:4px 8px; border:1px solid var(--warn); }
+  .payslip tr { break-inside:avoid; }
+}
+
 /* 휴대폰 너비. 기능은 같고 모양만 바뀐다. */
 @media (max-width: 640px) {
   body { display:block; }

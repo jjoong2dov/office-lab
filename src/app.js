@@ -12,6 +12,7 @@ import { withOnboarding } from './onboarding.js';
 import { withPeople } from './people.js';
 import { applyBeforeRequest, withPersonnel } from './personnel.js';
 import { withWorkChecks } from './work-checks.js';
+import { withPayslips } from './payslips.js';
 import { homeRoutes } from './routes/home.js';
 import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
@@ -50,6 +51,7 @@ import { personnelRoutes } from './routes/personnel.js';
 import { workCheckRoutes } from './routes/work-checks.js';
 import { workMonthRoutes } from './routes/work-months.js';
 import { payrollRoutes } from './routes/payroll.js';
+import { payslipRoutes } from './routes/payslips.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,6 +94,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withPeople(pool));   // 메뉴의 직원 옆 숫자
   app.use(withPersonnel(pool));   // 메뉴의 인사 발령 옆 숫자
   app.use(withWorkChecks(pool));   // 메뉴의 근무 확인 옆 숫자
+  app.use(withPayslips(pool));   // 메뉴의 내 명세서 옆 숫자
   app.use(homeRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
@@ -130,6 +133,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(workCheckRoutes(pool));
   app.use(workMonthRoutes(pool));
   app.use(payrollRoutes(pool));
+  app.use(payslipRoutes(pool));
   app.use(notificationRoutes(pool));
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다

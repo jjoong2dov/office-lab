@@ -1,4 +1,5 @@
 // 월급 화면: 한 달의 초안, 한 사람의 줄과 근거, 수당·기타 줄 적기, 급여 조건과 요율, 올림·점검·확정과 정정(48편).
+// 명세서의 제공과 전달(49편)은 payslips.js 의 deliveryRoutes 를 여기의 문 안에 끼운다.
 // 올린 뒤에는 초안이 아니라 저장한 것을 보여 준다. 그 화면은 pay-run-views.js 가 만든다.
 // 응답 순서: 403(볼 수 없음·할 일이 아님) → 404(없는 사람이나 그달에 재직하지 않음) → 400·409. 거부된 시도는 denied 로 남긴다.
 import express from 'express';
@@ -17,6 +18,7 @@ import { canDecidePayroll, canManagePayroll, canReadPayroll } from '../policy.js
 import { WorkCheckError, readMonth, toId } from '../work-checks.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 import { NOTICE, errorLine, monthForms, openBox, reviewBody, runState, slipBody, stamp, statusTag } from './pay-run-views.js';
+import { deliveryRoutes } from './payslips.js';
 
 const DIVIDE = '<p class="meta">달 중간에 입사했거나 퇴사한 사람: 이 예제는 달력 날짜로 나눕니다. 회사마다 나누는 방법이 다릅니다.</p>';
 
@@ -41,11 +43,14 @@ export function payrollRoutes(pool) {
 
   // 거부된 시도를 남긴다. 주소에 있는 사람이 실제로 있으면 누구의 것인지도 남긴다.
   async function refuse(req, res, message) {
-    const kind = [...req.path.matchAll(/\/(terms|rates|extra|other|submit|confirm|return|seen|paid|corrections|settle)(?=\/|$)/gi)].at(-1)?.[1].toLowerCase();
-    const [, user] = req.path.match(/^\/payroll\/(?!corrections\/)[^/]+\/(?:review\/)?(\d{1,15})(?=\/|$)/i) ?? [];
-    const found = user ? (await pool.query('SELECT id FROM users WHERE id = $1', [user])).rows[0] : null;
+    const kind = [...req.path.matchAll(/\/(terms|rates|extra|other|submit|confirm|return|seen|paid|corrections|settle|provide|delivery)(?=\/|$)/gi)].at(-1)?.[1].toLowerCase();
+    const [, user] = req.path.match(/^\/payroll\/(?!corrections\/|slips\/)[^/]+\/(?:review\/)?(\d{1,15})(?=\/|$)/i) ?? [];
+    const [, slip] = req.path.match(/^\/payroll\/slips\/(\d{1,15})(?=\/|$)/i) ?? [];
+    let found = null;
+    if (slip) [found] = (await pool.query('SELECT user_id AS id FROM pay_slips WHERE id = $1', [slip])).rows;
+    else if (user) [found] = (await pool.query('SELECT id FROM users WHERE id = $1', [user])).rows;
     await record(pool, req, {
-      action: req.method === 'POST' && kind ? `payroll.${kind === 'corrections' ? 'correct' : kind}` : 'payroll.view', resourceType: found ? 'user' : null, resourceId: found?.id ?? null, result: 'denied',
+      action: req.method === 'POST' && kind ? `${['provide', 'delivery'].includes(kind) ? 'payslip' : 'payroll'}.${kind === 'corrections' ? 'correct' : kind}` : 'payroll.view', resourceType: found ? 'user' : null, resourceId: found?.id ?? null, result: 'denied',
     });
     return errorPage(req, res, 403, '할 수 없습니다', message);
   }
@@ -61,10 +66,13 @@ export function payrollRoutes(pool) {
       return canDecidePayroll(req.user) ? next() : refuse(req, res, '확정하고 돌려보내는 것은 급여 확정 담당만 합니다.');
     }
     if ((req.method === 'POST' || /^\/payroll\/(terms|rates)\/?$/i.test(req.path)) && !canManagePayroll(req.user)) {
-      return refuse(req, res, '급여 조건과 요율을 보고, 금액을 적는 것은 급여 담당만 합니다.');
+      return refuse(req, res, '급여 조건과 요율을 보고, 금액을 적고, 명세서를 제공하고 전달을 적는 것은 급여 담당만 합니다.');
     }
     next();
   });
+
+  // 명세서의 제공과 전달 (49편). 아래의 /payroll/:month/:user 보다 먼저 와야 delivery 를 사람 번호로 읽지 않는다.
+  r.use(deliveryRoutes(pool, { page, errorPage, isMonth }));
 
   const links = (req) => (canManagePayroll(req.user)
     ? '<div class="row"><a class="btn ghost" href="/payroll/terms">급여 조건</a><a class="btn ghost" href="/payroll/rates">요율</a></div>' : '');
@@ -270,7 +278,7 @@ ${!canWrite || !(work?.extra > 0 || extraInputs.length > 0) ? '' : `<h2 id="extr
 <form class="card" method="post" action="${at}/extra">${csrfField(req)}
 <p>확인된 시간은 ${work?.extra ?? 0}분입니다. 금액은 앱이 계산하지 않습니다.</p>
 <label>금액 <small>(원, 0원도 됩니다)</small> <input name="amount" value="${esc(x.amount)}" inputmode="numeric" required></label>
-<label>어디서 계산했는지 <small>(0원이면 그 이유)</small> <input name="source" value="${esc(x.source)}" maxlength="${TEXT_MAX}" required></label>
+<label>어디서 계산했는지 <small>(0원이면 그 이유. 본인의 명세서에 그대로 나옵니다)</small> <input name="source" value="${esc(x.source)}" maxlength="${TEXT_MAX}" required></label>
 <button class="primary">수당 적기</button></form>`}
 ${others.length === 0 ? '' : `<h2>적은 기타 줄</h2><table class="cards"><thead><tr><th>이름</th><th class="num">금액</th><th>이유</th><th>상태</th></tr></thead><tbody>${others.map(otherRow).join('\n')}</tbody></table>`}
 ${!canWrite ? '' : `<h2 id="other">기타 줄 적기</h2>
@@ -279,7 +287,7 @@ ${!canWrite ? '' : `<h2 id="other">기타 줄 적기</h2>
 <label>금액 <small>(원, 빼려면 -80000)</small> <input name="amount" value="${esc(o.amount)}" required></label>
 <label>이유 <input name="reason" value="${esc(o.reason)}" maxlength="${TEXT_MAX}" required></label>
 <button class="primary">기타 줄 더하기</button></form>
-<p class="meta">기타 줄은 공제하기 전의 총액에 더하거나 뺍니다. 고치거나 지우지 못하고 취소만 합니다. 건강 같은 개인 사정은 적지 마세요.</p>`}`));
+<p class="meta">기타 줄은 공제하기 전의 총액에 더하거나 뺍니다. 고치거나 지우지 못하고 취소만 합니다. 이름과 이유는 본인의 명세서에 그대로 나옵니다. 건강 같은 개인 사정은 적지 마세요.</p>`}`));
   }
 
   r.get('/payroll/:month/:user', async (req, res) => {

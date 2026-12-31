@@ -201,7 +201,7 @@ export async function returnRun(pool, { month, values, req }) {
 }
 
 // 실제로 있었던 날. 그달 1일부터 오늘까지.
-async function readPastDay(db, raw, name, month) {
+export async function readPastDay(db, raw, name, month) {
   const today = await seoulToday(db);
   if (!isDay(raw) || raw < `${month}-01` || raw > today) fail(400, `${name} ${month}-01 부터 오늘(${today})까지의 날로 적어 주세요.`);
   return raw;

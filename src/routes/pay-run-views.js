@@ -29,7 +29,7 @@ export function runState({ month, run, runs }) {
 <dt>지급 확인</dt><dd>${run.paid_on ? `${run.paid_on} · ${esc(run.payer)}` : '아직 적지 않음'} <span class="meta">확정은 송금이 아닙니다.</span></dd>`;
     return `<section class="card"><dl class="fields">
 <dt>올림</dt><dd>${run.version}번째 · ${esc(run.submitter)} · ${fmtDate(run.submitted_at)}</dd><dt>지급일</dt><dd>${run.pay_on}</dd>
-${done}</dl><p><a class="btn" href="${at}/review">${done ? '점검한 내용' : '달라진 사람 점검'}</a></p></section>`;
+${done}</dl><p><a class="btn" href="${at}/review">${done ? '점검한 내용' : '달라진 사람 점검'}</a>${done ? ` <a class="btn ghost" href="${at}/delivery">명세서 전달</a>` : ''}</p></section>`;
   }
   const last = runs[0];
   return !last ? '' : `<section class="card"><p><span class="tag amber">돌려받음</span> ${last.version}번째로 올린 것 · ${esc(last.decider)} · ${fmtDate(last.decided_at)}</p>
@@ -76,7 +76,7 @@ export function slipBody(req, { month, run, slip, corrections, today }, { error 
 <label>금액 <small>(원, 더 줬으면 -80000)</small> <input name="amount" value="${esc(correction.amount)}" required></label>
 <label>이유 <input name="reason" value="${esc(correction.reason)}" maxlength="${TEXT_MAX}" required></label>
 <button class="primary">정정 붙이기</button></form>
-<p class="meta">다음 달 월급에 저절로 더하거나 빼지 않습니다. 고치거나 지우지 못합니다. 건강 같은 개인 사정은 적지 마세요.</p>`;
+<p class="meta">다음 달 월급에 저절로 더하거나 빼지 않습니다. 고치거나 지우지 못합니다. 이름과 이유, 처리한 방법은 본인의 명세서에 그대로 나옵니다. 건강 같은 개인 사정은 적지 마세요.</p>`;
   const correctionPart = run.status !== 'confirmed' ? '' : `<h2 id="corrections">정정</h2>
 ${KEEP}
 ${corrections.length === 0 ? '<p class="meta">정정이 없습니다.</p>' : `<table class="cards"><thead><tr><th>이름</th><th class="num">금액</th><th>이유</th><th>처리</th></tr></thead><tbody>${corrections.map(correctionRow).join('\n')}</tbody></table>`}

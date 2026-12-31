@@ -42,7 +42,7 @@ function verdictOf(check, username) {
   return { verdict: 'not_worked', start_at: '', end_at: '' };
 }
 
-const usersOf = async (db) => (await db.query(
+export const usersOf = async (db) => (await db.query(
   `SELECT u.id, u.username, ARRAY(SELECT role FROM user_roles r WHERE r.user_id = u.id) AS roles FROM users u WHERE ${employed('u')} ORDER BY u.id`)).rows;
 
 // month('YYYY-MM')를 채우고 { month, closed(이번에 마감했는가) }를 돌려준다. month 를 주지 않으면 지난달이다.

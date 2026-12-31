@@ -423,6 +423,16 @@ export function canMarkPaySeen(user, person, run) {
   return (canDecidePayroll(user) && !same(run.submitted_by, user.id)) || (person.approver && canManagePayroll(user));
 }
 
+// 이 명세서(49편)가 자기 것인가. 본인은 까닭 없이 본다. 제공했는지는 payslips.js 가 따로 본다.
+export function isOwnPayslip(user, slip) {
+  return Boolean(user && slip) && same(slip.user_id, user.id);
+}
+
+// 남의 명세서를 까닭을 적고 열 수 있는가. 급여 담당과 급여 확정 담당만 true. 시스템 관리자나 인사 담당이라는 이유로는 안 된다.
+export function canOpenPayslip(user, slip) {
+  return Boolean(slip) && canReadPayroll(user) && !isOwnPayslip(user, slip);
+}
+
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.
 export function canReadLeave(user, targetUserId) {
   if (!user) return false;

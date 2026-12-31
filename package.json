@@ -18,6 +18,7 @@
     "sample:order-today": "node scripts/sample-order-today.js",
     "sample:month": "node scripts/sample-month.js",
     "sample:pay": "node scripts/sample-pay.js",
+    "sample:payslips": "node scripts/sample-payslips.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
     "restore": "node scripts/restore.js",
