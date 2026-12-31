@@ -408,7 +408,19 @@ export function canManagePayroll(user) {
 
 // 월급 화면을 볼 수 있는가. 급여 담당과 급여 확정(payroll_approver)만 true. 시스템 관리자도, 인사 담당도, 본인도 아니다.
 export function canReadPayroll(user) {
-  return canManagePayroll(user) || Boolean(user && Array.isArray(user.roles) && user.roles.includes('payroll_approver'));
+  return canManagePayroll(user) || canDecidePayroll(user);
+}
+
+// 올라온 월급을 확정하거나 돌려보낼 수 있는가 (48편). 자기가 올린 것은 확정하지 못하는데, 그것은 올린 사람을 아는 pay-runs.js 가 막는다.
+export function canDecidePayroll(user) {
+  return Boolean(user && Array.isArray(user.roles) && user.roles.includes('payroll_approver'));
+}
+
+// 달라진 사람에 '봤음' 을 누를 수 있는가. person { userId, approver(급여 확정 담당인가) }, run { submitted_by }.
+// 누구도 자기 것은 못 누른다. 올린 사람이 아닌 급여 확정 담당이 누르고, 급여 확정 담당의 것은 급여 담당도 누른다.
+export function canMarkPaySeen(user, person, run) {
+  if (!user || same(person.userId, user.id)) return false;
+  return (canDecidePayroll(user) && !same(run.submitted_by, user.id)) || (person.approver && canManagePayroll(user));
 }
 
 // 이 직원의 연차를 볼 수 있는가. 본인과 연차 담당만 true.

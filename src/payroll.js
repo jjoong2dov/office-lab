@@ -11,6 +11,7 @@ import { closedWorkOf } from './work-months.js';
 export const AMOUNT_MAX = 100_000_000;
 export const LABEL_MAX = 50;
 export const TEXT_MAX = 200;
+export const ALREADY_SUBMITTED = '이미 올린 달입니다. 확정 전이면 돌려받은 뒤에 적고, 확정한 뒤면 정정으로 적어 주세요.';
 
 // 업무 오류. 경로가 status 로 답하고 message 를 화면에 보여 준다. openMonth 가 있으면 아직 마감하지 않은 달이다.
 export class PayrollError extends Error {
@@ -78,14 +79,14 @@ export async function listRates(db) {
 }
 
 // ── 적기. values 는 화면에서 온 글자 그대로다 ───────────────────
-function readText(raw, name, max) {
+export function readText(raw, name, max) {
   const text = raw.trim();
   if (text === '' || [...text].length > max || /\p{Cc}/u.test(text)) fail(400, `${name} 1자에서 ${max}자 사이로 한 줄에 적어 주세요.`);
   return text;
 }
 
 // 원 단위 정수. 2,400,000 처럼 쉼표를 넣어도 된다. 빈칸은 0 이 아니라 오류다.
-function readAmount(raw, name, { min = 0, signed = false } = {}) {
+export function readAmount(raw, name, { min = 0, signed = false } = {}) {
   const text = raw.trim();
   const m = text.match(/^([+-]?)(\d{1,3}(?:,\d{3})+|\d{1,10})$/);
   const size = m ? Number(m[2].replaceAll(',', '')) : NaN;
@@ -132,6 +133,13 @@ const audit = (db, req, action, month, person, detail = {}) => record(db, req, {
   action, resourceType: 'user', resourceId: person.user_id, detail: { month, ...detail },
 });
 
+// 이미 올렸거나 확정한 달에는 초안의 값을 적지 못한다 (48편). 진행 중인 올림이 있으면 끝난 다음에 본다.
+async function holdDraft(client, month) {
+  await client.query('SELECT pg_advisory_xact_lock_shared(pay_run_key())');
+  const { rowCount } = await client.query(`SELECT 1 FROM pay_runs WHERE month = $1::date AND status IN ('submitted', 'confirmed')`, [`${month}-01`]);
+  if (rowCount > 0) fail(409, ALREADY_SUBMITTED);
+}
+
 // 정한 시간 밖 수당. 고치지 않고 덧붙이며 가장 나중 것이 쓰인다. one 은 readPayroll 의 한 사람이다.
 export async function addExtra(pool, { month, one: { person, work, extraInputs }, values, req }) {
   // 적은 뒤에 근무 정정으로 0분이 됐으면 0원으로 다시 적을 수 있어야 한다.
@@ -139,6 +147,7 @@ export async function addExtra(pool, { month, one: { person, work, extraInputs }
   const amount = readAmount(values.amount, '수당 금액은');
   const source = readText(values.source, '어디서 계산했는지(0원이면 그 이유)를', TEXT_MAX);
   await withTransaction(pool, async (client) => {
+    await holdDraft(client, month);
     await client.query('INSERT INTO pay_extra_inputs(user_id, month, amount, source, created_by) VALUES ($1, $2::date, $3, $4, $5)',
       [person.user_id, `${month}-01`, amount, source, req.user.id]);
     await audit(client, req, 'payroll.extra', month, person);
@@ -150,6 +159,7 @@ export async function addOther(pool, { month, one: { person }, values, req }) {
   const amount = readAmount(values.amount, '금액은', { min: 1, signed: true });
   const reason = readText(values.reason, '이유를', TEXT_MAX);
   await withTransaction(pool, async (client) => {
+    await holdDraft(client, month);
     const { rows: [made] } = await client.query(
       'INSERT INTO pay_other_lines(user_id, month, label, amount, reason, created_by) VALUES ($1, $2::date, $3, $4, $5, $6) RETURNING id',
       [person.user_id, `${month}-01`, label, amount, reason, req.user.id]);
@@ -162,6 +172,7 @@ export async function cancelOther(pool, { month, one: { person, others }, lineId
   const line = others.find((o) => o.id === toId(lineId));
   if (!line) return false;
   await withTransaction(pool, async (client) => {
+    await holdDraft(client, month);
     const { rowCount } = await client.query(
       'UPDATE pay_other_lines SET cancelled_by = $2, cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL', [line.id, req.user.id]);
     if (rowCount === 0) fail(409, '이미 취소한 줄입니다.');

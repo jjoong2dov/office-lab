@@ -1,47 +1,51 @@
-// 월급 화면: 한 달의 초안, 한 사람의 줄과 근거, 수당·기타 줄 적기, 급여 조건과 요율.
+// 월급 화면: 한 달의 초안, 한 사람의 줄과 근거, 수당·기타 줄 적기, 급여 조건과 요율, 올림·점검·확정과 정정(48편).
+// 올린 뒤에는 초안이 아니라 저장한 것을 보여 준다. 그 화면은 pay-run-views.js 가 만든다.
 // 응답 순서: 403(볼 수 없음·할 일이 아님) → 404(없는 사람이나 그달에 재직하지 않음) → 400·409. 거부된 시도는 denied 로 남긴다.
 import express from 'express';
+import { seoulToday } from '../approval-delegation.js';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { readTx } from '../db.js';
 import { DEDUCTIONS, percentText, won } from '../pay-calc.js';
 import {
-  LABEL_MAX, PayrollError, TEXT_MAX, addExtra, addOther, addRate, addTerm, cancelOther, listRates, listTerms, readPayroll,
+  addCorrection, confirmRun, correctionsOf, findCorrection, liveOf, markPaid, markSeen, openCorrections, readReview, returnRun, runsOf, settleCorrection, slipsOf, submitRun,
+} from '../pay-runs.js';
+import {
+  ALREADY_SUBMITTED, LABEL_MAX, PayrollError, TEXT_MAX, addExtra, addOther, addRate, addTerm, cancelOther, listRates, listTerms, readPayroll,
 } from '../payroll.js';
-import { canManagePayroll, canReadPayroll } from '../policy.js';
-import { WorkCheckError } from '../work-checks.js';
+import { canDecidePayroll, canManagePayroll, canReadPayroll } from '../policy.js';
+import { WorkCheckError, readMonth, toId } from '../work-checks.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
+import { NOTICE, errorLine, monthForms, openBox, reviewBody, runState, slipBody, stamp, statusTag } from './pay-run-views.js';
 
-const NOTICE = '<p class="notice">학습용 계산입니다. 실제 급여는 근로계약·급여 규정과 법정 기준을 확인하세요.</p>';
 const DIVIDE = '<p class="meta">달 중간에 입사했거나 퇴사한 사람: 이 예제는 달력 날짜로 나눕니다. 회사마다 나누는 방법이 다릅니다.</p>';
 
 const textOf = (v) => (typeof v === 'string' ? v : '');
 const fieldsOf = (req, names) => Object.fromEntries(names.map((k) => [k, textOf(req.body?.[k])]));
 const isMonth = (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const isExpected = (e) => e instanceof PayrollError || e instanceof WorkCheckError;   // 달을 읽는 일은 work-checks.js 의 readMonth 가 한다
-const errorLine = (error) => (error ? `<p class="error" role="alert">${esc(error)}</p>` : '');
-const stamp = (r) => `${r.by === null ? '처음 자료' : esc(r.by)} · ${fmtDate(r.created_at)}`;
 
 export function payrollRoutes(pool) {
   const r = express.Router();
 
   const page = (req, title, body) => layout(req, { title, active: 'payroll', body: `${body}` });
-  const errorPage = (req, res, status, title, message, link = '<a href="/">홈으로</a>') => res.status(status).send(page(req, title,
-    `<div class="empty"><h1>${title}</h1><p>${esc(message)}</p><p>${link}</p></div>${NOTICE}`));
+  const errorPage = (req, res, status, title, message, link = '<a href="/">홈으로</a>', top = '') => res.status(status).send(page(req, title,
+    `${top}<div class="empty"><h1>${title}</h1><p>${esc(message)}</p><p>${link}</p></div>${NOTICE}`));
   // 읽다가 난 업무 오류. 마감하지 않은 달이면 근무 마감 화면으로 잇는다.
-  function readError(req, res, e) {
+  // top 은 그래도 보여야 하는 것(처리 안 한 정정)이다.
+  function readError(req, res, e, top = '') {
     if (!isExpected(e)) throw e;
-    if (e.openMonth) return errorPage(req, res, e.status, '계산할 수 없는 달', e.message, `<a href="/work-months?month=${e.openMonth}">${e.openMonth} 월 근무로</a>`);
-    return errorPage(req, res, e.status, '볼 수 없는 달', e.message, '<a href="/payroll">월급으로</a>');
+    if (e.openMonth) return errorPage(req, res, e.status, '계산할 수 없는 달', e.message, `<a href="/work-months?month=${e.openMonth}">${e.openMonth} 월 근무로</a>`, top);
+    return errorPage(req, res, e.status, '볼 수 없는 달', e.message, '<a href="/payroll">월급으로</a>', top);
   }
 
   // 거부된 시도를 남긴다. 주소에 있는 사람이 실제로 있으면 누구의 것인지도 남긴다.
   async function refuse(req, res, message) {
-    const [, kind] = req.path.match(/\/(terms|rates|extra|other)(?=\/|$)/i) ?? [];
-    const [, user] = req.path.match(/^\/payroll\/[^/]+\/(\d{1,15})(?=\/|$)/i) ?? [];
+    const kind = [...req.path.matchAll(/\/(terms|rates|extra|other|submit|confirm|return|seen|paid|corrections|settle)(?=\/|$)/gi)].at(-1)?.[1].toLowerCase();
+    const [, user] = req.path.match(/^\/payroll\/(?!corrections\/)[^/]+\/(?:review\/)?(\d{1,15})(?=\/|$)/i) ?? [];
     const found = user ? (await pool.query('SELECT id FROM users WHERE id = $1', [user])).rows[0] : null;
     await record(pool, req, {
-      action: req.method === 'POST' && kind ? `payroll.${kind.toLowerCase()}` : 'payroll.view', resourceType: found ? 'user' : null, resourceId: found?.id ?? null, result: 'denied',
+      action: req.method === 'POST' && kind ? `payroll.${kind === 'corrections' ? 'correct' : kind}` : 'payroll.view', resourceType: found ? 'user' : null, resourceId: found?.id ?? null, result: 'denied',
     });
     return errorPage(req, res, 403, '할 수 없습니다', message);
   }
@@ -51,6 +55,11 @@ export function payrollRoutes(pool) {
   r.use(async (req, res, next) => {
     if (!/^\/payroll(\/|$)/i.test(req.path)) return next();
     if (!canReadPayroll(req.user)) return refuse(req, res, '월급은 급여 담당과 급여 확정만 봅니다.');
+    // 봤음은 누구의 것인지에 따라 달라서 pay-runs.js 가 본다.
+    if (req.method === 'POST' && /^\/payroll\/[^/]+\/review\/[^/]+\/seen\/?$/i.test(req.path)) return next();
+    if (req.method === 'POST' && /^\/payroll\/[^/]+\/(confirm|return)\/?$/i.test(req.path)) {
+      return canDecidePayroll(req.user) ? next() : refuse(req, res, '확정하고 돌려보내는 것은 급여 확정 담당만 합니다.');
+    }
     if ((req.method === 'POST' || /^\/payroll\/(terms|rates)\/?$/i.test(req.path)) && !canManagePayroll(req.user)) {
       return refuse(req, res, '급여 조건과 요율을 보고, 금액을 적는 것은 급여 담당만 합니다.');
     }
@@ -61,13 +70,24 @@ export function payrollRoutes(pool) {
     ? '<div class="row"><a class="btn ghost" href="/payroll/terms">급여 조건</a><a class="btn ghost" href="/payroll/rates">요율</a></div>' : '');
 
   // ── 한 달 ───────────────────────────────────
-  r.get('/payroll', async (req, res) => {
+  // 올렸거나 확정한 달이면 저장한 명세(slips), 아니면 초안(people). values 는 틀렸을 때 되돌려 줄 값이다.
+  async function sendMonth(req, res, { month: raw, status = 200, error = '', values } = {}) {
+    const open = await openCorrections(pool), top = openBox(open);
     let view;
     try {
-      view = await readTx(pool, (db) => readPayroll(db, { month: req.query.month }));
-    } catch (e) { return readError(req, res, e); }
-    const { month, thisMonth, people } = view;
-    const row = ({ person, service, pay }) => {
+      view = await readTx(pool, async (db) => {
+        const today = await seoulToday(db), month = readMonth(raw, today);
+        const runs = await runsOf(db, month), run = liveOf(runs);
+        return { month, today, runs, run, slips: run ? await slipsOf(db, run.id) : [], people: run ? [] : (await readPayroll(db, { month })).people };
+      });
+    } catch (e) {
+      if (isExpected(e) && open.length > 0) await record(pool, req, { action: 'payroll.view', resourceType: 'user', detail: { page: 'corrections', corrections: open.length } });
+      return readError(req, res, e, top);
+    }
+    const { month, today, run, slips, people } = view;
+    const slipRow = (s) => `<tr data-person="${s.user_id}" data-gross="${s.gross}" data-deduct="${s.deduct}" data-net="${s.net}"><td data-label="누구"><a href="/payroll/${month}/${s.user_id}">${esc(s.display_name)}</a> <span class="meta">${esc(s.department_name)} ${esc(s.title)}</span></td>
+<td class="num" data-label="총액">${won(s.gross)}</td><td class="num" data-label="공제">${won(s.deduct)}</td><td class="num" data-label="뺀 금액"><b>${won(s.net)}</b></td></tr>`;
+    const draftRow = ({ person, service, pay }) => {
       const who = `<td data-label="누구"><a href="/payroll/${month}/${person.user_id}">${esc(person.display_name)}</a> <span class="meta">${esc(person.department_name)}${service.worked === service.total ? '' : ` · ${service.worked}일 ÷ ${service.total}일`}</span></td>`;
       if (pay.blocks.length > 0) {
         return `<tr data-person="${person.user_id}" data-blocked="${pay.blocks.length}">${who}
@@ -78,17 +98,62 @@ export function payrollRoutes(pool) {
     };
     const blocked = people.filter((p) => p.pay.blocks.length > 0).length;
     // 모두의 금액이 한 화면에 나온다. 몇 명의 것인지만 넣는다.
-    await record(pool, req, { action: 'payroll.view', resourceType: 'user', detail: { month, people: people.length } });
-    res.send(page(req, '월급', `<div class="bar"><h1>월급 초안</h1>${links(req)}</div>
+    const rows = run ? slips.map(slipRow) : people.map(draftRow);
+    await record(pool, req, { action: 'payroll.view', resourceType: 'user', detail: { month, people: rows.length } });
+    res.status(status).send(page(req, '월급', `${top}<div class="bar"><h1>${run ? '월급' : '월급 초안'}</h1>${links(req)}</div>
+${errorLine(error)}
 ${NOTICE}
-<form class="row search" method="get" action="/payroll"><input type="month" name="month" value="${month}" max="${thisMonth}" aria-label="달" required><button class="primary">보기</button></form>
-<h2>${month}${blocked === 0 ? '' : ` <span class="tag amber">${blocked}명 안 끝남</span>`}</h2>
-<p class="meta">저장한 값이 아니라 지금 계산한 값입니다. 이름을 누르면 줄마다의 근거가 나옵니다.</p>
-${people.length === 0 ? '<div class="card"><p class="meta">그달에 재직한 사람이 없습니다.</p></div>' : `<table class="cards"><thead><tr><th>누구</th><th class="num">총액</th><th class="num">공제</th><th class="num">뺀 금액</th></tr></thead><tbody>
-${people.map(row).join('\n')}
+<form class="row search" method="get" action="/payroll"><input type="month" name="month" value="${month}" max="${today.slice(0, 7)}" aria-label="달" required><button class="primary">보기</button></form>
+<h2>${month}${run ? ` ${statusTag(run)}` : ''}${blocked === 0 ? '' : ` <span class="tag amber">${blocked}명 안 끝남</span>`}</h2>
+${runState(view)}
+<p class="meta">${run ? '올릴 때 저장한 값입니다. 그 뒤에 바뀐 근무나 급여 조건은 들어 있지 않습니다.' : '저장한 값이 아니라 지금 계산한 값입니다.'} 이름을 누르면 줄마다의 근거가 나옵니다.</p>
+${rows.length === 0 ? '<div class="card"><p class="meta">그달에 재직한 사람이 없습니다.</p></div>' : `<table class="cards"><thead><tr><th>누구</th><th class="num">총액</th><th class="num">공제</th><th class="num">뺀 금액</th></tr></thead><tbody>
+${rows.join('\n')}
 </tbody></table>`}
-${DIVIDE}`));
+${DIVIDE}
+${monthForms(req, { month, today, run, count: rows.length, blocked }, values)}`));
+  }
+  r.get('/payroll', (req, res) => sendMonth(req, res, { month: req.query.month }));
+
+  // ── 올림·점검·확정 (48편) ──────────────────────────
+  // 맨 나중 버전을 보여 준다. version 을 주면 그 버전이다.
+  async function sendReview(req, res, { month, version = '', status = 200, error = '', values = {} }) {
+    const view = await readTx(pool, async (db) => {
+      const runs = await runsOf(db, month), run = version === '' ? runs[0] : runs.find((x) => String(x.version) === version);
+      return run ? { runs, ...await readReview(db, run) } : { runs, run: null };
+    });
+    if (view.runs.length === 0) {
+      return errorPage(req, res, 409, '점검할 것이 없습니다', `${month} 월급을 아직 올리지 않았습니다. 급여 담당이 먼저 올려야 합니다.`, `<a href="/payroll?month=${month}">${month} 월급으로</a>`);
+    }
+    if (!view.run) return notFound(req, res);
+    await record(pool, req, { action: 'payroll.view', resourceType: 'pay_run', resourceId: view.run.id, detail: { page: 'review', month, people: view.slips.length } });
+    res.status(status).send(page(req, `${month} 월급 점검`, reviewBody(req, view, { error, values })));
+  }
+  r.get('/payroll/:month/review', async (req, res) => {
+    if (!isMonth(req.params.month)) return notFound(req, res);
+    await sendReview(req, res, { month: req.params.month, version: textOf(req.query.version) });
   });
+
+  // 한 달에 하는 일. 틀리면 again 이 화면을 오류와 함께 다시 보여 준다. 올린 사람의 확정처럼 할 수 없는 사람이면 거부로 남긴다.
+  const monthly = (path, names, run, again, next) => r.post(`/payroll/:month/${path}`, async (req, res) => {
+    const { month, user } = req.params;
+    if (!isMonth(month)) return notFound(req, res);
+    const values = fieldsOf(req, names);
+    try {
+      if (await run(pool, { month, userId: user, values, req }) === false) return notFound(req, res);
+    } catch (e) {
+      if (!isExpected(e)) throw e;
+      if (e.status === 403) return refuse(req, res, e.message);
+      return again(req, res, { month, status: e.status, error: e.message, values });
+    }
+    res.redirect(next(month));
+  });
+  const toMonth = (month) => `/payroll?month=${month}`;
+  monthly('submit', ['pay_on'], submitRun, sendMonth, toMonth);
+  monthly('paid', ['paid_on'], markPaid, sendMonth, toMonth);
+  monthly('confirm', ['version'], confirmRun, sendReview, toMonth);
+  monthly('return', ['version', 'note'], returnRun, sendReview, toMonth);
+  monthly('review/:user/seen', ['version'], markSeen, sendReview, (month) => `/payroll/${month}/review`);
 
   // ── 급여 조건 ─────────────────────────────────
   const stateTag = (list, x, thisMonth) => {
@@ -156,9 +221,19 @@ ${codes.flatMap(({ code, rates }) => rates.map((x) => `<tr data-rate="${code}:${
   }
 
   // ── 한 사람 ───────────────────────────────────
+  // 올렸거나 확정한 달이면 저장한 것 { month, run, slip, corrections, today }, 아니면 초안 { month, people: [한 사람] }.
   // 없는 사람이거나 그달에 재직하지 않았으면 null.
-  const load = (req) => (isMonth(req.params.month)
-    ? readTx(pool, (db) => readPayroll(db, { month: req.params.month, userId: req.params.user })) : null);
+  const load = ({ month, user }) => (isMonth(month) && toId(user) !== null ? readTx(pool, async (db) => {
+    const run = liveOf(await runsOf(db, month));
+    if (!run) return readPayroll(db, { month, userId: user });
+    const [slip] = await slipsOf(db, run.id, user);
+    return slip ? { month, run, slip, corrections: await correctionsOf(db, slip.id), today: await seoulToday(db) } : null;
+  }) : null);
+
+  async function sendSlip(req, res, view, { status = 200, ...more } = {}) {
+    await record(pool, req, { action: 'payroll.view', resourceType: 'user', resourceId: view.slip.user_id, detail: { month: view.month } });
+    res.status(status).send(page(req, `${view.month} ${view.slip.display_name}`, slipBody(req, view, more)));
+  }
 
   async function sendPerson(req, res, { month, people: [one] }, { status = 200, error = '', extra = {}, other = {} } = {}) {
     const { person, service, term, work, extraInputs, others, pay } = one;
@@ -210,19 +285,51 @@ ${!canWrite ? '' : `<h2 id="other">기타 줄 적기</h2>
   r.get('/payroll/:month/:user', async (req, res) => {
     let view;
     try {
-      view = await load(req);
+      view = await load(req.params);
     } catch (e) { return readError(req, res, e); }
     if (!view) return notFound(req, res);
-    await sendPerson(req, res, view);
+    await (view.run ? sendSlip : sendPerson)(req, res, view);
+  });
+
+  // 정정 (48편). 확정본 옆에 붙인다.
+  r.post('/payroll/:month/:user/corrections', async (req, res) => {
+    let view;
+    try {
+      view = await load(req.params);
+    } catch (e) { return readError(req, res, e); }
+    if (!view) return notFound(req, res);
+    const values = fieldsOf(req, ['label', 'amount', 'reason']);
+    try {
+      await addCorrection(pool, { ...view, values, req });
+    } catch (e) {
+      if (!isExpected(e)) throw e;
+      return (view.run ? sendSlip : sendPerson)(req, res, view, { status: e.status, error: e.message, correction: values });
+    }
+    res.redirect(`/payroll/${view.month}/${view.slip.user_id}#corrections`);
+  });
+
+  r.post('/payroll/corrections/:id/settle', async (req, res) => {
+    const correction = await findCorrection(pool, req.params.id);
+    if (!correction) return notFound(req, res);
+    const values = fieldsOf(req, ['settled_on', 'settled_how']);
+    const { month, user_id: user } = correction;
+    try {
+      await settleCorrection(pool, { correction, values, req });
+    } catch (e) {
+      if (!isExpected(e)) throw e;
+      return sendSlip(req, res, await load({ month, user }), { status: e.status, error: e.message, settle: { id: correction.id, ...values } });
+    }
+    res.redirect(`/payroll/${month}/${user}#corrections`);
   });
 
   // 적는 주소 셋. act 가 false 를 돌려주면 없는 것이다. form 은 틀렸을 때 적은 값을 되돌려 줄 칸이다.
   const write = (path, names, form, act) => r.post(`/payroll/:month/:user/${path}`, async (req, res) => {
     let view;
     try {
-      view = await load(req);
+      view = await load(req.params);
     } catch (e) { return readError(req, res, e); }
     if (!view) return notFound(req, res);
+    if (view.run) return sendSlip(req, res, view, { status: 409, error: ALREADY_SUBMITTED });
     const values = fieldsOf(req, names);
     try {
       if (await act({ month: view.month, one: view.people[0], values, req }) === false) return notFound(req, res);
