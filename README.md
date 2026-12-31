@@ -100,6 +100,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 50 | 공지 확인: 내용이 바뀌면 다시 확인받는다 | `prompts/ep50.md` | `checks/ep50-notices.test.js` | 공개 예정 |
 | 51 | 부서 달력: 이번 주 누가 없고 언제 회의인지 | `prompts/ep51.md` | `checks/ep51-calendar.test.js` | 공개 예정 |
 | 52 | 업무 요청: 지금 누구 차례인지 보이게 | `prompts/ep52.md` | `checks/ep52-tasks.test.js` | 공개 예정 |
+| 53 | 자료실: 지금 쓰는 파일은 하나 | `prompts/ep53.md` | `checks/ep53-library.test.js` | 공개 예정 |
 
 ## 구조
 
