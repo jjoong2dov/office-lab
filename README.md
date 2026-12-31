@@ -30,7 +30,7 @@ npm start                   # http://127.0.0.1:3000
 ```
 
 가상 계정: `kim` `lee` `seo` (영업팀) · `park` `jung` (개발팀) · `choi` `han` `yoon` `moon` (경영지원팀). 비밀번호는 모두 `pass1234` (연습 전용. 다른 곳에 올릴 때는 계정과 비밀번호를 모두 바꾼다).
-`choi` 는 시스템 관리자(`system_admin`)이자 지급 담당(`payer`), 급여 담당(`payroll_manager`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)이면서 카드 담당(`card_admin`)이자 재고 담당(`stock_admin`), 비품 담당(`asset_admin`), `yoon` 은 연차 담당(`leave_admin`)이자 재고 조사 승인자(`count_approver`), 원가 담당(`cost_viewer`), 마감 담당(`closer`), 지급 승인자(`pay_approver`), 인사 담당(`hr_manager`), 급여 확정(`payroll_approver`)이다.
+`choi` 는 시스템 관리자(`system_admin`)이자 지급 담당(`payer`), 급여 담당(`payroll_manager`), `jung` 은 운영 담당(`operator`), `han` 은 감사 담당(`auditor`), `moon` 은 양식 관리자(`form_admin`)이면서 카드 담당(`card_admin`)이자 재고 담당(`stock_admin`), 비품 담당(`asset_admin`), `yoon` 은 연차 담당(`leave_admin`)이자 재고 조사 승인자(`count_approver`), 원가 담당(`cost_viewer`), 마감 담당(`closer`), 지급 승인자(`pay_approver`), 인사 담당(`hr_manager`), 급여 확정(`payroll_approver`)이다.
 
 ## 편마다 따라 하기
 
@@ -116,8 +116,8 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 ```
 migrations/   번호 붙은 SQL. 한 번씩만 적용된다
 scripts/      migrate, seed(가상 데이터), reset, transfer(부서 이동), offboard(퇴사 처리), set-head(부서장 지정), sample-card(연습용 카드 파일), sample-bank(연습용 통장 파일), sample-partner(연습용 상대 표), apply-orders(날짜가 된 인사 발령 반영), sample-order-today(연습용으로 발령 날짜 당기기), sample-month(연습용 한 달 출퇴근 기록), sample-pay(연습용으로 한 달을 마감까지, 앞 달의 월급 확정본), sample-payslips(연습용으로 월급 확정·지급 확인과 한 명의 퇴사까지), sample-assets(연습용으로 비품을 빌려 간 두 사람),
-              backup, restore, verify-restore(백업·복원·대조)
-src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), role-reviews.js(따로 준 역할 살펴보기. 까닭을 정하는 whyReview 는 DB 도 시계도 쓰지 않는다), approval-line.js(결재선 규칙 풀기),
+              backup, backup-daily(매일 도는 백업), restore, verify-restore(백업·복원·대조)
+src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), employed.js(재직 중의 조건 하나), org.js(소속 이력·부서 이동·퇴사 처리·부서장·새 직원의 계정), onboarding.js(입사 준비), people-import.js(직원 명단 옮기기. 파일 읽기와 줄 확인은 DB 도 시계도 쓰지 않는다), people-fields.js(직원 정보의 칸을 누가 보는지의 표), people.js(직원 정보·요청), personnel.js(인사 발령), passwords.js(비밀번호 번호 주기·새 비밀번호 정하기·바꾸기), common-passwords.js(받지 않는 흔한 비밀번호), login-pauses.js(여러 번 틀리면 멈춤), user-agent.js(브라우저의 짧은 이름), role-reviews.js(따로 준 역할 살펴보기. 까닭을 정하는 whyReview 는 DB 도 시계도 쓰지 않는다), backup-status.js(매일 도는 백업의 마지막 것 넷과 늦었는지), approval-line.js(결재선 규칙 풀기),
               approval-boxes.js(문서함 네 개와 찾기), approval-number.js(문서번호), approval-delegation.js(결재 맡기기), approval-reassign.js(멈춘 결재 넘기기),
               approval-form.js(양식의 칸 정의·입력값 규칙·버전), file-store.js(첨부 파일 받기·보내기),
               leave-calc.js(연차 계산. DB 도 시계도 쓰지 않는다), leave.js(연차 규칙·기록), leave-days.js(휴가 날수 세기),
@@ -128,7 +128,7 @@ src/          app.js, auth.js(로그인·세션), policy.js(권한 판단), empl
               items.js(품목·창고·거래처), stock.js(재고 기록), stock-balance.js(남은 수량의 흐름. DB 도 시계도 쓰지 않는다), orders.js(주문·출하), returns.js(출하 취소·반품·검수),
               return-rules.js(취소와 반품의 기한. DB 도 시계도 쓰지 않는다), sales.js(판매 기록), dues.js(받을 돈), payments.js(입금·잇기·충당·차액 정리), bank-files.js(통장 파일 가져오기·확인 필요한 줄 정하기), payment-suggest.js(입금의 거래처 후보와 이름 견주기), statements.js(거래처 잔액표), statement-match.js(상대의 표 읽기와 짝짓기. DB 도 시계도 쓰지 않는다), contacts.js(연락 기록과 약속), purchase.js(발주·입고), payables.js(공급처의 명세서와 지급), counts.js(재고 조사), costs.js(원가·판매가), lots.js(묶음과 나간 물건의 원가), margins.js(판매차익과 폐기 손실), overview.js(한눈에 보기의 칸), closing.js(월 마감·정정), audit.js(기록), views.js(화면 틀),
               login-page.js(로그인 화면), safe-next.js(로그인한 뒤 돌아갈 주소 검사),
-              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
+              routes/(home, overview, boards, files, admin, role-reviews, audit, requests, tasks, handover, library, search, approvals, delegations, forms, leave, attendance, expenses, cards, rooms, assets, calendar, items, stock, orders, returns, sales, dues, payments, bank-files, statements, contacts, purchases, payables, counts, prices, lots, margins, closing, onboarding, people, passwords, sessions, personnel, work-checks, work-months, payroll, payslips, ops, notifications, notices), routes/pay-run-views.js(올린 월급의 화면 조각), routes/notice-views.js(공지 확인의 화면 조각)
 checks/       확인 스크립트 (node:test)
 prompts/      편마다 AI 에게 주는 지시문
 exercises/    편마다 규칙 하나를 바꿔 보는 연습 (9편부터)
@@ -936,7 +936,7 @@ npm run verify-restore -- <백업 폴더> postgres://.../office_lab_restore /srv
 
 백업 한 벌은 폴더 하나다.
 
-- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`), 틀린 로그인의 수와 비밀 값(`login_pauses`, `app_secrets`)은 표 구조만 있고 내용은 넣지 않는다.
+- `db.dump` — `pg_dump -Fc`. 로그인 세션(`sessions`), 명단 미리 보기의 줄(`people_import_rows`), 비밀번호 번호(`password_resets`), 틀린 로그인의 수와 비밀 값(`login_pauses`, `app_secrets`), 매일 도는 백업의 결과(`backup_runs`, `restore_checks`)는 표 구조만 있고 내용은 넣지 않는다.
 - `files.tar.gz` — 첨부 파일 묶음. 그 시점의 `attachments`(글), `approval_attachments`(결재), `library_files`(자료실의 모든 버전) 행이 가리키는 파일만 넣는다.
 - `manifest.json` — 만든 시각, 원본 DB, 적용된 migration 목록, 표마다 행 수와 내용 지문(md5), 첨부 파일마다 저장 이름·크기·sha256, 두 묶음의 sha256.
 
@@ -964,5 +964,24 @@ DB 와 파일은 같은 시점의 것을 한 벌로 다룬다. DB 스냅숏 하�
 - 원본 폴더에 있지만 DB 에 행이 없는 파일(고아 파일)은 백업에 넣지 않는다.
 - 파일을 푸는 단계에서 실패하면 DB 는 이미 들어가 있다. 그 대상 DB 를 지우고 새로 만들어 다시 복원한다.
 - 내용 지문은 같은 PostgreSQL 판끼리 비교하는 것을 전제로 한다. 판이 다른 서버로 옮기면 값 표기가 달라 "내용이 다릅니다" 가 나올 수 있다.
+
+### 매일 도는 백업
+
+`npm run backup:daily` 한 번이 하루치 일이다. 앱은 시간을 재지 않는다. `crontab -e` 로 아래 한 줄을 넣으면 매일 02:00(그 컴퓨터의 시간대)에 돈다.
+
+```
+0 2 * * * cd /home/me/office-lab && /usr/bin/node scripts/backup-daily.js >> backup-daily.log 2>&1
+```
+
+`/home/me/office-lab` 과 `/usr/bin/node` 는 각자 것으로 바꾼다(`command -v node`). cron 은 `PATH` 가 짧으니 `pg_dump` 가 `/usr/bin` 에 없으면 crontab 위쪽에 `PATH=` 도 적는다. 출력은 `backup-daily.log` 에 쌓인다. 백업을 둘 폴더는 `BACKUP_DIR`(기본 `.data/backups`)이고, 앱도 같은 값을 읽어야 한다.
+
+- 한 벌을 만들고 → 다시 읽어 확인하고(목록표, 두 묶음의 sha256, 파일 묶음 안의 이름) → 성공으로 적고 → 성공한 것 가운데 새것 7벌(`KEEP`)만 남긴다. **실패한 날은 아무것도 지우지 않는다.** `backup_runs` 에 성공으로 적힌 폴더만 지우고, 손으로 만든 백업과 모르는 폴더는 그대로 둔다.
+- 백업은 됐는데 오래된 것을 지우다 막히면 성공으로 두고 `오래된 것을 지우지 못했습니다` 를 따로 적는다. 종료 코드는 실패했을 때와 이때 1 이다.
+- 한 번에 하나만 돈다. 앞의 것이 돌고 있으면 `건너뜀`(종료 코드 0)이다. 도는 중에 꺼진 것은 `중간에 멈춤` 으로 보이고, 다음에 돌 때 표도 그렇게 고친다.
+- 실패한 까닭은 `공간 부족`, `DB 에 연결하지 못함`, `첨부 파일이 없음`, `확인에서 다름`, `그 밖` 중 하나다. 자세한 글은 명령의 출력에만 있고, 거기서도 비밀번호와 접속 주소는 가린다.
+- 마지막 결과는 백업 폴더의 `last-run.json` 에도 적는다. DB 에 연결하지 못한 날은 여기에만 남고, 다음에 연결되면 표로 옮긴다.
+- 운영 담당(`operator`)이 `운영`(`/ops/backups`)에서 `마지막 시도`, `마지막 성공`, `마지막 실패`, `마지막 복원 확인` 을 따로 본다. 마지막 성공이 24시간(`LATE_HOURS`)보다 오래됐거나 없으면 `어젯밤 백업이 없습니다` 가 나오고 메뉴에 1 이 붙는다. 다른 사람은 시스템 관리자도 404 다.
+- `마지막 복원 확인` 은 `npm run restore` 가 대조까지 마친 때다. `backup:daily` 가 만든 백업이고 `DATABASE_URL` 이 그 원본 DB 일 때만 적는다. **백업이 성공했다는 것과 되살릴 수 있다는 것은 다르다.**
+- 한계: **컴퓨터가 꺼져 있으면 백업도 이 화면의 알림도 없다. 같은 컴퓨터에 둔 백업은 그 컴퓨터가 고장 나면 같이 없어진다.** 다른 곳에 옮기는 것은 이 예제에 없다. 화면을 열지 않으면 늦은 것을 모른다(메일이나 문자를 보내지 않는다). DB 에 며칠 내리 연결하지 못하면 파일에는 마지막 하나만 남는다. 확인에서 걸린 폴더와 도는 중에 꺼져 남은 `.partial` 폴더는 저절로 지우지 않는다. DB 를 되살리거나 새로 만들면 표가 비므로, 그 전에 만든 백업은 모르는 폴더가 되어 사람이 지워야 한다. `backup-daily.log` 는 저절로 줄지 않는다.
 
 MIT License.

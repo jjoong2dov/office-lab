@@ -4,16 +4,18 @@
 //  - 대상 DB 가 원본(백업한 DB)이 아닌가, 표·뷰·시퀀스가 하나도 없는가
 //  - 대상 파일 폴더가 없거나 비어 있는가
 // 그다음 pg_restore(한 트랜잭션) → 세션 비우기 → 파일 묶음 풀기 → 대조(verify-restore) 순서로 한다. 대조가 실패하면 오류.
+// 명령으로 돌렸고 backup:daily 가 만든 백업이면, 원본 DB(DATABASE_URL)의 restore_checks 에 복원 확인을 적는다 (62편).
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from '../src/db.js';
 import { STORAGE_KEY, pgToolArgs, run, sha256File } from './backup-common.js';
 import { dbIdentity } from './backup.js';
 import { readManifest, verifyRestore } from './verify-restore.js';
 
 // 백업 한 벌을 확인한다. 문제가 있으면 오류를 던진다.
-async function checkBackup(backupDir) {
+export async function checkBackup(backupDir) {
   const m = readManifest(backupDir);
   for (const name of ['db.dump', 'files.tar.gz']) {
     const file = path.join(backupDir, name);
@@ -112,6 +114,24 @@ export async function restore({ backupDir, databaseUrl, filesDir }) {
   return { manifest, problems: [] };
 }
 
+// 되살려 본 것을 원본 DB 에 적는다 (62편). 적었으면 true. 원본에 연결하지 못하거나, 그 DB 가 원본이 아니거나, backup:daily 가 만든 것이 아니면 false.
+// 복원은 이미 끝났으므로 여기서 막혀도 던지지 않는다.
+export async function recordRestoreCheck({ backupDir, manifest, sourceUrl }) {
+  if (!sourceUrl) return false;
+  let client;
+  try {
+    client = new pg.Client({ connectionString: sourceUrl, connectionTimeoutMillis: 5000 });
+    client.on('error', () => {});
+    await client.connect();
+    const id = await dbIdentity(client);
+    const src = manifest.source || {};
+    if (id.database !== src.database || id.oid !== src.oid || (id.server && src.server && id.server !== src.server)) return false;
+    const { rowCount } = await client.query(
+      `INSERT INTO restore_checks(folder) SELECT folder FROM backup_runs WHERE folder = $1 AND status = 'ok' LIMIT 1`, [path.basename(path.resolve(backupDir))]);
+    return rowCount > 0;
+  } catch { return false; } finally { await client?.end().catch(() => {}); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [backupDir, databaseUrl, filesDir] = process.argv.slice(2);
   if (!backupDir || !databaseUrl || !filesDir) {
@@ -121,6 +141,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const { manifest } = await restore({ backupDir, databaseUrl, filesDir });
     console.log(`복원하고 대조했습니다: ${manifest.created_at} 백업, 첨부 파일 ${manifest.files.length}개. 모두 다시 로그인해야 합니다.`);
+    loadEnv();
+    const noted = await recordRestoreCheck({ backupDir, manifest, sourceUrl: process.env.DATABASE_URL });
+    console.log(noted ? '원본 DB 에 복원 확인을 적었습니다.' : '복원 확인은 적지 않았습니다 (backup:daily 가 만든 백업이 아니거나, DATABASE_URL 의 원본 DB 에 적을 수 없습니다).');
   } catch (e) {
     console.error(`복원하지 못했습니다: ${e.message}`);
     process.exitCode = 1;

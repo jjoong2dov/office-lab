@@ -22,6 +22,7 @@
     "sample:assets": "node scripts/sample-assets.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
+    "backup:daily": "node scripts/backup-daily.js",
     "restore": "node scripts/restore.js",
     "verify-restore": "node scripts/verify-restore.js",
     "start": "node src/server.js",

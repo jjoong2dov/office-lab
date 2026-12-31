@@ -17,6 +17,7 @@ import { withNotices } from './notices.js';
 import { withTasks } from './tasks.js';
 import { withAssets } from './assets.js';
 import { withRoleReviews } from './role-reviews.js';
+import { resolveBackupDir, withBackups } from './backup-status.js';
 import { homeRoutes } from './routes/home.js';
 import { searchRoutes } from './routes/search.js';
 import { overviewRoutes } from './routes/overview.js';
@@ -67,6 +68,7 @@ import { workCheckRoutes } from './routes/work-checks.js';
 import { workMonthRoutes } from './routes/work-months.js';
 import { payrollRoutes } from './routes/payroll.js';
 import { payslipRoutes } from './routes/payslips.js';
+import { opsRoutes } from './routes/ops.js';
 import { notificationRoutes } from './routes/notifications.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,8 +85,9 @@ function prepareFilesDir(given) {
   return dir;
 }
 
-export function createApp(pool, { filesDir } = {}) {
+export function createApp(pool, { filesDir, backupDir } = {}) {
   const dir = prepareFilesDir(filesDir);
+  const backups = resolveBackupDir(backupDir);   // 읽기만 한다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -114,6 +117,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(withTasks(pool));   // 메뉴의 업무 요청 옆 숫자
   app.use(withAssets(pool));   // 메뉴의 비품 옆 숫자
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
+  app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
   app.use(homeRoutes(pool));
   app.use(searchRoutes(pool));
   app.use(overviewRoutes(pool));
@@ -164,6 +168,7 @@ export function createApp(pool, { filesDir } = {}) {
   app.use(workMonthRoutes(pool));
   app.use(payrollRoutes(pool));
   app.use(payslipRoutes(pool));
+  app.use(opsRoutes(pool, backups));
   app.use(notificationRoutes(pool));
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다
