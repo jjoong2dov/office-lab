@@ -1,0 +1,4 @@
+/* 위쪽 줄: 찾기 칸이 생겨 좁은 창에서 겹치던 것 (54편 뒤에 고침) */
+.brand { flex:none; white-space:nowrap; }
+@media (min-width: 641px) and (max-width: 1100px) { .brand small { display:none; } .find { margin:0 16px; } }
+@media (min-width: 641px) and (max-width: 860px) { .top { flex-wrap:wrap; padding-top:6px; } .find { order:1; flex:1 0 100%; margin:4px 24px 8px 0; } }
