@@ -90,6 +90,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 40 | 판매차익: 같은 값에 팔았는데 왜 덜 남았나 | `prompts/ep40.md` | `checks/ep40-margins.test.js` | 공개 예정 |
 | 41 | 한눈에 보기: 숫자를 누르면 근거가 나온다 | `prompts/ep41.md` | `checks/ep41-overview.test.js` | 공개 예정 |
 | 42 | 입사 준비: 첫날 전에 안 끝난 일이 보인다 | `prompts/ep42.md` | `checks/ep42-onboarding.test.js` | 공개 예정 |
+| 43 | 직원 정보: 연락처는 본인이, 인사 사실은 확인받고 | `prompts/ep43.md` | `checks/ep43-people.test.js` | 공개 예정 |
 
 ## 구조
 
