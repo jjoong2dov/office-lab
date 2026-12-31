@@ -105,6 +105,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 55 | 비품 빌려 쓰기: 돌려줬다는 말과 받은 것은 다르다 | `prompts/ep55.md` | `checks/ep55-assets.test.js` | 공개 예정 |
 | 56 | 남은 업무 넘기기: 담당자가 옮겨도 부탁은 남는다 | `prompts/ep56.md` | `checks/ep56-handover.test.js` | 공개 예정 |
 | 57 | 출근하면 첫 화면: 오늘 내가 할 일부터 | `prompts/ep57.md` | `checks/ep57-home.test.js` | 공개 예정 |
+| 58 | 직원 명단 옮기기: 저장하기 전에 틀린 줄부터 | `prompts/ep58.md` | `checks/ep58-people-import.test.js` | 공개 예정 |
 
 ## 구조
 
