@@ -91,6 +91,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 41 | 한눈에 보기: 숫자를 누르면 근거가 나온다 | `prompts/ep41.md` | `checks/ep41-overview.test.js` | 공개 예정 |
 | 42 | 입사 준비: 첫날 전에 안 끝난 일이 보인다 | `prompts/ep42.md` | `checks/ep42-onboarding.test.js` | 공개 예정 |
 | 43 | 직원 정보: 연락처는 본인이, 인사 사실은 확인받고 | `prompts/ep43.md` | `checks/ep43-people.test.js` | 공개 예정 |
+| 44 | 인사 발령: 다음 달 이동을 미리 넣어 두고 그날부터 | `prompts/ep44.md` | `checks/ep44-personnel.test.js` | 공개 예정 |
 
 ## 구조
 
