@@ -6,6 +6,7 @@ import { listToReturn } from './assets.js';
 import { STATES, listContracts } from './contracts.js';
 import { listMyNews } from './courses.js';
 import { readWithin } from './db.js';
+import { listMyDrinks } from './drinks.js';
 import { listMyInquiries } from './inquiries.js';
 import { listMyActions } from './meetings.js';
 import { waitingNotices } from './notices.js';
@@ -133,6 +134,16 @@ async function loadMemos(db, user) {
   }));
 }
 
+// 커피 주문 (83편): 아직 안 고른 것, 내가 모아서 주문할 것, 마감 뒤에 내 것이 바뀐 것. 한 모음은 한 줄이다. 무엇으로 바뀌었는지는 넣지 않는다.
+const DRINK_TURNS = {
+  pick: (r) => ({ action: '고르기', due: seoulParts(r.closes_at)[0], since: r.created_at, waiting: r.owner_name }),
+  order: (r) => ({ action: '주문하기', due: null, since: r.closes_at < r.now ? r.closes_at : r.now, waiting: null }),   // 먼저 마감했으면 마감하는 때가 아직 안 왔다
+  changed: (r) => ({ action: '바뀐 것 보기', due: null, since: r.chosen_at, waiting: null }),
+};
+async function loadDrinks(db, user) {
+  return (await listMyDrinks(db, user)).map((r) => ({ id: r.id, title: r.title, href: `/drinks/${r.id}`, ...DRINK_TURNS[r.turn](r) }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -149,6 +160,7 @@ export const SOURCES = [
   { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
   { kind: 'parcel', label: '택배', what: '내가 받을 택배', href: '/parcels', load: loadParcels },
   { kind: 'memo', label: '전화 메모', what: '내가 다시 걸 전화', href: '/memos', load: loadMemos },
+  { kind: 'drink', label: '커피 주문', what: '고르거나 주문할 커피와 바뀐 내 커피', href: '/drinks', load: loadDrinks },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];

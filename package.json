@@ -32,6 +32,7 @@
     "sample:bundles": "node scripts/sample-bundles.js",
     "sample:expiry": "node scripts/sample-expiry.js",
     "sample:memos": "node scripts/sample-memos.js",
+    "sample:drinks": "node scripts/sample-drinks.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",

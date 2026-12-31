@@ -7,6 +7,7 @@
 import { record } from './audit.js';
 import { leaveCourses, lockCoursesOf } from './courses.js';
 import { withTransaction } from './db.js';
+import { closeDueBeforeLeaving } from './drinks.js';
 import { TODAY, employed } from './employed.js';
 
 // 날짜는 'YYYY-MM-DD' 글자로 맞춘다. Date 를 받으면 그 날짜(로컬 기준)로 바꾼다.
@@ -84,6 +85,7 @@ export async function hasOtherAdmin(client, userId) {
 // 퇴사 처리. 계정 행은 지우지 않는다 (글의 작성자는 계속 users.id 로 이어진다). 한 트랜잭션에서
 //   1) users.status = 'left', left_on = onDate  2) 열린 소속을 ends_on = onDate 로 닫고  3) 그 사람의 세션을 모두 지운다.
 //   4) 앞으로의 교육 신청을 취소하고 대기자를 올린다 (73편).
+//   5) 마감하는 때가 이미 지난 커피 주문은, 이 사람 것이 남게 먼저 마감으로 적는다 (83편).
 // left_on 과 ends_on 은 모두 '그날부터 직원이 아닌 날'이다 (당일은 기간에 포함하지 않는다).
 // onDate 를 주지 않으면 오늘이다. 이미 퇴사한 사람, 없는 사용자는 오류를 던지고 아무것도 바꾸지 않는다.
 export async function offboardUser(pool, { userId, onDate, req } = {}) {
@@ -94,6 +96,7 @@ export async function offboardUser(pool, { userId, onDate, req } = {}) {
 
     // 교육 줄은 사용자 줄보다 먼저 잠근다. 신청·취소와 같은 순서라 서로 기다리다 멈추지 않는다.
     const courseIds = await lockCoursesOf(client, userId);
+    await closeDueBeforeLeaving(client, userId);   // 커피 주문의 줄도 같은 까닭으로 먼저 잠근다 (83편)
     // 부서 이동과 동시에 일어나지 않게 사용자 줄을 잠근다.
     const user = (await client.query('SELECT id, status FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
     if (!user) throw new Error('없는 사용자입니다.');
@@ -145,6 +148,7 @@ export async function createNewUser(client, { username, passwordHash, displayNam
 // 하루도 직원이 아니었으므로 left_on 도 그 시작한 날이다. 이미 퇴사 처리한 계정이면 그대로 둔다. 부르는 쪽의 트랜잭션 안에서만 부른다.
 export async function closeNewUser(client, { userId, req }) {
   const courseIds = await lockCoursesOf(client, userId);   // 첫날이 지났으면 교육을 신청해 두었을 수 있다 (73편)
+  await closeDueBeforeLeaving(client, userId);   // 커피 주문도 (83편)
   const { rows: [user] } = await client.query('SELECT status FROM users WHERE id = $1 FOR UPDATE', [userId]);
   if (user.status === 'left') return;
   const { rows: [closed] } = await client.query(

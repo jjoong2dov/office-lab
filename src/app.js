@@ -20,6 +20,7 @@ import { withContracts } from './contracts.js';
 import { withInquiries } from './inquiries.js';
 import { makeAtStart } from './routines.js';
 import { withParcels } from './parcels.js';
+import { withDrinks } from './drinks.js';
 import { tryForgetMemos, withMemos } from './phone-memos.js';
 import { tryForget, withRepairs } from './repairs.js';
 import { withReorder } from './reorder.js';
@@ -45,6 +46,7 @@ import { meetingRoutes } from './routes/meetings.js';
 import { courseRoutes } from './routes/courses.js';
 import { parcelRoutes } from './routes/parcels.js';
 import { phoneMemoRoutes } from './routes/phone-memos.js';
+import { drinkRoutes } from './routes/drinks.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -156,6 +158,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withInquiries(pool));   // 메뉴의 고객 문의 옆 숫자
   app.use(withParcels(pool));   // 메뉴의 택배 옆 숫자
   app.use(withMemos(pool));   // 메뉴의 전화 메모 옆 숫자
+  app.use(withDrinks(pool));   // 메뉴의 커피 주문 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
   app.use(withReorder(pool));   // 메뉴의 다시 주문할 것 옆 숫자
   app.use(withExpiry(pool));   // 메뉴의 곧 만료 옆 숫자
@@ -177,6 +180,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(courseRoutes(pool));
   app.use(parcelRoutes(pool));
   app.use(phoneMemoRoutes(pool));
+  app.use(drinkRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));
