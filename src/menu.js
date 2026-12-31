@@ -13,6 +13,7 @@ export const MENU = [
   { key: 'meetings', label: '회의', href: '/meetings' },
   { key: 'courses', label: '교육', href: '/courses' },
   { key: 'parcels', label: '택배', href: '/parcels', count: 'parcels' },   // 숫자는 내가 받을 것 (둔 곳에 있는 것과 다른 사람이 가지고 있는 것)
+  { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },

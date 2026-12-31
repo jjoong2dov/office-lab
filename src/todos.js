@@ -14,6 +14,7 @@ import { listMyFollows } from './partner-logs.js';
 import { canSeeContracts, canUseInquiries, canUsePartnerLogs, displayTitle } from './policy.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { BOXES, listTasks } from './tasks.js';
+import { listMyLateTrips } from './vehicles.js';
 
 // load 는 [{ id, title, action, due, since, waiting, href }] 를 돌려준다.
 //   due 'YYYY-MM-DD' 나 null, since 나를 기다리기 시작한 때, waiting 기다리는 사람의 이름이나 null
@@ -103,6 +104,13 @@ async function loadParcels(db, user) {
   });
 }
 
+// 내가 어제나 그 앞에 타고 떠났는데 돌아온 계기판을 안 적은 회사 차 (75편)
+async function loadTrips(db, user) {
+  return (await listMyLateTrips(db, user)).map((t) => ({
+    id: t.id, title: `${t.vehicle_name}: ${t.purpose}`, action: '돌아온 계기판 적기', due: t.out_on, since: t.created_at, waiting: null, href: `/vehicles/${t.vehicle_id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -118,6 +126,7 @@ export const SOURCES = [
   { kind: 'action', label: '회의의 할 일', what: '회의에서 내가 맡은 일', href: '/meetings', load: loadActions },
   { kind: 'course', label: '교육', what: '대기에서 확정됐거나 취소된 교육', href: '/courses', load: loadCourses },
   { kind: 'parcel', label: '택배', what: '내가 받을 택배', href: '/parcels', load: loadParcels },
+  { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
 ];
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 

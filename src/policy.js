@@ -736,6 +736,19 @@ export function canSeeParcel(user, parcel) {
     && (['here', 'held'].includes(parcel.status) || parcel.taker_ids.some((id) => same(id, user.id)));
 }
 
+// 회사 차(75편)를 넣고, 사용 중지하고, 확인할 것을 보고 확인할 수 있는가. 경영지원팀만 true.
+export function canManageVehicles(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 누가 언제 어디에 갔는지와 까닭을 볼 수 있는가. 탄 사람과 경영지원팀만 true. 끝난 운행도 같다. 나머지에게는 숫자만 보인다.
+export function canReadTrip(user, trip) {
+  return Boolean(user && trip) && (same(trip.driver_id, user.id) || canManageVehicles(user));
+}
+
+// 돌아온 계기판을 적거나 고칠 수 있는가. 볼 수 있는 사람과 같다: 탄 사람과, 대신 적는 경영지원팀.
+export const canWriteTrip = canReadTrip;
+
 // 운영 화면(매일 도는 백업의 상태, 버전과 멈춤, 오류)을 볼 수 있는가. roles 에 operator 가 있을 때만 true. 시스템 관리자라고 보이지 않는다.
 export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));
