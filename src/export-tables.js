@@ -99,6 +99,7 @@ export const TABLE_NOTES = {
   items: '품목',
   item_costs: '품목의 원가',
   item_prices: '품목의 판매가',
+  partner_prices: '거래처 하나와 품목 하나에 약속한 값과 그 기간. 그만 쓴 것도 까닭과 함께 있다',
   warehouses: '창고',
   partners: '거래처',
   stock_entries: '재고가 들어오고 나간 줄',

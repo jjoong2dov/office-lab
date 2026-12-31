@@ -72,6 +72,7 @@ import { paymentRoutes } from './routes/payments.js';
 import { purchaseRoutes } from './routes/purchases.js';
 import { payableRoutes } from './routes/payables.js';
 import { priceRoutes } from './routes/prices.js';
+import { dealRoutes } from './routes/deals.js';
 import { lotRoutes } from './routes/lots.js';
 import { marginRoutes } from './routes/margins.js';
 import { countRoutes } from './routes/counts.js';
@@ -194,6 +195,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(purchaseRoutes(pool));
   app.use(payableRoutes(pool));
   app.use(priceRoutes(pool));
+  app.use(dealRoutes(pool));
   app.use(lotRoutes(pool));
   app.use(marginRoutes(pool));
   app.use(countRoutes(pool));

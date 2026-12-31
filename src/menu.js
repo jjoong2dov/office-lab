@@ -42,6 +42,7 @@ export const MENU = [
   { key: 'purchases', label: '발주', href: '/purchases' },
   { key: 'bills', label: '줄 돈', href: '/bills', visible: canReadPayables },
   { key: 'prices', label: '가격표', href: '/prices', visible: canSeePrice },
+  { key: 'deals', label: '약속한 값', href: '/deals', visible: canSeePrice },
   { key: 'items', label: '품목', href: '/items' },
   { key: 'stock', label: '재고', href: '/stock' },
   { key: 'counts', label: '재고 조사', href: '/counts', visible: canReadCounts },

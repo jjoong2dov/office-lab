@@ -32,7 +32,7 @@ export async function todayInSeoul(db) {
 
 // ── 읽기 ─────────────────────────────────────
 // 품목을 지울 수 있는지, 코드·단위를 바꿀 수 있는지는 이 함수로만 묻는다.
-// 판매가나 원가가 있는 것도 거래로 본다. 단위 하나의 값이라 단위가 바뀌면 뜻이 달라진다.
+// 판매가나 원가, 거래처에 약속한 값(77편)이 있는 것도 거래로 본다. 단위 하나의 값이라 단위가 바뀌면 뜻이 달라진다.
 export async function itemHasHistory(db, itemId) {
   return (await db.query(
     `SELECT EXISTS (SELECT 1 FROM stock_entries WHERE item_id = $1)
@@ -41,7 +41,8 @@ export async function itemHasHistory(db, itemId) {
          OR EXISTS (SELECT 1 FROM stock_count_lines WHERE item_id = $1)
          OR EXISTS (SELECT 1 FROM item_costs WHERE item_id = $1)
          OR EXISTS (SELECT 1 FROM item_prices WHERE item_id = $1)
-         OR EXISTS (SELECT 1 FROM quote_lines WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
+         OR EXISTS (SELECT 1 FROM quote_lines WHERE item_id = $1)
+         OR EXISTS (SELECT 1 FROM partner_prices WHERE item_id = $1) AS yes`, [itemId])).rows[0].yes;
 }
 
 // 품목마다 { 창고 번호: 수량 }. 기록이 없는 품목과 창고는 없다.

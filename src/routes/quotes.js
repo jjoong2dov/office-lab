@@ -1,6 +1,7 @@
 // 견적 화면 (67편). 보는 것은 영업팀과 경영지원팀(canReadQuotes), 만들고 고치고 보내는 것은 영업팀(canManageQuotes)이다.
 // 응답 순서: 404(볼 수 없음, 없는 번호) → 403 → 400 → 409. 거부된 저장은 여기서 denied 로 남긴다.
 // 금액은 저장된 것을 그대로 그린다. 셈하는 곳은 quote-calc.js 하나다.
+// 단가 칸을 채우는 것(fill_prices)은 partner-prices.js 의 fillRows 다. 빈 칸에만 넣고 저장하지 않는다 (77편).
 import crypto from 'node:crypto';
 import express from 'express';
 import { requireLogin } from '../auth.js';
@@ -8,14 +9,16 @@ import { record } from '../audit.js';
 import { currentPrices } from '../costs.js';
 import { listPartners, selectableItems } from '../items.js';
 import { LINES_MAX, OrderError, PRICE_MAX, isKey } from '../orders.js';
+import { fillRows, priceBook } from '../partner-prices.js';
 import { canApproveQuote, canManageOrders, canManageQuotes, canReadQuotes, canSendBackQuote } from '../policy.js';
 import {
   AGREED_HOW, AGREED_NOTE_MAX, BACK_REASON_MAX, DISCOUNT_FREE, DISCOUNT_MAX, QUOTE_ACTS, QUOTE_STATUS, VALID_DAYS, WORDS_MAX,
   canOrder, createQuote, editQuote, isOpenVersion, listQuotes, loadQuote, needsApproval, noOrderText, orderQuote,
 } from '../quotes.js';
-import { QTY_MAX, todayInSeoul } from '../stock.js';
+import { QTY_MAX } from '../stock.js';
 import { TaskError } from '../tasks.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
+import { FILL_NOTE, NO_PARTNER_TEXT, TWICE_TEXT, differsText, priceFromText } from './deals.js';
 
 const FORM_FIELDS = ['partner', 'valid_until', 'discount', 'words', 'submit_key'];
 // 요청에서 쓰는 칸만, 글자 하나인 것만 읽는다.
@@ -81,23 +84,30 @@ ${quotes.map(row).join('\n')}
   });
 
   // ── 적는 칸. 새로 만들 때(quote 없음)와 고칠 때가 같다 ──
-  async function formPage(req, { values, rows, error = '', quote = null, version = null }) {
-    const [partners, items, prices, today] = await Promise.all([listPartners(pool), selectableItems(pool), currentPrices(pool, req.user), todayInSeoul(pool)]);
+  // fill 이면 빈 단가 칸을 채워 보여 준다. 그때 rev 는 화면이 갖고 있던 것 그대로다. 지금 것으로 바꾸면 그사이 바뀐 것을 모르고 덮어쓴다.
+  async function formPage(req, { values, rows: sent, error = '', quote = null, version = null, fill = false }) {
+    const wasSent = quote !== null && quote.versions.some((v) => !isOpenVersion(v));
+    const [partners, items, book] = await Promise.all([
+      listPartners(pool), selectableItems(pool), priceBook(pool, req.user, wasSent ? quote.partner_id : values.partner)]);
+    const { today, prices } = book;
+    const rows = fillRows(sent, book, { fill });
+    const marks = version === null || version.status === 'draft';   // '다름' 은 적는 중인 차수에만
+    const twice = Number(values.discount) > 0 && rows.some((v) => v.deal !== null && v.deal.price === Number(v.price));
     const customers = partners.filter((p) => p.id === quote?.partner_id || (p.stopped_at === null && p.kind !== 'supplier'));
     const itemOptions = items.map((i) => [i.id, `${i.code} ${i.name} (${i.unit})${prices.has(i.id) ? ` · ${num(prices.get(i.id))}원` : ''}`]);
     // 이 차수에 이미 있던 품목은 그사이 사용 중지됐어도 그대로 둘 수 있다.
     for (const l of version?.lines ?? []) if (!items.some((i) => i.id === l.item_id)) itemOptions.push([l.item_id, `${l.code} ${l.item_name} (${l.unit}) · 사용 중지`]);
-    const wasSent = quote !== null && quote.versions.some((v) => !isOpenVersion(v));
     const closed = version !== null && !isOpenVersion(version);
     const row = (v, i) => {
       const n = i + 1;
-      return `<tr><td data-label="품목"><select name="item_${n}" aria-label="${n}번째 줄 품목">${choose}${options(itemOptions, v.item)}</select></td>
+      const differs = marks && v.price.trim() !== '' ? differsText(v.deal, Number(v.price)) : '';
+      return `<tr data-price-from="${v.from}"><td data-label="품목"><select name="item_${n}" aria-label="${n}번째 줄 품목">${choose}${options(itemOptions, v.item)}</select></td>
 <td data-label="수량"><input type="number" name="qty_${n}" value="${esc(v.qty)}" min="1" max="${QTY_MAX}" step="1" aria-label="${n}번째 줄 수량"></td>
-<td data-label="단가(원)"><input type="number" name="price_${n}" value="${esc(v.price)}" min="1" max="${PRICE_MAX}" step="1" aria-label="${n}번째 줄 단가"></td></tr>`;
+<td data-label="단가(원)"><input type="number" name="price_${n}" value="${esc(v.price)}" min="1" max="${PRICE_MAX}" step="1" aria-label="${n}번째 줄 단가">${priceFromText(v, today, { asked: fill && book.partnerId !== null })}${differs}</td></tr>`;
     };
     const title = quote ? `${quote.quote_no} ${version.ver}차 고치기` : '견적 만들기';
     const hiddenCells = quote
-      ? `<input type="hidden" name="ver" value="${version.ver}"><input type="hidden" name="rev" value="${version.rev}" autocomplete="off">`
+      ? `<input type="hidden" name="ver" value="${version.ver}"><input type="hidden" name="rev" value="${fill ? esc(values.rev) : version.rev}" autocomplete="off">`
       : `<input type="hidden" name="submit_key" value="${esc(isKey(values.submit_key) ? values.submit_key : crypto.randomUUID())}" autocomplete="off">`;
     // 한 번이라도 보낸 견적의 거래처는 바꿀 수 없다.
     const partnerCell = wasSent
@@ -108,6 +118,8 @@ ${quotes.map(row).join('\n')}
       body: `<p class="meta"><a href="/quotes">견적</a>${quote ? ` · <a href="/quotes/${quote.id}?ver=${version.ver}">${esc(quote.quote_no)} ${version.ver}차의 지금 내용</a>` : ''}</p>
 <h1>${esc(title)}</h1>
 ${errorLine(error)}
+${fill && book.partnerId === null ? `<p class="notice">${NO_PARTNER_TEXT}</p>` : ''}
+${twice && !closed ? TWICE_TEXT : ''}
 ${version && ['asking', 'approved'].includes(version.status) ? `<p class="notice">지금 ‘${QUOTE_STATUS[version.status]}’ 입니다. 저장하면 바뀐 것이 없어도 적는 중으로 돌아가고, 확인은 없어집니다.</p>` : ''}
 <form class="card" method="post" action="${quote ? `/quotes/${quote.id}/edit` : '/quotes'}">${csrfField(req)}${hiddenCells}
 ${partnerCell}
@@ -116,6 +128,7 @@ ${partnerCell}
 <table class="cards lines"><thead><tr><th>품목 (지금 판매가)</th><th>수량</th><th>단가(원, 할인 전)</th></tr></thead><tbody>
 ${rows.map(row).join('\n')}
 </tbody></table>
+${closed ? '' : `<p><button class="btn ghost" name="fill_prices" value="1" formnovalidate>단가 넣기</button> <span class="meta">${FILL_NOTE}</span></p>`}
 <p class="meta">쓰지 않는 줄은 비워 둡니다. 저장하면 할인한 단가와 세금, 합계가 나옵니다. ${RULE_NOTE}</p>
 <label>거래처에 보일 말 <small>(${WORDS_MAX}자까지, 비워도 됩니다)</small> <textarea class="short" name="words" maxlength="${WORDS_MAX}">
 ${esc(values.words)}</textarea></label>
@@ -136,6 +149,7 @@ ${closed ? '<p class="notice">이 차수는 이제 고칠 수 없습니다. 적�
     }
     const values = pick(req.body, FORM_FIELDS);
     const rows = pickRows(req.body);
+    if (req.body?.fill_prices === '1') return res.send(await formPage(req, { values, rows, fill: true }));
     let id;
     try {
       id = await createQuote(pool, { values, rows, req });
@@ -221,7 +235,11 @@ ${open ? `<p class="notice">${open.ver}차를 적고 있습니다. 이 차수로
 
   async function quotePage(req, quote, v, { error = '', failed = null } = {}) {
     const last = quote.versions.at(-1);
-    const line = (l) => `<tr><td data-label="품목">${esc(l.item_name)} <span class="meta">${esc(l.code)}</span></td><td class="num" data-label="수량">${num(l.qty)}${esc(l.unit)}</td><td class="num" data-label="단가">${num(l.list_price)}원</td>
+    // 약속한 값과 견주는 것은 보내기 전까지다. '다름' 은 적는 중에만 붙이고, 또 할인되는 것은 확인하는 부서장도 보게 보내기 전까지 알린다.
+    const book = isOpenVersion(v) ? await priceBook(pool, req.user, quote.partner_id) : null;
+    const dealOf = (l) => book?.choose(l.item_id).deal ?? null;
+    const twice = v.discount > 0 && v.lines.some((l) => dealOf(l)?.price === l.list_price);
+    const line = (l) => `<tr><td data-label="품목">${esc(l.item_name)} <span class="meta">${esc(l.code)}</span></td><td class="num" data-label="수량">${num(l.qty)}${esc(l.unit)}</td><td class="num" data-label="단가">${num(l.list_price)}원${v.status === 'draft' ? differsText(dealOf(l), l.list_price) : ''}</td>
 <td class="num" data-label="할인한 단가">${num(l.unit_price)}원</td><td class="num" data-label="금액">${num(l.amount)}원</td></tr>`;
     const history = (x) => `<li>${x.ver === v.ver ? `<b>${x.ver}차</b>` : `<a href="/quotes/${quote.id}?ver=${x.ver}">${x.ver}차</a>`} ${statusTag(x)} ${num(x.total)}원 · ${x.sent_on ? `${x.sent_on} 에 보냄 (${esc(x.sender)} 기록)` : '아직 보내지 않음'}${x.ver > 1 ? ` · <a href="/quotes/${quote.id}/compare?a=${x.ver - 1}&amp;b=${x.ver}">${x.ver - 1}차와 견주기</a>` : ''}</li>`;
     return layout(req, {
@@ -230,6 +248,7 @@ ${open ? `<p class="notice">${open.ver}차를 적고 있습니다. 이 차수로
 <h1>${esc(quote.quote_no)} · ${v.ver}차 ${statusTag(v)}${expiredTag(v)}</h1>
 ${errorLine(error)}
 ${v.status === 'replaced' ? `<p class="notice">새 차수가 있습니다. 이 차수는 보낸 때 그대로의 기록입니다. <a href="/quotes/${quote.id}">${last.ver}차 보기</a></p>` : ''}
+${twice ? TWICE_TEXT : ''}
 ${v.status === 'draft' && v.back_reason ? `<p class="notice">부서장이 돌려보낸 까닭: ${esc(v.back_reason)}</p>` : ''}
 <section class="card" data-ver="${v.ver}" data-status="${v.status}" data-supply="${v.supply}" data-tax="${v.tax}" data-total="${v.total}">
 <dl class="fields"><dt>거래처</dt><dd>${esc(v.partner_name)}</dd><dt>유효 날짜</dt><dd>${v.valid_until} 까지${expiredTag(v)}</dd><dt>할인</dt><dd>${v.discount}%</dd>
@@ -270,6 +289,11 @@ ${actions(req, quote, v, failed)}
   r.post('/quotes/:id/edit', async (req, res) => {
     const values = pick(req.body, [...FORM_FIELDS, 'ver', 'rev']);
     const rows = pickRows(req.body);
+    if (req.body?.fill_prices === '1' && canManageQuotes(req.user)) {
+      // 고칠 수 없는 차수면 아래로 내려간다. 저장할 때와 같은 까닭으로 거절되고 아무것도 저장되지 않는다.
+      const v = versionOf(req.quote, values.ver);
+      if (v && isOpenVersion(v)) return res.send(await formPage(req, { values, rows, quote: req.quote, version: v, fill: true }));
+    }
     try {
       await editQuote(pool, { quoteId: req.quote.id, values, rows, req });
     } catch (e) {
