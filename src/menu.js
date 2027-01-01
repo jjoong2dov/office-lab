@@ -4,7 +4,7 @@
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { hiddenBy } from './features.js';
 import { canSeeOverview } from './overview.js';
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats, canManageTaxRecords, canSeeLotChecks, canSeeAccountChanges } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canSeeHandbook, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats, canManageTaxRecords, canSeeLotChecks, canSeeAccountChanges } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -80,6 +80,7 @@ export const MENU = [
   { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers, count: 'roles' },   // 숫자는 살펴볼 역할
   { key: 'audit', label: '기록', href: '/audit', visible: canReadAudit },
   { key: 'ops', label: '운영', href: '/ops/backups', visible: canSeeOps, count: 'backups' },   // 숫자는 마지막 백업 성공이 늦었으면 1, 더하기 새 오류의 수
+  { key: 'handbook', label: '맡길 때 볼 한 장', href: '/handbook', visible: canSeeHandbook },
   { key: 'exports', label: '자료 꺼내기', href: '/exports', visible: canExport },
 ];
 

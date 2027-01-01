@@ -1000,6 +1000,12 @@ export function canSeeOps(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('operator'));
 }
 
+// 맡길 때 볼 한 장(100편)을 보고, 글을 쓰고, 해 봄을 적을 수 있는가. 운영 담당과 시스템 관리자. 아니면 없는 주소와 같은 404 다.
+// 시스템 관리자에게 열리는 것은 이 한 장뿐이다. 다른 운영 화면은 위의 canSeeOps 가 정한다.
+export function canSeeHandbook(user) {
+  return canSeeOps(user) || canManageUsers(user);
+}
+
 // 업무 자료를 한 묶음으로 꺼낼 수 있는가 (65편). roles 에 exporter 가 있을 때만 true. 시스템 관리자라고 되지 않는다.
 export function canExport(user) {
   return Boolean(user && Array.isArray(user.roles) && user.roles.includes('exporter'));

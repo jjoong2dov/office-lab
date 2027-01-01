@@ -218,6 +218,8 @@ export const TABLE_NOTES = {
   // 시스템
   features: '끌 수 있는 업무와 지금 켜져 있는지. off 여도 그 업무의 자료는 지우지 않아 이 묶음에 그대로 있다 (화면에서는 시스템 관리자만 까닭을 본다)',
   feature_events: '업무를 켜고 끈 이력과 그 까닭 (화면에서는 시스템 관리자만 본다)',
+  handbook_notes: '맡길 때 볼 다섯 가지 일마다 적어 둔 글. item 은 start(켜고 끄기), pause(입력 멈추기와 열기), backup(백업 보기), error(오류 번호로 찾기), rollback(되돌리기)이다. version 이 가장 높은 것이 지금 글이고 나머지는 앞 글이다 (화면에서는 운영 담당과 시스템 관리자만 본다)',
+  handbook_tries: '적어 둔 글을 보고 실제로 해 본 기록. note_id 는 그때 본 글, result 는 ok(됐다)나 stuck(막혔다), memo 는 어디서 막혔는지, app_version 은 그때 떠 있던 버전이다. 기록이 없다고 안 된다는 뜻은 아니다 (화면에서는 운영 담당과 시스템 관리자만 본다)',
   audit_events: '누가 언제 무엇을 했는지의 기록',
   backup_runs: '매일 도는 백업의 결과',
   restore_checks: '백업을 되살려 확인한 때',

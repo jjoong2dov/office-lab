@@ -126,6 +126,7 @@ import { workMonthRoutes } from './routes/work-months.js';
 import { payrollRoutes } from './routes/payroll.js';
 import { payslipRoutes } from './routes/payslips.js';
 import { opsRoutes } from './routes/ops.js';
+import { handbookRoutes } from './routes/handbook.js';
 import { exportRoutes } from './routes/exports.js';
 import { notificationRoutes } from './routes/notifications.js';
 
@@ -290,6 +291,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(payrollRoutes(pool));
   app.use(payslipRoutes(pool));
   app.use(opsRoutes(pool, backups));
+  app.use(handbookRoutes(pool, backups));
   app.use(exportRoutes(pool, bundles, dir));
   app.use(notificationRoutes(pool));
   if (extraRoutes) app.use(extraRoutes);
