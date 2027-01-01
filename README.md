@@ -134,6 +134,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 84 | 고장 신고: 여러 명의 신고가 한 건으로 | `prompts/ep84.md` | `checks/ep84-faults.test.js` | 공개 예정 |
 | 85 | 방문 손님: 나간 확인이 빠진 것만 | `prompts/ep85.md` | `checks/ep85-visits.test.js` | 공개 예정 |
 | 86 | 재직증명서: 번호로 낸 기록을 확인한다 | `prompts/ep86.md` | `checks/ep86-certificates.test.js` | 공개 예정 |
+| 87 | 날짜 모으기: 안 되는 날부터 빠진다 | `prompts/ep87.md` | `checks/ep87-date-polls.test.js` | 공개 예정 |
 
 ## 구조
 
