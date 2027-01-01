@@ -53,6 +53,7 @@ export const MENU = [
   { key: 'tax-records', label: '세금계산서 기록', href: '/tax-records', visible: canManageTaxRecords, count: 'tax' },   // 숫자는 끊었는지 확인할 것과 금액이 다른 것
   { key: 'price-checks', label: '값 비교', href: '/price-checks' },
   { key: 'purchases', label: '발주', href: '/purchases' },
+  { key: 'arrivals', label: '들어올 물건', href: '/arrivals', count: 'arrivals' },   // 숫자는 볼 것 가운데 아직 연락하지 않은 것
   { key: 'bills', label: '줄 돈', href: '/bills', visible: canReadPayables },
   { key: 'prices', label: '가격표', href: '/prices', visible: canSeePrice },
   { key: 'deals', label: '약속한 값', href: '/deals', visible: canSeePrice },

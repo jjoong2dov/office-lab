@@ -2,6 +2,7 @@
 // 무엇이 내 할 일인지는 여기서 정하지 않는다. 각 화면의 목록과 메뉴의 숫자가 쓰는 함수를 그대로 부른다.
 import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
+import { listMyArrivals } from './arrivals.js';
 import { listToReturn } from './assets.js';
 import { addDays } from './attendance.js';
 import { listToIssue } from './certificates.js';
@@ -230,6 +231,13 @@ async function loadTripCosts(db, user) {
   return (await listMyTripTodos(db, user)).map((t) => ({ id: t.id, title: `${t.trip_no} ${t.place}`, href: `/trips/${t.id}`, ...TRIP_TURNS[t.turn](t) }));
 }
 
+// 들어올 물건 (93편): 내가 만든 주문 가운데, 고객에게 들어올 날을 아직 알리지 않은 것. 거래처 이름은 넣지 않는다.
+async function loadArrivals(db, user) {
+  return (await listMyArrivals(db, user)).map((w) => ({
+    id: w.id, title: `${w.order_no} ${w.item_name}`, action: '고객에게 들어올 날 알리기', due: w.promised_on, since: w.since, waiting: null, href: `/arrivals#wait-${w.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // key 는 이름, 건수, 못 불러온 것을 나누는 값이고 없으면 kind 다. 회사 차와 출장비는 kind 가 둘 다 trip 이라 key 로 나눈다.
@@ -257,6 +265,7 @@ export const SOURCES = [
   { kind: 'tax', label: '세금계산서 기록', what: '끊었는지 확인하거나 금액이 다른 세금계산서 기록', href: '/tax-records', load: loadTax, visible: canManageTaxRecords },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'trip', key: 'trip-cost', label: '출장비', what: '적고 내거나 정산할 출장비', href: '/trips', load: loadTripCosts },
+  { kind: 'arrival', label: '들어올 물건', what: '고객에게 들어올 날을 알릴 주문', href: '/arrivals', load: loadArrivals },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourceKey = (s) => s.key ?? s.kind;

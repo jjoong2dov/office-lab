@@ -908,6 +908,27 @@ export function canReadPriceCheck(user, check) {
   return Boolean(check) && (isPriceCheckOwner(user, check) || canSeeAllPriceChecks(user));
 }
 
+// 들어올 물건(93편). 이 주문을 볼 수 있는가. 주문은 로그인한 직원 모두가 보므로(27편) 지금은 늘 true 다.
+// 주문을 보는 규칙이 생기면 여기를 바꾼다. 들어올 물건의 목록, 숫자, 저장이 모두 이것을 묻는다.
+export function canReadOrder(user, order) {
+  return Boolean(user && order);
+}
+
+// 발주에 들어올 날을 적을 수 있는가. 재고 담당만 true.
+export function canSetArrival(user) {
+  return canManageItems(user);
+}
+
+// 주문을 발주에 잇고, 약속한 날을 고치고, 연락함을 적을 수 있는가. 그 주문을 만든 사람(order_by)과 재고 담당만 true.
+export function canHandleWait(user, order) {
+  return Boolean(user && order) && (same(order.order_by, user.id) || canManageItems(user));
+}
+
+// 이은 것을 끊을 수 있는가. 이은 사람(created_by)과 재고 담당만 true. 주문을 만든 사람이어도 남이 이은 것은 못 끊는다.
+export function canUnlinkWait(user, wait) {
+  return Boolean(user && wait) && (same(wait.created_by, user.id) || canManageItems(user));
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

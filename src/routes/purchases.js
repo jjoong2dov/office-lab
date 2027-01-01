@@ -131,7 +131,7 @@ ${errorLine(error)}
 <table class="cards"><thead><tr><th>품목</th><th class="num">주문 수량</th><th class="num">받은 수량</th><th class="num">남은 수량</th></tr></thead><tbody>
 <tr ${numbers(p)}><td data-label="품목"><a href="/stock/${p.item_id}">${esc(p.item_name)}</a> <span class="meta">${esc(p.item_code)}</span></td><td class="num" data-label="주문 수량">${amount(p.qty)}</td><td class="num" data-label="받은 수량">${amount(p.received)}</td><td class="num" data-label="남은 수량"><b>${amount(p.remaining)}</b></td></tr>
 </tbody></table>
-<section class="card"><dl class="fields"><dt>거래처</dt><dd>${esc(p.partner_name)}</dd><dt>발주 날짜</dt><dd>${p.ordered_on}</dd><dt>결재 문서</dt><dd>${docLine}</dd>${p.requester ? `<dt>올린 사람</dt><dd>${esc(p.requester)}</dd>` : ''}
+<section class="card"><dl class="fields"><dt>거래처</dt><dd>${esc(p.partner_name)}</dd><dt>발주 날짜</dt><dd>${p.ordered_on}</dd><dt>들어올 날</dt><dd><a href="/arrivals/${p.id}">들어올 날과 기다리는 주문</a></dd><dt>결재 문서</dt><dd>${docLine}</dd>${p.requester ? `<dt>올린 사람</dt><dd>${esc(p.requester)}</dd>` : ''}
 ${seesCost ? `<dt>단가</dt><dd>${num(p.unit_price)}원</dd><dt>금액</dt><dd>${num(p.unit_price * p.qty)}원 <span class="meta">세금은 넣지 않은 금액입니다.</span></dd>` : '<dt>단가와 금액</dt><dd><span class="meta">볼 권한이 없습니다</span></dd>'}
 ${open ? '' : `<dt>끝난 때</dt><dd>${fmtDate(p.closed_at)}</dd>`}${p.close_reason ? `<dt>마무리한 이유</dt><dd>${esc(p.close_reason)} <span class="meta">${esc(p.closer)}</span></dd>` : ''}</dl></section>
 <section class="card"><h2>입고 기록</h2>
