@@ -141,6 +141,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 91 | 출장비 정산: 쓴 돈과 인정한 돈을 나눠 센다 | `prompts/ep91.md` | `checks/ep91-trips.test.js` | 공개 예정 |
 | 92 | 견적 비교: 배송비와 도착일까지 같은 줄에 | `prompts/ep92.md` | `checks/ep92-price-checks.test.js` | 공개 예정 |
 | 93 | 들어올 물건: 약속한 날을 넘길 주문부터 | `prompts/ep93.md` | `checks/ep93-arrivals.test.js` | 공개 예정 |
+| 94 | 같은 묶음 찾기: 나간 출하와 거래처 | `prompts/ep94.md` | `checks/ep94-lot-checks.test.js` | 공개 예정 |
 
 ## 구조
 
