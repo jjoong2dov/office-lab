@@ -36,6 +36,7 @@
     "sample:faults": "node scripts/sample-faults.js",
     "sample:visits": "node scripts/sample-visits.js",
     "sample:certs": "node scripts/sample-certs.js",
+    "sample:polls": "node scripts/sample-polls.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",

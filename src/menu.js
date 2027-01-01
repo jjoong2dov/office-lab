@@ -11,6 +11,7 @@ export const MENU = [
   { key: 'tasks', label: '업무 요청', href: '/tasks', count: 'tasks' },   // 숫자는 지금 내 차례인 일
   { key: 'routines', label: '매달 하는 일', href: '/routines' },
   { key: 'meetings', label: '회의', href: '/meetings' },
+  { key: 'polls', label: '날짜 모으기', href: '/polls', count: 'polls' },   // 숫자는 내가 아직 답 안 한 것
   { key: 'courses', label: '교육', href: '/courses' },
   { key: 'parcels', label: '택배', href: '/parcels', count: 'parcels' },   // 숫자는 내가 받을 것 (둔 곳에 있는 것과 다른 사람이 가지고 있는 것)
   { key: 'memos', label: '전화 메모', href: '/memos', count: 'memos' },   // 숫자는 내가 다시 걸 것 (대신 챙길 차례가 된 것 포함)

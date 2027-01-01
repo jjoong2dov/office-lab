@@ -6,6 +6,7 @@ import { listToReturn } from './assets.js';
 import { listToIssue } from './certificates.js';
 import { STATES, listContracts } from './contracts.js';
 import { listMyNews } from './courses.js';
+import { listMyPolls } from './date-polls.js';
 import { readWithin } from './db.js';
 import { listMyDrinks } from './drinks.js';
 import { SYMPTOMS, listMyFaults, machineText } from './faults.js';
@@ -177,6 +178,17 @@ async function loadCertificates(db, user) {
   }));
 }
 
+// 날짜 모으기 (87편): 내가 아직 답 안 한 것과, 내가 열어서 이제 날짜를 정할 것. 누가 언제 안 되는지는 넣지 않는다.
+async function loadPolls(db, user) {
+  return (await listMyPolls(db, user)).map((p) => {
+    const asked = p.turn === 'answer';
+    return {
+      id: p.id, title: p.title, action: asked ? '날짜 답하기' : '날짜 정하기', due: asked ? p.closes_on : null,
+      since: p.since, waiting: asked && p.created_by !== Number(user.id) ? p.owner_name : null, href: `/polls/${p.id}`,
+    };
+  });
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -197,6 +209,7 @@ export const SOURCES = [
   { kind: 'fault', label: '고장 신고', what: '고쳤다는 것을 확인하거나 살펴볼 고장', href: '/faults', load: loadFaults },
   { kind: 'visit', label: '방문 손님', what: '오늘 올 손님과 나간 확인이 빠진 방문', href: '/visits', load: loadVisits },
   { kind: 'cert', label: '증명서', what: '내줄 재직증명서', href: '/certificates?box=all', load: loadCertificates, visible: canManageCertificates },
+  { kind: 'poll', label: '날짜 모으기', what: '답하거나 정할 회의 날짜', href: '/polls', load: loadPolls },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
