@@ -795,6 +795,26 @@ export function canReadVisit(user, visit) {
 // 취소할 수 있는가. 볼 수 있는 사람과 같다: 적은 사람, 만날 사람, 경영지원팀.
 export const canCancelVisit = canReadVisit;
 
+// 재직증명서(86편)를 모두 볼 수 있는가. 경영지원팀만 true. 신청은 재직자 누구나 자기 것만 되므로 따로 묻지 않는다.
+export function canManageCertificates(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 증명서를 볼 수 있는가. 본인과 경영지원팀만 true. 아니면 없는 주소와 같은 404 다.
+export function canReadCertificate(user, cert) {
+  return Boolean(user && cert) && (same(cert.user_id, user.id) || canManageCertificates(user));
+}
+
+// 내주고, 돌려보내고, 취소할 수 있는가. 경영지원팀만 true 이고 본인 것은 false.
+export function canIssueCertificate(user, cert) {
+  return Boolean(cert) && canManageCertificates(user) && !same(cert.user_id, user.id);
+}
+
+// 신청을 거둘 수 있는가. 본인만 true.
+export function canWithdrawCertificate(user, cert) {
+  return Boolean(user && cert) && same(cert.user_id, user.id);
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

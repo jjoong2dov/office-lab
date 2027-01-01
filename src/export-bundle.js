@@ -21,11 +21,13 @@ export const LEFT_OUT = {
     password_resets: '비밀번호를 다시 정하는 번호의 해시가 있다',
     login_pauses: '틀린 로그인의 수이고 곧 지워진다',
     app_secrets: '앱만 알아야 하는 비밀 값이다',
+    certificate_tries: '증명서 확인 화면에서 틀린 사람의 인터넷 주소이고 하루가 지나면 지워진다',
     error_reports: '그때 그 서버의 오류 기록이라 업무 자료가 아니다',
     people_import_rows: '올려 둔 명단의 미리 보기라 아직 직원 자료가 아니고 곧 지워진다',
   },
   columns: {
     'users.password_hash': '비밀번호의 해시다',
+    'certificates.code': '증명서를 확인하는 글자다. 번호와 함께 새면 누구나 낸 기록을 볼 수 있다',
   },
 };
 

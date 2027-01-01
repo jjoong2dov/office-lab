@@ -3,6 +3,7 @@
 import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
 import { listToReturn } from './assets.js';
+import { listToIssue } from './certificates.js';
 import { STATES, listContracts } from './contracts.js';
 import { listMyNews } from './courses.js';
 import { readWithin } from './db.js';
@@ -14,7 +15,7 @@ import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { listMyCalls } from './phone-memos.js';
-import { canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { canManageCertificates, canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { BOXES, listTasks } from './tasks.js';
@@ -169,6 +170,13 @@ async function loadVisits(db, user) {
   });
 }
 
+// 재직증명서 (86편): 경영지원팀이 내주거나 돌려보낼 신청. 본인 것은 다른 사람이 하므로 나오지 않는다.
+async function loadCertificates(db, user) {
+  return (await listToIssue(db, user)).map((c) => ({
+    id: c.id, title: '재직증명서 신청', action: '내주기', due: null, since: c.created_at, waiting: c.owner_name, href: `/certificates/${c.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -188,6 +196,7 @@ export const SOURCES = [
   { kind: 'drink', label: '커피 주문', what: '고르거나 주문할 커피와 바뀐 내 커피', href: '/drinks', load: loadDrinks },
   { kind: 'fault', label: '고장 신고', what: '고쳤다는 것을 확인하거나 살펴볼 고장', href: '/faults', load: loadFaults },
   { kind: 'visit', label: '방문 손님', what: '오늘 올 손님과 나간 확인이 빠진 방문', href: '/visits', load: loadVisits },
+  { kind: 'cert', label: '증명서', what: '내줄 재직증명서', href: '/certificates?box=all', load: loadCertificates, visible: canManageCertificates },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];

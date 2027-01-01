@@ -23,6 +23,7 @@ import { withParcels } from './parcels.js';
 import { withDrinks } from './drinks.js';
 import { withFaults } from './faults.js';
 import { withVisits } from './visits.js';
+import { tryDropOldTries } from './certificates.js';
 import { tryForgetMemos, withMemos } from './phone-memos.js';
 import { tryForget, withRepairs } from './repairs.js';
 import { withReorder } from './reorder.js';
@@ -51,6 +52,7 @@ import { phoneMemoRoutes } from './routes/phone-memos.js';
 import { drinkRoutes } from './routes/drinks.js';
 import { faultRoutes } from './routes/faults.js';
 import { visitRoutes } from './routes/visits.js';
+import { certificateRoutes } from './routes/certificates.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -128,6 +130,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   makeAtStart(pool);   // 꺼져 있던 동안의 매달 하는 일 (71편). 기다리지 않는다
   tryForget(pool);   // 돌려준 지 오래된 수리 접수의 이름 지우기 (76편). 기다리지 않는다
   tryForgetMemos(pool);   // 끝난 지 오래된 전화 메모의 글 지우기 (82편). 기다리지 않는다
+  tryDropOldTries(pool);   // 증명서 확인 화면에서 틀린 지 하루가 지난 것 지우기 (86편). 기다리지 않는다
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId);   // 요청마다 번호를 붙인다. 기록(audit_events)의 request_id 가 된다.
@@ -189,6 +192,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(drinkRoutes(pool));
   app.use(faultRoutes(pool));
   app.use(visitRoutes(pool));
+  app.use(certificateRoutes(pool));   // 로그인 없이 열리는 /verify 도 여기에 있다
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

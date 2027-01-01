@@ -35,6 +35,7 @@
     "sample:drinks": "node scripts/sample-drinks.js",
     "sample:faults": "node scripts/sample-faults.js",
     "sample:visits": "node scripts/sample-visits.js",
+    "sample:certs": "node scripts/sample-certs.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
