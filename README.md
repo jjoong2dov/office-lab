@@ -146,6 +146,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 96 | 횟수권: 쓴 기록으로 남은 횟수를 센다 | `prompts/ep96.md` | `checks/ep96-passes.test.js` | 공개 예정 |
 | 97 | 자주 묻는 답: 오래된 것부터 다시 확인 | `prompts/ep97.md` | `checks/ep97-faqs.test.js` | 공개 예정 |
 | 98 | 쓰는 업무만 켜기: 메뉴와 주소를 함께 닫는다 | `prompts/ep98.md` | `checks/ep98-features.test.js` | 공개 예정 |
+| 99 | 불편 모음: 사람이 묶고, 적은 사람에게 답한다 | `prompts/ep99.md` | `checks/ep99-feedback.test.js` | 공개 예정 |
 
 ## 구조
 
