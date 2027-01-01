@@ -138,6 +138,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 88 | 도장 쓴 기록: 허락한 것과 찍은 것을 맞춘다 | `prompts/ep88.md` | `checks/ep88-stamps.test.js` | 공개 예정 |
 | 89 | 유료 계정 자리: 다시 볼 자리와 까닭 | `prompts/ep89.md` | `checks/ep89-seats.test.js` | 공개 예정 |
 | 90 | 세금계산서 기록 맞추기: 보낸 것과 적은 금액을 나란히 | `prompts/ep90.md` | `checks/ep90-tax-records.test.js` | 공개 예정 |
+| 91 | 출장비 정산: 쓴 돈과 인정한 돈을 나눠 센다 | `prompts/ep91.md` | `checks/ep91-trips.test.js` | 공개 예정 |
 
 ## 구조
 
