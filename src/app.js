@@ -24,6 +24,7 @@ import { withDrinks } from './drinks.js';
 import { withFaults } from './faults.js';
 import { withVisits } from './visits.js';
 import { withPolls } from './date-polls.js';
+import { withStamps } from './stamps.js';
 import { tryDropOldTries } from './certificates.js';
 import { tryForgetMemos, withMemos } from './phone-memos.js';
 import { tryForget, withRepairs } from './repairs.js';
@@ -55,6 +56,7 @@ import { faultRoutes } from './routes/faults.js';
 import { visitRoutes } from './routes/visits.js';
 import { certificateRoutes } from './routes/certificates.js';
 import { datePollRoutes } from './routes/date-polls.js';
+import { stampRoutes } from './routes/stamps.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -171,6 +173,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withFaults(pool));   // 메뉴의 고장 신고 옆 숫자
   app.use(withVisits(pool));   // 메뉴의 방문 손님 옆 숫자
   app.use(withPolls(pool));   // 메뉴의 날짜 모으기 옆 숫자
+  app.use(withStamps(pool));   // 메뉴의 도장 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
   app.use(withReorder(pool));   // 메뉴의 다시 주문할 것 옆 숫자
   app.use(withExpiry(pool));   // 메뉴의 곧 만료 옆 숫자
@@ -197,6 +200,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(visitRoutes(pool));
   app.use(certificateRoutes(pool));   // 로그인 없이 열리는 /verify 도 여기에 있다
   app.use(datePollRoutes(pool));
+  app.use(stampRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

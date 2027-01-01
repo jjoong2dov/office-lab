@@ -815,6 +815,43 @@ export function canWithdrawCertificate(user, cert) {
   return Boolean(user && cert) && same(cert.user_id, user.id);
 }
 
+// 도장(88편)의 담당인가. 경영지원팀만 true. 모두의 신청을 보고, 찍은 부수를 바로잡는다. 신청은 재직자 누구나 되므로 따로 묻지 않는다.
+// 지금 상태에서 되는 일인지는 stamps.js 가 따로 본다 (403 이 아니라 409).
+export function canManageStamps(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 이 신청을 한 사람인가. 고치고 그만두는 것은 이 사람만 한다.
+export function isStampOwner(user, stamp) {
+  return Boolean(user && stamp) && same(stamp.created_by, user.id);
+}
+
+// 우리 부서의 신청을 모아 볼 수 있는가. 부서장만 true.
+export function canSeeTeamStamps(user) {
+  return Boolean(user) && user.isHead === true;
+}
+
+// 신청 하나를 볼 수 있는가. 신청한 사람, 신청한 때 부서의 지금 부서장, 경영지원팀만 true. 아니면 없는 주소와 같은 404 다.
+export function canReadStamp(user, stamp) {
+  if (!user || !stamp) return false;
+  return isStampOwner(user, stamp) || canManageStamps(user) || (canSeeTeamStamps(user) && same(stamp.department_id, user.departmentId));
+}
+
+// 찍어도 된다고 확인하거나 돌려보낼 수 있는가. 경영지원팀만 true 이고 자기 신청은 false.
+export function canCheckStamp(user, stamp) {
+  return Boolean(stamp) && canManageStamps(user) && !isStampOwner(user, stamp);
+}
+
+// 찍었다고 적을 수 있는가. 신청한 사람과 경영지원팀만 true. 부서장은 아니다.
+export function canUseStamp(user, stamp) {
+  return Boolean(stamp) && (isStampOwner(user, stamp) || canManageStamps(user));
+}
+
+// 허락과 다른 것을 살펴본 것으로 할 수 있는가. 경영지원팀만 true 이고, 마지막으로 부수를 적은 사람은 false.
+export function canReviewStamp(user, stamp) {
+  return Boolean(stamp) && canManageStamps(user) && !same(stamp.counted_by, user.id);
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

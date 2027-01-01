@@ -19,6 +19,7 @@ export const MENU = [
   { key: 'faults', label: '고장 신고', href: '/faults', count: 'faults' },   // 숫자는 고쳤다는 것을 내가 확인할 것. 경영지원팀에게는 안 끝난 것
   { key: 'visits', label: '방문 손님', href: '/visits', count: 'visits' },   // 숫자는 내가 볼 수 있는 것 가운데 나간 확인이 빠진 것
   { key: 'certificates', label: '증명서', href: '/certificates' },
+  { key: 'stamps', label: '도장', href: '/stamps', count: 'stamps' },   // 숫자는 홈에 나오는 내 것 (확인할 것, 살펴볼 것, 찍고 적을 것)
   { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
   { key: 'requests', label: '승인 요청', href: '/requests' },
