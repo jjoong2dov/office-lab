@@ -1,6 +1,7 @@
-// 한 번에 찾기 (54편): 게시판 글과 자료실 문서. 읽기만 하고, 표를 따로 만들지 않는다.
+// 한 번에 찾기 (54편): 게시판 글과 자료실 문서, 자주 묻는 답(97편). 읽기만 하고, 표를 따로 만들지 않는다.
 // 볼 수 있는지는 찾는 SQL 의 WHERE 에 넣는다(policy.js 의 readableDept). 찾은 뒤에 거르면 건수가 볼 수 없는 것을 알려 준다.
 // 찾은 말은 어디에도 남기지 않는다. 오류의 글에도 넣지 않는다 (app.js 가 오류를 로그에 적는다).
+import { FAQ_SEARCH } from './faqs.js';
 import { readableDept } from './policy.js';
 
 export const QUERY_MAX = 50;
@@ -29,13 +30,14 @@ const pattern = (word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`;
 
 const result = (rows) => ({ total: Number(rows[0]?.total ?? 0), rows: rows.map(({ total, ...r }) => ({ ...r, id: Number(r.id) })) });
 
-// → { words, error, posts: { total, rows }, docs: { total, rows } }. total 은 볼 수 있는 것 모두, rows 는 앞의 ROWS_MAX 건이다.
+// → { words, error, posts: { total, rows }, docs: { total, rows }, faqs: { total, rows } }. total 은 볼 수 있는 것 모두, rows 는 앞의 ROWS_MAX 건이다.
 // posts 의 줄: id, title, body(공지면 가장 최근 버전), board_name, created_at
 // docs 의 줄: id, version, title, purpose, file_name, created_at(파일을 올린 때), past(지난 파일), stopped(그만 쓴 문서).
 //   history 가 아니면 지금 쓰는 파일만 본다. history 면 파일 하나(버전)가 한 줄이다.
+// faqs 의 줄: id, question, body, from_on. 재직자 모두가 보고, history 와 상관없이 지금 답만 본다.
 export async function search(db, user, q, { history = false } = {}) {
   const { words, error } = readWords(q);
-  if (!words.length) return { words, error, posts: result([]), docs: result([]) };
+  if (!words.length) return { words, error, posts: result([]), docs: result([]), faqs: result([]) };
   const params = [user.departmentId, ...words.map(pattern)];
 
   const body = 'coalesce(n.body, p.body)';
@@ -57,7 +59,13 @@ export async function search(db, user, q, { history = false } = {}) {
         ${history ? '' : `AND d.stopped_at IS NULL AND NOT ${past}`}
       ORDER BY (${hasAll(words, 'd.title')}) DESC, f.created_at DESC, d.id DESC, f.version DESC LIMIT ${ROWS_MAX}`, params);
 
-  return { words, error, posts: result(posts.rows), docs: result(docs.rows) };
+  // 부서가 없는 것은 모두에게 보인다는 같은 조건을 쓴다
+  const faqs = await db.query(
+    `SELECT q.id, q.question, q.body, q.from_on, count(*) OVER () AS total FROM (${FAQ_SEARCH}) q
+      WHERE ${readableDept('NULL::bigint', '$1')} AND ${hasAll(words, 'q.question', 'q.body')}
+      ORDER BY (${hasAll(words, 'q.question')}) DESC, q.sort_on DESC, q.id DESC LIMIT ${ROWS_MAX}`, params);
+
+  return { words, error, posts: result(posts.rows), docs: result(docs.rows), faqs: result(faqs.rows) };
 }
 
 // ── 자른 글과 표시. DB 를 쓰지 않는다. HTML 은 만들지 않는다 ─────────────────

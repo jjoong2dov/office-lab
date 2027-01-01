@@ -36,7 +36,7 @@ export function layout(req, { title, active = '', find = '', body }) {
 <body>
 ${pausedNotice(req.paused)}<header class="top">
   <a class="brand" href="/">예제상사 <small>사내 시스템</small></a>
-  ${u ? `<form id="find" class="find" method="get" action="/search" role="search"><input type="search" name="q" value="${esc(find)}" maxlength="${QUERY_MAX}" aria-label="게시판과 자료실에서 찾기" placeholder="게시판·자료실"><button>찾기</button></form>
+  ${u ? `<form id="find" class="find" method="get" action="/search" role="search"><input type="search" name="q" value="${esc(find)}" maxlength="${QUERY_MAX}" aria-label="게시판, 자료실, 자주 묻는 답에서 찾기" placeholder="게시판·자료실·답"><button>찾기</button></form>
   <nav class="alerts" aria-label="알림과 할 일"><a href="/notifications" title="읽지 않은 알림">알림 <span data-count="unread">${req.counts.unread}</span></a>
     <a href="/approvals?box=todo">결재할 문서 <span data-count="todo">${req.counts.todo}</span></a></nav>
 </header>

@@ -24,6 +24,7 @@ export const MENU = [
   { key: 'my-seats', label: '내 자리', href: '/my-seats', visible: hasOwnSeats },
   { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
+  { key: 'faqs', label: '자주 묻는 답', href: '/faqs', count: 'faqs' },   // 숫자는 내가 다시 확인할 것
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },
   { key: 'attendance', label: '출퇴근', href: '/attendance' },

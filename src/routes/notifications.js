@@ -3,7 +3,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { PROMISE_ALERT_DAYS, overduePromises } from '../contacts.js';
-import { canReadApproval, canDecideStep, canSeeLatePromises, displayTitle } from '../policy.js';
+import { canReadApproval, canDecideStep, canSeeLatePromises, displayTitle, ownsFaq } from '../policy.js';
 import { LIST_MAX, listNotifications, markReadUpTo } from '../notifications.js';
 import { layout, esc, fmtDate, csrfField } from '../views.js';
 
@@ -17,6 +17,10 @@ const isTask = (n) => n.kind === 'turn' || n.kind === 'handed';
 const isMyTurn = (user, n) => canDecideStep(user, n.doc) && n.doc.current_step === n.step_no;
 
 function sentence(user, n) {
+  if (n.faq_id !== null) {
+    const over = n.faq_status !== 'live' || !ownsFaq(user, { owner_id: n.faq_owner_id });
+    return `<a href="/faqs/${n.faq_id}">자주 묻는 답 "${esc(n.faq_question)}" — 맡은 사람이 됐습니다</a>${over ? ' <span class="tag gray">지금은 할 일이 아닙니다</span>' : ''}`;
+  }
   if (!canReadApproval(user, n.doc)) return '지금은 볼 수 없는 문서';
   const who = isTask(n) ? `${esc(n.doc.requester_name)}님의` : '내가 올린';
   const done = isTask(n) && !isMyTurn(user, n) ? ' <span class="tag gray">지금은 할 일이 아닙니다</span>' : '';

@@ -952,6 +952,31 @@ export function canSeePass(user, pass) {
   return Boolean(user && pass) && (same(pass.department_id, user.departmentId) || canSeeAllPasses(user));
 }
 
+// 자주 묻는 답(97편)을 맡고 있는가. 답을 고치고, 확인하고, 거두는 것은 이 사람만 한다. 보는 것과 적는 것, 말을 남기는 것은 재직자 누구나다.
+export function ownsFaq(user, faq) {
+  return Boolean(user && faq) && same(faq.owner_id, user.id);
+}
+
+// 맡은 사람이 퇴사한 질문을 챙기는가. 경영지원팀만 true.
+export function canAssignFaqs(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 맡은 사람을 바꿀 수 있는가. 맡은 사람이 스스로 넘기고, 퇴사했을 때만 경영지원팀이 정한다.
+export function canHandOverFaq(user, faq) {
+  return ownsFaq(user, faq) || (Boolean(faq?.owner_left) && canAssignFaqs(user));
+}
+
+// 질문을 내릴 수 있는가. 맡은 사람과 경영지원팀.
+export function canRetireFaq(user, faq) {
+  return ownsFaq(user, faq) || canAssignFaqs(user);
+}
+
+// '다른 것 같아요' 로 남긴 말과 누가 남겼는지를 볼 수 있는가. 남긴 사람, 맡은 사람, 경영지원팀. 나머지는 건수만 안다.
+export function canSeeFaqDoubt(user, faq, doubt) {
+  return Boolean(user && doubt) && (same(doubt.actor_id, user.id) || ownsFaq(user, faq) || canAssignFaqs(user));
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

@@ -39,6 +39,12 @@ export async function notifyHanded(client, { docId, stepNo, toUserId, actorId })
      ON CONFLICT DO NOTHING`, [toUserId, docId, stepNo]);
 }
 
+// 자주 묻는 답을 맡게 됐다 (97편): 새로 맡은 사람. 질문은 저장하지 않고 볼 때 읽는다.
+export async function notifyFaqOwner(client, { faqId, toUserId, actorId }) {
+  if (Number(toUserId) === Number(actorId)) return;
+  await client.query(`INSERT INTO notifications(user_id, kind, faq_id) VALUES ($1, 'faq', $2)`, [toUserId, faqId]);
+}
+
 // 위쪽의 숫자 두 개: { unread, todo }. todo 는 문서함과 같은 조건으로 센다.
 const COUNTS = {
   unread: '(SELECT count(*)::int FROM notifications n WHERE n.user_id = $1 AND n.read_at IS NULL)',
@@ -60,12 +66,13 @@ export function withCounts(pool) {
   };
 }
 
-// 내 알림 가운데 최근 것과 그 문서. 문서는 한 번에 읽고, 제목을 보여도 되는지는 화면이 policy.js 로 정한다.
+// 내 알림 가운데 최근 것과 그 문서(doc)나 질문(faq_*). 문서는 한 번에 읽고, 제목을 보여도 되는지는 화면이 policy.js 로 정한다.
 export async function listNotifications(db, user) {
   const { rows } = await db.query(
-    `SELECT id, kind, doc_id, step_no, created_at, read_at IS NULL AS unread
-       FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT ${LIST_MAX}`, [user.id]);
-  const docs = new Map((await docsByIds(db, [...new Set(rows.map((n) => n.doc_id))])).map((d) => [d.id, d]));
+    `SELECT n.id, n.kind, n.doc_id, n.step_no, n.created_at, n.read_at IS NULL AS unread,
+            n.faq_id, f.question AS faq_question, f.owner_id AS faq_owner_id, f.status AS faq_status
+       FROM notifications n LEFT JOIN faqs f ON f.id = n.faq_id WHERE n.user_id = $1 ORDER BY n.id DESC LIMIT ${LIST_MAX}`, [user.id]);
+  const docs = new Map((await docsByIds(db, [...new Set(rows.map((n) => n.doc_id).filter((v) => v !== null))])).map((d) => [d.id, d]));
   return rows.map((n) => ({ ...n, doc: docs.get(n.doc_id) }));
 }
 
@@ -73,6 +80,13 @@ export async function listNotifications(db, user) {
 export async function markDocRead(db, { userId, docId }) {
   const { rowCount } = await db.query(
     'UPDATE notifications SET read_at = now() WHERE user_id = $1 AND doc_id = $2 AND read_at IS NULL', [userId, docId]);
+  return rowCount > 0;
+}
+
+// 그 질문의 내 알림을 읽음으로 (97편). 바뀐 것이 있으면 true.
+export async function markFaqRead(db, { userId, faqId }) {
+  const { rowCount } = await db.query(
+    'UPDATE notifications SET read_at = now() WHERE user_id = $1 AND faq_id = $2 AND read_at IS NULL', [userId, faqId]);
   return rowCount > 0;
 }
 
