@@ -136,6 +136,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 86 | 재직증명서: 번호로 낸 기록을 확인한다 | `prompts/ep86.md` | `checks/ep86-certificates.test.js` | 공개 예정 |
 | 87 | 날짜 모으기: 안 되는 날부터 빠진다 | `prompts/ep87.md` | `checks/ep87-date-polls.test.js` | 공개 예정 |
 | 88 | 도장 쓴 기록: 허락한 것과 찍은 것을 맞춘다 | `prompts/ep88.md` | `checks/ep88-stamps.test.js` | 공개 예정 |
+| 89 | 유료 계정 자리: 다시 볼 자리와 까닭 | `prompts/ep89.md` | `checks/ep89-seats.test.js` | 공개 예정 |
 
 ## 구조
 
