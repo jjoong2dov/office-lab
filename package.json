@@ -39,6 +39,7 @@
     "sample:polls": "node scripts/sample-polls.js",
     "sample:stamps": "node scripts/sample-stamps.js",
     "sample:services": "node scripts/sample-services.js",
+    "sample:tax": "node scripts/sample-tax.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",

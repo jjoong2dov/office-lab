@@ -68,6 +68,7 @@ export const TABLE_NOTES = {
   services: '자리마다 값을 내는 프로그램. seats 는 산 자리 수, seat_price 는 한 자리의 한 달 값(원), owner_id 는 누구에게 물을지, changeable_on 은 자리를 줄일 수 있는 날, asked_at 은 마지막으로 물어본 때다 (화면에서는 경영지원팀만 본다)',
   service_seats: '프로그램의 자리를 누가 가졌는지. released_on 이 비었으면 아직 가진 것이다. last_used_on 과 never_used 는 본인이 답한 것이고, answered_at 이 비었으면 답이 없는 것이지 안 쓴다는 뜻이 아니다. kept_until 은 그대로 두기로 한 마지막 날, kept_why 는 그때 본 까닭이다 (화면에서는 본인과 경영지원팀만 본다)',
   service_events: '프로그램을 넣고, 고치고, 자리를 주고, 거두고, 물어보고, 답하고, 그대로 두기로 한 이력',
+  tax_records: '세금계산서를 끊었다고 사람이 적은 기록. 앱이 발행한 것이 아니다. supply 는 적은 공급가, vat 는 적은 세액(원), tail 은 번호 뒤 네 글자다. voided_at 이 있으면 잘못 적어 무른 것이다. 기록이 없는 출하가 끊지 않은 출하라는 뜻은 아니다 (화면에서는 경영지원팀만 본다)',
   vehicles: '회사 차와 처음 계기판, 사용 중지한 때',
   vehicle_trips: '회사 차 운행일지. prev_km 은 떠날 때 본 앞 기록의 끝이다 (화면에서는 탄 사람과 경영지원팀만 누가 어디에 갔는지 본다)',
   vehicle_trip_fixes: '돌아온 계기판을 고친 이력',

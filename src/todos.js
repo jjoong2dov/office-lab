@@ -16,12 +16,13 @@ import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { listMyCalls } from './phone-memos.js';
-import { canManageCertificates, canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { canManageCertificates, canManageTaxRecords, canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { listMySeatTodos } from './services.js';
 import { listMyStamps } from './stamps.js';
 import { BOXES, listTasks } from './tasks.js';
+import { listTaxTodos } from './tax-records.js';
 import { listMyLateTrips } from './vehicles.js';
 import { listMyVisits } from './visits.js';
 
@@ -210,6 +211,14 @@ async function loadSeats(db, user) {
   return (await listMySeatTodos(db, user)).map((s) => ({ id: s.id, due: null, waiting: null, ...SEAT_TURNS[s.turn](s) }));
 }
 
+// 세금계산서 기록 (90편): 보낸 지 오래됐는데 기록이 없는 것과 적은 금액이 다른 것. 번호는 출하의 것이다. 거래처 이름과 금액은 넣지 않는다.
+async function loadTax(db, user) {
+  return (await listTaxTodos(db, user)).map((s) => ({
+    id: s.id, title: `${Number(s.shipped_on.slice(5, 7))}월 ${Number(s.shipped_on.slice(8))}일에 보낸 출하: ${s.state === 'diff' ? '금액이 다름' : '끊었는지 확인 필요'}`,
+    action: '세금계산서 기록 확인', due: null, since: s.since, waiting: null, href: `/tax-records/${s.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
@@ -233,6 +242,7 @@ export const SOURCES = [
   { kind: 'poll', label: '날짜 모으기', what: '답하거나 정할 회의 날짜', href: '/polls', load: loadPolls },
   { kind: 'stamp', label: '도장', what: '확인하거나 살펴보거나 찍고 적을 도장', href: '/stamps', load: loadStamps },
   { kind: 'seat', label: '유료 프로그램', what: '마지막으로 쓴 날을 답하거나 살펴볼 유료 프로그램의 자리', href: '/my-seats', load: loadSeats },
+  { kind: 'tax', label: '세금계산서 기록', what: '끊었는지 확인하거나 금액이 다른 세금계산서 기록', href: '/tax-records', load: loadTax, visible: canManageTaxRecords },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];

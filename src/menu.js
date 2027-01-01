@@ -2,7 +2,7 @@
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { canSeeOverview } from './overview.js';
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats, canManageTaxRecords } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -49,6 +49,7 @@ export const MENU = [
   { key: 'margins', label: '판매차익', href: '/margins', visible: canSeeCost },
   { key: 'dues', label: '받을 돈', href: '/dues', visible: canReadDues },
   { key: 'payments', label: '입금', href: '/payments', visible: canReadDues },
+  { key: 'tax-records', label: '세금계산서 기록', href: '/tax-records', visible: canManageTaxRecords, count: 'tax' },   // 숫자는 끊었는지 확인할 것과 금액이 다른 것
   { key: 'purchases', label: '발주', href: '/purchases' },
   { key: 'bills', label: '줄 돈', href: '/bills', visible: canReadPayables },
   { key: 'prices', label: '가격표', href: '/prices', visible: canSeePrice },

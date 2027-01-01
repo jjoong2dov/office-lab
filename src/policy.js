@@ -866,6 +866,11 @@ export function hasOwnSeats(user) {
   return Boolean(user) && user.hasSeats === true;
 }
 
+// 세금계산서를 끊었다는 기록(90편)을 보고, 적고, 무를 수 있는가. 경영지원팀만 true. 적은 사람이 아니어도 무를 수 있다.
+export function canManageTaxRecords(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;
