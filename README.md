@@ -143,6 +143,7 @@ npm run check               # 확인 스크립트. 통과는 "적어 둔 확인 
 | 93 | 들어올 물건: 약속한 날을 넘길 주문부터 | `prompts/ep93.md` | `checks/ep93-arrivals.test.js` | 공개 예정 |
 | 94 | 같은 묶음 찾기: 나간 출하와 거래처 | `prompts/ep94.md` | `checks/ep94-lot-checks.test.js` | 공개 예정 |
 | 95 | 계좌 변경 확인: 알던 번호로 물은 것만 | `prompts/ep95.md` | `checks/ep95-account-changes.test.js` | 공개 예정 |
+| 96 | 횟수권: 쓴 기록으로 남은 횟수를 센다 | `prompts/ep96.md` | `checks/ep96-passes.test.js` | 공개 예정 |
 
 ## 구조
 
