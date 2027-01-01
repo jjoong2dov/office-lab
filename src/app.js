@@ -27,6 +27,7 @@ import { withPolls } from './date-polls.js';
 import { withStamps } from './stamps.js';
 import { withServices } from './services.js';
 import { withTaxRecords } from './tax-records.js';
+import { withAccountChanges } from './account-changes.js';
 import { withTrips } from './trips.js';
 import { withArrivals } from './arrivals.js';
 import { tryDropOldTries } from './certificates.js';
@@ -67,6 +68,7 @@ import { tripRoutes } from './routes/trips.js';
 import { priceCheckRoutes } from './routes/price-checks.js';
 import { arrivalRoutes } from './routes/arrivals.js';
 import { lotCheckRoutes } from './routes/lot-checks.js';
+import { accountChangeRoutes } from './routes/account-changes.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -186,6 +188,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withStamps(pool));   // 메뉴의 도장 옆 숫자
   app.use(withServices(pool));   // 메뉴의 유료 프로그램 옆 숫자와, 내 자리를 보일지
   app.use(withTaxRecords(pool));   // 메뉴의 세금계산서 기록 옆 숫자
+  app.use(withAccountChanges(pool));   // 메뉴의 계좌 변경 확인 옆 숫자
   app.use(withTrips(pool));   // 메뉴의 출장비 옆 숫자
   app.use(withArrivals(pool));   // 메뉴의 들어올 물건 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
@@ -221,6 +224,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(priceCheckRoutes(pool));
   app.use(arrivalRoutes(pool));
   app.use(lotCheckRoutes(pool));
+  app.use(accountChangeRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

@@ -3,6 +3,7 @@
 // 발주 단가는 원가라서 보이지 않는다. 견주는 데 필요한 합한 금액만 보인다.
 import crypto from 'node:crypto';
 import express from 'express';
+import { listPaymentWarnings } from '../account-changes.js';
 import { requireLogin } from '../auth.js';
 import { record } from '../audit.js';
 import { listPartners } from '../items.js';
@@ -11,7 +12,7 @@ import {
   BANK_REF_MAX, BILL_AMOUNT_MAX, BILL_NO_MAX, PAYOUT_STATUS, PAY_APPROVAL_MIN, PayableError, TEXT_MAX,
   acceptBill, approvePayout, billableReceipts, findBill, findPayout, finishPayout, listBills, reduceBill, requestPayout, stopPayout, submitBill,
 } from '../payables.js';
-import { canApprovePayment, canManagePayables, canReadPayables, canStopPayment } from '../policy.js';
+import { canApprovePayment, canManagePayables, canReadPayables, canSeeAccountChanges, canStopPayment } from '../policy.js';
 import { todayInSeoul } from '../stock.js';
 import { layout, esc, csrfField, fmtDate, notFound } from '../views.js';
 
@@ -147,10 +148,19 @@ ${payouts.map(row).join('\n')}
 </tbody></table>`;
   }
 
+  // 계좌가 바뀌었다는 연락 가운데 지급 앞에 알릴 것 (95편). 지급을 막지는 않는다. 요청을 볼 수 없는 사람에게도 알리되 주소는 잇지 않는다.
+  function accountWarning(req, c) {
+    const text = c.state === 'denied'
+      ? `이 거래처가 계좌를 바꾼 적 없다고 했습니다 (${c.came_on}에 온 연락). 바뀐 계좌로 보내지 말고 멈추세요. 이미 보냈다면 바로 은행과 경찰(112)에 알리세요.`
+      : `계좌가 바뀌었다는 연락(${c.came_on})이 아직 확인되지 않았습니다. 전부터 알던 연락처로 확인하기 전에는 바뀐 계좌로 보내지 마세요.`;
+    return `<p class="error" role="alert" data-account-warn="${c.id}"><b>${text}</b>${canSeeAccountChanges(req.user) ? ` <a href="/account-changes/${c.id}">계좌 변경 확인</a>` : ''}</p>\n`;
+  }
+
   // failed 는 막힌 일의 { form, id, values }. 적던 것을 그대로 보여 준다. id 는 지급에 한 일일 때 그 지급의 번호다.
   async function billPage(req, b, { error = '', failed = {} } = {}) {
     const manage = canManagePayables(req.user);
     const today = await todayInSeoul(pool);
+    const warnings = await listPaymentWarnings(pool, b.partner_id);
     const typed = (form, id = null) => (failed.form === form && (failed.id ?? null) === id ? failed.values : {});
     const left = BigInt(b.left);
     const inUse = BigInt(b.payable) - left;
@@ -200,7 +210,7 @@ ${p.status === 'approved' ? '<p class="meta">은행에서 이미 보냈으면 �
 
     return layout(req, {
       title: `명세서 ${b.bill_no}`, active: 'bills',
-      body: `<p class="meta"><a href="/bills">줄 돈</a></p>
+      body: `${warnings.map((c) => accountWarning(req, c)).join('')}<p class="meta"><a href="/bills">줄 돈</a></p>
 <h1>${esc(b.partner_name)} ${esc(b.bill_no)}</h1>
 ${errorLine(error)}
 <p class="notice">${NOT_SENDING} 승인은 이체했다는 뜻이 아닙니다.</p>

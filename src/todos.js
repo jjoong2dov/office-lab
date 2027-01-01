@@ -1,5 +1,6 @@
 // 홈의 할 일 (57편): 지금 내가 해야 끝나는 일을 원래 있던 곳에서 읽어 한 줄로 세운다. 저장하지 않으므로, 끝난 일은 저절로 빠진다.
 // 무엇이 내 할 일인지는 여기서 정하지 않는다. 각 화면의 목록과 메뉴의 숫자가 쓰는 함수를 그대로 부른다.
+import { CAME_BY, listAccountTodos } from './account-changes.js';
 import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
 import { listMyArrivals } from './arrivals.js';
@@ -19,7 +20,7 @@ import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { listMyCalls } from './phone-memos.js';
-import { canManageCertificates, canManageTaxRecords, canSeeContracts, canSeeLotChecks, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { canManageCertificates, canManageTaxRecords, canSeeAccountChanges, canSeeContracts, canSeeLotChecks, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { listMySeatTodos } from './services.js';
@@ -246,6 +247,14 @@ async function loadLotChecks(db, user) {
   }));
 }
 
+// 계좌 변경 확인 (95편): 확인 안 된 것과 그런 적 없다고 한 것. 경영지원팀이면 모두 같은 것을 본다. 거래처 이름과 뒷자리는 넣지 않는다.
+async function loadAccounts(db, user) {
+  return (await listAccountTodos(db, user)).map((c) => ({
+    id: c.id, title: `${Number(c.came_on.slice(5, 7))}월 ${Number(c.came_on.slice(8))}일에 온 계좌 변경 연락 (${CAME_BY[c.came_by]})${c.state === 'denied' ? ': 그런 적 없다고 함' : ''}`,
+    action: '계좌 변경 확인하기', due: null, since: c.created_at, waiting: null, href: `/account-changes/${c.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // key 는 이름, 건수, 못 불러온 것을 나누는 값이고 없으면 kind 다. 회사 차와 출장비는 kind 가 둘 다 trip 이라 key 로 나눈다.
@@ -275,6 +284,7 @@ export const SOURCES = [
   { kind: 'trip', key: 'trip-cost', label: '출장비', what: '적고 내거나 정산할 출장비', href: '/trips', load: loadTripCosts },
   { kind: 'arrival', label: '들어올 물건', what: '고객에게 들어올 날을 알릴 주문', href: '/arrivals', load: loadArrivals },
   { kind: 'lotcheck', label: '묶음 찾기', what: '내가 올린, 같은 묶음 받은 곳에 연락할 묶음', href: '/lot-checks', load: loadLotChecks, visible: canSeeLotChecks },
+  { kind: 'account', label: '계좌 변경 확인', what: '확인 안 된 거래처의 계좌 변경', href: '/account-changes', load: loadAccounts, visible: canSeeAccountChanges },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourceKey = (s) => s.key ?? s.kind;
