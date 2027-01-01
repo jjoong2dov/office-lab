@@ -216,6 +216,17 @@ async function alreadyReceived(client, { submitKey, purchaseId, warehouseId, onD
   return same || fail(409, '이 화면에서 이미 저장한 입고와 내용이 다릅니다. 저장한 것은 그대로 있습니다. 입고 기록을 확인하고, 더 받은 것이면 한 번 더 눌러 주세요.', { newKey: true });
 }
 
+// 입고 한 건과 그 재고 줄을 넣고 번호를 돌려준다. 다 받았으면 발주를 완료로 바꾼다. 발주를 잠그고 볼 것은 부르는 쪽이 이미 봤다. 연습 자료도 이것을 쓴다.
+// purchase 는 { id, item_id, remaining } 이 있으면 된다.
+export async function addReceipt(client, { purchase, warehouseId, onDay, qty, damaged = 0, note, actorId, submitKey, expiresOn = null }) {
+  const { rows: [{ id }] } = await client.query(
+    `INSERT INTO receipts(purchase_order_id, warehouse_id, received_on, qty, damaged_qty, note, received_by, submit_key, expires_on)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [purchase.id, warehouseId, onDay, qty, damaged, note, actorId, submitKey, expiresOn]);
+  if (qty > 0) await addReceiptEntry(client, { receiptId: id, itemId: purchase.item_id, warehouseId, qty, onDay, actorId });
+  if (qty === purchase.remaining) await client.query(`UPDATE purchase_orders SET status = 'done', closed_at = now() WHERE id = $1`, [purchase.id]);
+  return id;
+}
+
 // 입고를 확정한다. 다 받았으면 발주를 완료로 바꾼다. 같은 화면에서 두 번 눌러 온 것은 조용히 넘긴다.
 // 상한 수량은 받은 수량에도 재고에도 넣지 않고, 남은 수량과 견주지도 않는다.
 export async function confirmReceipt(pool, { purchaseId, values, req }) {
@@ -244,11 +255,7 @@ export async function confirmReceipt(pool, { purchaseId, values, req }) {
     if (qty > purchase.remaining) {
       fail(409, `남은 수량은 ${num(purchase.remaining)}${purchase.unit}입니다. ${num(qty - purchase.remaining)}${purchase.unit} 많습니다. 남은 수량까지만 적고 더 온 것은 돌려보내 주세요.`);
     }
-    const { rows: [{ id }] } = await client.query(
-      `INSERT INTO receipts(purchase_order_id, warehouse_id, received_on, qty, damaged_qty, note, received_by, submit_key, expires_on)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [purchase.id, warehouseId, onDay, qty, damaged, note, actorId, submitKey, expiresOn]);
-    if (qty > 0) await addReceiptEntry(client, { receiptId: id, itemId: purchase.item_id, warehouseId, qty, onDay, actorId });
-    if (qty === purchase.remaining) await client.query(`UPDATE purchase_orders SET status = 'done', closed_at = now() WHERE id = $1`, [purchase.id]);
+    const id = await addReceipt(client, { purchase, warehouseId, onDay, qty, damaged, note, actorId, submitKey, expiresOn });
     await record(client, req, {
       action: 'receipt.confirm', resourceType: 'receipt', resourceId: id, detail: { purchase_order_id: Number(purchase.id), warehouse_id: Number(warehouseId) },
     });

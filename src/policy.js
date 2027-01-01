@@ -929,6 +929,12 @@ export function canUnlinkWait(user, wait) {
   return Boolean(user && wait) && (same(wait.created_by, user.id) || canManageItems(user));
 }
 
+// 묶음 찾기(94편)를 보고, 묶음을 올리고, 연락을 적고, 끝낼 수 있는가. 재고 담당과 경영지원팀만 true.
+// 아니면 목록은 403, 살펴볼 묶음 하나는 없는 주소와 같은 404 다.
+export function canSeeLotChecks(user) {
+  return canManageItems(user) || (Boolean(user) && user.departmentName === SUPPORT);
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

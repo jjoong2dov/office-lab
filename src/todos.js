@@ -13,12 +13,13 @@ import { readWithin } from './db.js';
 import { listMyDrinks } from './drinks.js';
 import { SYMPTOMS, listMyFaults, machineText } from './faults.js';
 import { listMyInquiries } from './inquiries.js';
+import { listMyLotChecks } from './lot-checks.js';
 import { listMyActions } from './meetings.js';
 import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { listMyCalls } from './phone-memos.js';
-import { canManageCertificates, canManageTaxRecords, canSeeContracts, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { canManageCertificates, canManageTaxRecords, canSeeContracts, canSeeLotChecks, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { listMySeatTodos } from './services.js';
@@ -238,6 +239,13 @@ async function loadArrivals(db, user) {
   }));
 }
 
+// 묶음 찾기 (94편): 내가 올린 살펴볼 묶음 가운데 안 끝난 것. 거래처 이름은 넣지 않는다.
+async function loadLotChecks(db, user) {
+  return (await listMyLotChecks(db, user)).map((c) => ({
+    id: c.id, title: `${c.item_name} (${c.in_on}에 들어온 묶음)`, action: '같은 묶음 받은 곳에 연락하기', due: null, since: c.created_at, waiting: null, href: `/lot-checks/${c.id}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // key 는 이름, 건수, 못 불러온 것을 나누는 값이고 없으면 kind 다. 회사 차와 출장비는 kind 가 둘 다 trip 이라 key 로 나눈다.
@@ -266,6 +274,7 @@ export const SOURCES = [
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
   { kind: 'trip', key: 'trip-cost', label: '출장비', what: '적고 내거나 정산할 출장비', href: '/trips', load: loadTripCosts },
   { kind: 'arrival', label: '들어올 물건', what: '고객에게 들어올 날을 알릴 주문', href: '/arrivals', load: loadArrivals },
+  { kind: 'lotcheck', label: '묶음 찾기', what: '내가 올린, 같은 묶음 받은 곳에 연락할 묶음', href: '/lot-checks', load: loadLotChecks, visible: canSeeLotChecks },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourceKey = (s) => s.key ?? s.kind;
