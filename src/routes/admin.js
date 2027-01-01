@@ -4,11 +4,12 @@
 // 부서 이동·퇴사 처리의 ok 기록은 org.js 가 변경과 같은 트랜잭션에서 남긴다. 관리자가 아닌 사람의 시도는 여기서 denied 로 남긴다.
 import express from 'express';
 import { requireLogin } from '../auth.js';
-import { canManageUsers } from '../policy.js';
+import { canManageServices, canManageUsers } from '../policy.js';
 import { transferUser, offboardUser } from '../org.js';
 import { listStuckSteps, reassignStep, ReassignError } from '../approval-reassign.js';
 import { countHandover } from '../handover.js';
 import { roleLabel } from '../role-reviews.js';
+import { countSeatsOf } from '../services.js';
 import { record } from '../audit.js';
 import { beforeStart, employed } from '../employed.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
@@ -83,6 +84,7 @@ export function adminRoutes(pool) {
         ORDER BY a.starts_on DESC, a.id DESC`, [user.id]);
     const { rows: depts } = await pool.query('SELECT id, name FROM departments ORDER BY id');
     const remain = await countHandover(pool, user.id);
+    const seats = canManageServices(req.user) ? await countSeatsOf(pool, user.id) : null;   // 유료 프로그램의 자리 (89편). 경영지원팀에게만 보인다
     const active = user.status !== 'left' && !user.before_start;
     const isMe = Number(user.id) === req.user.id;
     const deptId = String(form.department_id ?? user.department_id);
@@ -102,7 +104,9 @@ ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}<
 <td>${a.ends_on === null ? '<span class="tag">현재</span>' : esc(a.ends_on)}</td></tr>`).join('\n')}
 </tbody></table>
 <div class="card"><h2>남은 것</h2><p>안 넘긴 업무 ${remain.tasks}건 · 안 돌려준 비품 ${remain.assets}개</p>
-<p class="meta">남아 있어도 부서 이동과 퇴사 처리는 할 수 있다. 업무는 본인이 넘기고, 퇴사한 뒤에는 부서장이나 인사 담당이 넘긴다. 시스템 관리자에게는 수만 보인다.</p></div>
+<p class="meta">남아 있어도 부서 이동과 퇴사 처리는 할 수 있다. 업무는 본인이 넘기고, 퇴사한 뒤에는 부서장이나 인사 담당이 넘긴다. 시스템 관리자에게는 수만 보인다.</p>
+${seats === null ? '' : `<p>유료 프로그램의 자리 <b data-held-seats="${seats}">${seats}개</b></p>
+<p class="meta">퇴사 처리를 해도 자리는 저절로 거두지 않는다. <a href="/services">유료 프로그램</a>에서 살펴본다.</p>`}</div>
 ${active ? `<form class="card" method="post" action="/admin/users/${user.id}/transfer">
 ${csrfField(req)}
 <h2>부서 이동</h2>

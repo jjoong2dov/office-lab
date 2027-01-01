@@ -2,7 +2,7 @@
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { canSeeOverview } from './overview.js';
-import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder } from './policy.js';
+import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats } from './policy.js';
 
 export const MENU = [
   { key: 'home', label: '홈', href: '/' },
@@ -20,6 +20,8 @@ export const MENU = [
   { key: 'visits', label: '방문 손님', href: '/visits', count: 'visits' },   // 숫자는 내가 볼 수 있는 것 가운데 나간 확인이 빠진 것
   { key: 'certificates', label: '증명서', href: '/certificates' },
   { key: 'stamps', label: '도장', href: '/stamps', count: 'stamps' },   // 숫자는 홈에 나오는 내 것 (확인할 것, 살펴볼 것, 찍고 적을 것)
+  { key: 'services', label: '유료 프로그램', href: '/services', visible: canManageServices, count: 'services' },   // 숫자는 퇴사한 사람의 자리
+  { key: 'my-seats', label: '내 자리', href: '/my-seats', visible: hasOwnSeats },
   { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
   { key: 'requests', label: '승인 요청', href: '/requests' },

@@ -852,6 +852,20 @@ export function canReviewStamp(user, stamp) {
   return Boolean(stamp) && canManageStamps(user) && !same(stamp.counted_by, user.id);
 }
 
+// 유료 프로그램(89편)과 그 값, 누가 자리를 가졌는지를 보고, 넣고, 바꿀 수 있는가. 경영지원팀만 true. 맡은 사람이 아니어도 모두 된다.
+// 자기가 가진 자리는 누구나 '내 자리' 에서 보고 답하므로 따로 묻지 않는다.
+export function canManageServices(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 프로그램을 맡을 수 있는 사람(SQL 조건): 경영지원팀의 재직자. users 의 별칭을 받는다.
+export const serviceOwnerOk = (u) => `(${employed(u)} AND ${u}.department_id = (SELECT id FROM departments WHERE name = '${SUPPORT}'))`;
+
+// 메뉴에 '내 자리' 를 보일까. hasSeats 는 services.js 의 withServices 가 넣는다.
+export function hasOwnSeats(user) {
+  return Boolean(user) && user.hasSeats === true;
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

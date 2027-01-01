@@ -38,6 +38,7 @@
     "sample:certs": "node scripts/sample-certs.js",
     "sample:polls": "node scripts/sample-polls.js",
     "sample:stamps": "node scripts/sample-stamps.js",
+    "sample:services": "node scripts/sample-services.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",
