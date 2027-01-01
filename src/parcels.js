@@ -8,6 +8,7 @@ import { record } from './audit.js';
 import { daysUntil } from './contracts.js';
 import { readTx, withTransaction } from './db.js';
 import { employed } from './employed.js';
+import { isOff, mustBeOn } from './features.js';
 import { countInto } from './menu-counts.js';
 import { isKey } from './orders.js';
 import { canGetParcel, canManageParcels, canMoveParcel, canPutBackParcel, canSeeParcel, canTakeParcel } from './policy.js';
@@ -124,7 +125,7 @@ export async function ownerChoices(db) {
 // 메뉴의 숫자: 내가 받을 here 와 held
 export function withParcels(pool) {
   return async (req, res, next) => {
-    if (req.user) {
+    if (req.user && !isOff(req.featuresOff, 'parcels')) {
       await countInto(pool, req, 'parcels', async (db) => (await db.query(
         `SELECT count(*)::int AS n FROM parcels WHERE owner_id = $1 AND status IN ('here', 'held')`, [req.user.id])).rows[0].n);
     }
@@ -162,6 +163,7 @@ export async function createParcel(pool, { values, req }) {
 
   try {
     return await withTransaction(pool, async (client) => {
+      await mustBeOn(client, 'parcels');
       const today = await todayInSeoul(client);
       const first = addDays(today, -BACK_DAYS);
       if (values.arrived_on > today || values.arrived_on < first) fail(400, `도착한 날은 ${first}부터 오늘(${today})까지로 적어 주세요.`);

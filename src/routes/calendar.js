@@ -8,6 +8,7 @@ import {
   AHEAD_DAYS, CalendarError, PARTS, TITLE_MAX, calendarClock, cancelEntry, createEntry, listDepartments, mondayOf, nextWeekday,
   ownEntries, weekBoard, weekdaysFrom,
 } from '../calendar.js';
+import { isOff } from '../features.js';
 import { holidayNames } from '../leave.js';
 import { CLOSE, ENDS, OPEN, SLOT, STARTS } from '../room-times.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
@@ -37,8 +38,9 @@ export function calendarRoutes(pool) {
     const thisMonday = mondayOf(clock.today);
     const monday = isDay(req.query.week) ? mondayOf(req.query.week) : thisMonday;
     const days = weekdaysFrom(monday);
+    const withRooms = !isOff(req.featuresOff, 'rooms');
     const [board, holidays, mine] = await Promise.all([
-      weekBoard(pool, req.user, { departmentId: dept.id, monday }),
+      weekBoard(pool, req.user, { departmentId: dept.id, monday, withRooms }),
       holidayNames(pool, days[0], days.at(-1)),
       ownEntries(pool, req.user.id, monday),
     ]);
@@ -66,8 +68,7 @@ ${days.map((day) => `<td${today(day)}>${p.days[day].map(eventBox).join('')}</td>
 ${mine.length ? `<ul class="own">${mine.map(own).join('\n')}</ul>` : '<p class="meta">넣은 외근이나 바쁨이 없습니다.</p>'}</section>
 <p class="notice">${BUSY_NOTE}</p>
 <ul class="meta">
-<li>쉼은 결재가 끝난 것만 나옵니다. 까닭과 종류는 나오지 않습니다. 오전인지 오후인지 모르면 ‘반나절’입니다.</li>
-<li>회의는 회의실을 예약한 사람의 줄에만 나옵니다. 누가 참석하는지는 이 달력이 모릅니다.</li>
+<li>쉼은 결재가 끝난 것만 나옵니다. 까닭과 종류는 나오지 않습니다. 오전인지 오후인지 모르면 ‘반나절’입니다.</li>${withRooms ? '\n<li>회의는 회의실을 예약한 사람의 줄에만 나옵니다. 누가 참석하는지는 이 달력이 모릅니다.</li>' : ''}
 <li>외근의 업무 제목은 적은 본인에게만 보입니다.</li>
 <li>지금 이 부서에 있는 사람만 나옵니다. 지난 주를 열어도 그때의 소속으로 보여 주지 않습니다.</li>
 <li>주말은 보여 주지 않습니다. 반복 일정과 휴대폰 달력 연결은 없습니다.</li>

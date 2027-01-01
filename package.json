@@ -47,6 +47,7 @@
     "sample:accounts": "node scripts/sample-accounts.js",
     "sample:passes": "node scripts/sample-passes.js",
     "sample:faqs": "node scripts/sample-faqs.js",
+    "sample:features": "node scripts/sample-features.js",
     "sample:error": "node scripts/sample-error.js",
     "orders:apply": "node scripts/apply-orders.js",
     "backup":"node scripts/backup.js",

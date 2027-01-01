@@ -5,6 +5,7 @@
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { TODAY, employed } from './employed.js';
+import { mustBeOn } from './features.js';
 import { isKey } from './orders.js';
 import { canManageVehicles, canReadTrip, canWriteTrip } from './policy.js';
 import { todayInSeoul } from './stock.js';
@@ -180,6 +181,7 @@ async function lockMe(client, req) {
 export async function createVehicle(pool, { values, req }) {
   try {
     return await withTransaction(pool, async (client) => {
+      await mustBeOn(client, 'vehicles');
       if (!canManageVehicles(await lockMe(client, req))) fail(403, '차는 경영지원팀만 넣을 수 있습니다.');
       const name = readText(values.name, { name: '부르는 이름', max: NAME_MAX });
       const startKm = readKm(values.start_km, '처음 계기판');
@@ -218,6 +220,7 @@ export async function startTrip(pool, { vehicleId, values, req }) {
 
   try {
     return await withTransaction(pool, async (client) => {
+      await mustBeOn(client, 'vehicles');
       const vehicle = await lockVehicle(client, vehicleId);
       const again = await saved(client);   // 같은 키가 동시에 와서 앞의 것을 기다렸다
       if (again !== null) return again;

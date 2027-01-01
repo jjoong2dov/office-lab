@@ -144,7 +144,7 @@ ${csrfField(req)}
         ORDER BY u.status = 'left', d.id, u.id`);
     res.send(layout(req, {
       title: '관리', active: 'admin',
-      body: `<div class="bar"><h1>직원 관리</h1><div class="row"><a class="btn ghost" href="/admin/roles">역할 살펴보기</a><a class="btn ghost" href="/admin/approvals/stuck">멈춘 결재 넘기기</a></div></div>
+      body: `<div class="bar"><h1>직원 관리</h1><div class="row"><a class="btn ghost" href="/admin/features">쓰는 업무</a><a class="btn ghost" href="/admin/roles">역할 살펴보기</a><a class="btn ghost" href="/admin/approvals/stuck">멈춘 결재 넘기기</a></div></div>
 <p class="lead">부서 이동과 퇴사 처리를 한다. 이 화면을 쓸 수 있다고 다른 부서의 글이 보이지는 않는다.</p>
 <table><thead><tr><th>이름</th><th>아이디</th><th>부서</th><th>직급</th><th>상태</th><th>역할</th></tr></thead><tbody>
 ${rows.map((u) => `<tr><td><a href="/admin/users/${u.id}">${esc(u.display_name)}</a></td><td>${esc(u.username)}</td>

@@ -47,6 +47,7 @@ import { overviewRoutes } from './routes/overview.js';
 import { boardRoutes } from './routes/boards.js';
 import { noticeRoutes } from './routes/notices.js';
 import { adminRoutes } from './routes/admin.js';
+import { closedError, closedGate, featureRoutes, readFeatures, unlessClosed } from './routes/features.js';
 import { roleReviewRoutes } from './routes/role-reviews.js';
 import { fileRoutes, UPLOAD_PATH } from './routes/files.js';
 import { auditRoutes } from './routes/audit.js';
@@ -160,15 +161,16 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(holdWrites(pool));   // 아래의 모든 저장보다 먼저. 본문을 받은 뒤라, 느리게 보내는 요청이 잠금을 쥐고 있지 않는다 (파일 올리기는 뒤에서 받는다)
   app.use(applyBeforeRequest(pool));   // 날짜가 된 인사 발령을 먼저 반영한다. 그래야 아래에서 읽는 사용자가 새 소속이다
   app.use(loadUser(pool));
-  app.use(checkCsrf);
+  app.use(readFeatures(pool));   // 꺼진 업무 (98편). 요청마다 읽는다
+  app.use(unlessClosed(checkCsrf));
   // checkCsrf 는 multipart POST 를 건너뛴다. 본문을 읽은 뒤 토큰을 다시 검사하는 경로(파일 올리기)만 통과시키고,
   // 나머지 경로로 온 multipart POST 는 여기서 막는다 (토큰 검사 없이 처리되는 길을 남기지 않는다).
-  app.use((req, res, next) => {
+  app.use(unlessClosed((req, res, next) => {
     if (req.method === 'POST' && req.user && isMultipart(req) && !UPLOAD_PATH.test(req.path)) {
       return res.status(403).send(CSRF_MESSAGE);
     }
     next();
-  });
+  }));
 
   app.use(withCounts(pool));   // 위쪽 줄의 숫자 두 개
   app.use(withUnrecorded(pool));   // 메뉴의 판매 옆 숫자
@@ -200,12 +202,14 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withExpiry(pool));   // 메뉴의 곧 만료 옆 숫자
   app.use(withRoleReviews(pool));   // 메뉴의 관리 옆 숫자
   app.use(withBackups(pool, backups));   // 메뉴의 운영 옆 숫자
+  app.use(closedGate);   // 꺼진 업무의 주소는 여기서 끝난다. 모든 경로보다 먼저
   app.use(homeRoutes(pool));
   app.use(searchRoutes(pool));
   app.use(overviewRoutes(pool));
   app.use(boardRoutes(pool));
   app.use(noticeRoutes(pool));
   app.use(roleReviewRoutes(pool));   // adminRoutes 보다 먼저 와야 관리자가 아닌 사람의 시도를 여기서 기록한다
+  app.use(featureRoutes(pool));   // 이것도 같은 까닭으로 adminRoutes 보다 먼저
   app.use(adminRoutes(pool));
   app.use(fileRoutes(pool, dir));
   app.use(auditRoutes(pool));
@@ -287,6 +291,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   if (extraRoutes) app.use(extraRoutes);
 
   app.use(requireLogin, notFound);   // 로그인 전에는 없는 주소도 있는 주소와 똑같이 답한다
+  app.use(closedError);   // 저장하기 직전에 꺼진 업무 (98편)
   app.use(lastErrorHandler(pool));   // 예상하지 못한 오류에 번호를 준다 (64편)
   return app;
 }

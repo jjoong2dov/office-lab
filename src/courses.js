@@ -7,6 +7,7 @@ import { isDay } from './approval-delegation.js';
 import { record } from './audit.js';
 import { readTx, withTransaction } from './db.js';
 import { employed } from './employed.js';
+import { mustBeOn } from './features.js';
 import { openInTx } from './pause.js';
 import { canCreateCourse, canManageCourse } from './policy.js';
 import { todayInSeoul } from './stock.js';
@@ -118,6 +119,7 @@ export async function createCourse(pool, { values, req }) {
   if (!isDay(values.closes_on)) fail(400, '신청 마감일은 실제로 있는 날로 적어 주세요.');
   if (values.closes_on > values.held_on) fail(400, `신청 마감일은 교육 날짜(${values.held_on})와 같거나 그 앞이어야 합니다.`);
   return withTransaction(pool, async (client) => {
+    await mustBeOn(client, 'courses');
     const today = await todayInSeoul(client);
     if (values.closes_on < today) fail(400, `신청 마감일은 오늘(${today})부터 적을 수 있습니다.`);
     const { rows: [{ id }] } = await client.query(

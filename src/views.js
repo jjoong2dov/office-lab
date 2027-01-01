@@ -1,4 +1,5 @@
 // 화면은 서버가 문자열로 만든다. 사용자 입력은 반드시 esc() 를 거친다.
+import { hiddenBy } from './features.js';
 import { UNKNOWN } from './menu-counts.js';
 import { MENU } from './menu.js';
 import { QUERY_MAX } from './search.js';
@@ -28,7 +29,7 @@ export function layout(req, { title, active = '', find = '', body }) {
   const u = req.user;
   const shown = (n) => n > 0 || n === UNKNOWN;
   const badge = (m) => (m.count && shown(req.counts?.[m.count]) ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
-  const menu = MENU.filter((m) => !m.visible || m.visible(u))
+  const menu = MENU.filter((m) => !hiddenBy(req.featuresOff, 'menu', m.key) && (!m.visible || m.visible(u)))
     .map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}${badge(m)}</a>`).join('');
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

@@ -214,6 +214,8 @@ export const TABLE_NOTES = {
   month_close_stocks: '마감한 때의 재고',
   corrections: '마감한 달의 정정',
   // 시스템
+  features: '끌 수 있는 업무와 지금 켜져 있는지. off 여도 그 업무의 자료는 지우지 않아 이 묶음에 그대로 있다 (화면에서는 시스템 관리자만 까닭을 본다)',
+  feature_events: '업무를 켜고 끈 이력과 그 까닭 (화면에서는 시스템 관리자만 본다)',
   audit_events: '누가 언제 무엇을 했는지의 기록',
   backup_runs: '매일 도는 백업의 결과',
   restore_checks: '백업을 되살려 확인한 때',

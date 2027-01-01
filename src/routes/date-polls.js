@@ -9,6 +9,7 @@ import {
   AHEAD_DAYS, DAYS, MUST_GONE, OWNER_ACTIONS, PEOPLE_MAX, REASON_MAX, TITLE_MAX,
   answer, canAnswer, canDo, createPoll, isLeft, listPolls, loadPoll, mustGone, newChoices, ownerAction,
 } from '../date-polls.js';
+import { isOff } from '../features.js';
 import { isKey } from '../orders.js';
 import { TaskError } from '../tasks.js';
 import { layout, esc, csrfField, notFound } from '../views.js';
@@ -123,7 +124,7 @@ ${people.map(person).join('\n')}
     const decided = p.status !== 'decided' ? '' : `<section class="card"><h2>정한 날: ${label(p.decided_day)}</h2>
 ${p.decided_reason ? `<p>안 되는 사람이 있는 날로 정한 까닭: ${esc(p.decided_reason)}</p>` : ''}
 <p class="notice">날짜만 정했습니다. 회의실이나 일정이 잡힌 것은 아닙니다.</p>
-<p><a class="btn" href="/rooms?on=${p.decided_day}">회의실 예약하러 가기</a></p></section>`;
+${isOff(req.featuresOff, 'rooms') ? '' : `<p><a class="btn" href="/rooms?on=${p.decided_day}">회의실 예약하러 가기</a></p>`}</section>`;
 
     const row = (d) => {
       const no = here.filter((u) => u.answers?.[d.day] === false);

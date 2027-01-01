@@ -114,13 +114,6 @@ export const CARD_PAYMENTS = [
 // 회의실 (22편): 이름, 몇 명
 export const ROOMS = [['큰 회의실', 12], ['작은 회의실', 4], ['상담실', 2]];
 
-// 예약 (22편): 회의실, 예약한 사람, 시작, 끝, 제목. 날짜는 오늘(한국 날짜) 다음에 오는 첫 평일이다.
-export const ROOM_BOOKINGS = [
-  ['큰 회의실', 'seo', '10:00', '11:00', '주간 회의'],
-  ['큰 회의실', 'park', '14:00', '16:00', '신제품 자료 검토'],
-  ['작은 회의실', 'yoon', '11:00', '12:00', '면담'],
-];
-
 // 창고 (25편)
 export const WAREHOUSES = ['본사 창고', '안양 창고'];
 
@@ -568,20 +561,10 @@ export async function seed(pool) {
          SELECT id, $2, (now() AT TIME ZONE 'Asia/Seoul')::date - $3::int, $4, $5 FROM cards WHERE last4 = $1`, row);
     }
   });
-  // 회의실과 예약. 예약은 하나도 없을 때만 넣는다.
+  // 회의실. 예약은 98편부터 넣지 않는다 (남은 예약이 있으면 회의실을 끌 수 없다). 연습용 예약은 npm run sample:features 가 넣는다.
   await withTransaction(pool, async (client) => {
     for (const row of ROOMS) {
       await client.query('INSERT INTO rooms(name, seats) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING', row);
-    }
-    if ((await client.query('SELECT 1 FROM room_bookings LIMIT 1')).rowCount > 0) return;
-    for (const row of ROOM_BOOKINGS) {
-      await client.query(
-        `INSERT INTO room_bookings(room_id, user_id, title, starts_at, ends_at)
-         SELECT r.id, u.id, $5, (d.day + $3::time) AT TIME ZONE 'Asia/Seoul', (d.day + $4::time) AT TIME ZONE 'Asia/Seoul'
-           FROM rooms r, users u,
-                (SELECT min(day) AS day FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date + n AS day FROM generate_series(1, 7) AS n) x
-                  WHERE extract(isodow FROM day) < 6) d
-          WHERE r.name = $1 AND u.username = $2`, row);
     }
   });
   // 창고, 품목, 원가와 판매가, 처음 재고, 거래처. 품목과 거래처는 하나도 없을 때만 넣는다 (지운 것이 다시 생기지 않게).

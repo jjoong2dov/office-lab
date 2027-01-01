@@ -1,5 +1,6 @@
 // 왼쪽 메뉴. 앱을 추가하면 여기에 한 줄을 넣는다.
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
+// 꺼진 업무(98편)의 줄은 layout 이 뺀다. 무엇을 끌 수 있는지는 features.js 의 목록에 있다.
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
 import { canSeeOverview } from './overview.js';
 import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats, canManageTaxRecords, canSeeLotChecks, canSeeAccountChanges } from './policy.js';

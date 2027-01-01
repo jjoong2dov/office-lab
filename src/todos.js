@@ -14,6 +14,7 @@ import { readWithin } from './db.js';
 import { listMyDrinks } from './drinks.js';
 import { listMyFaqs } from './faqs.js';
 import { SYMPTOMS, listMyFaults, machineText } from './faults.js';
+import { hiddenBy } from './features.js';
 import { listMyInquiries } from './inquiries.js';
 import { listMyLotChecks } from './lot-checks.js';
 import { listMyActions } from './meetings.js';
@@ -299,7 +300,9 @@ export const SOURCES = [
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourceKey = (s) => s.key ?? s.kind;
-export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
+// off 는 꺼진 업무다 (98편의 req.featuresOff). 그 업무의 종류는 읽지도 않고 화면의 설명에도 나오지 않는다.
+export const sourcesFor = (user, sources = SOURCES, off = null) => sources
+  .filter((s) => !hiddenBy(off, 'home', sourceKey(s)) && (!s.visible || s.visible(user)));
 
 // 기한이 지난 것 → 오늘까지 → 그 뒤 기한이 이른 것 → 기한 없는 것. 기한이 같거나 없으면 오래 기다린 것부터.
 export function sortTodos(items, today) {
@@ -328,8 +331,8 @@ async function mapAtMost(list, max, fn) {
 // 종류마다 다른 연결로 AT_ONCE 개씩 함께 읽는다. 하나가 실패하거나 늦어도 나머지는 그대로다.
 // timeoutMs 는 그 종류를 읽기 시작한 때부터 센다. 차례를 기다린 시간은 들어가지 않고, prepare 는 따로 센다.
 // items 에는 kind, source(sourceKey), late(기한이 지났나)를 붙인다. failed 는 못 불러온 종류의 sourceKey. 까닭은 서버 로그에만 남긴다.
-export async function loadTodos(pool, user, { sources: given = SOURCES, timeoutMs = 2000 } = {}) {
-  const sources = sourcesFor(user, given);
+export async function loadTodos(pool, user, { sources: given = SOURCES, timeoutMs = 2000, off = null } = {}) {
+  const sources = sourcesFor(user, given, off);
   const failed = [];
   let today = '';
   const lists = await mapAtMost(sources, AT_ONCE, async (s) => {

@@ -56,14 +56,15 @@ const sortKey = (e) => e.start ?? (e.part === 'pm' ? WORK_RULES.breakEnd : '');
 // 한 주의 달력. 화면에 내보낼 것만 돌려준다. 해당하지 않는 칸은 키 자체가 없다.
 //   [{ user_id, name, days: { 'YYYY-MM-DD': [{ kind, start, end, part, room, title }] } }]
 //   off 는 part(PARTS 의 키)만, meeting 은 start·end·room, busy 와 남의 out 은 start·end, 보는 사람 본인의 out 만 title 이 더 있다.
-export async function weekBoard(db, viewer, { departmentId, monday }) {
+//   withRooms 가 false 면 회의를 읽지 않는다 (회의실을 껐을 때. 98편).
+export async function weekBoard(db, viewer, { departmentId, monday, withRooms = true }) {
   const days = weekdaysFrom(monday);
   const [from, to] = [days[0], days.at(-1)];
   const people = await peopleIn(db, departmentId);
   const ids = people.map((p) => p.id);
   const [leaves, bookings, { rows: entries }] = await Promise.all([
     leaveTakenOf(db, ids, from, to),
-    bookingsOf(db, ids, from, to),
+    withRooms ? bookingsOf(db, ids, from, to) : [],
     // 남의 제목은 DB 에서 읽어 오지도 않는다.
     db.query(
       `SELECT user_id, kind, CASE WHEN user_id = $4 THEN title END AS title,

@@ -5,6 +5,7 @@ import { isDay } from './approval-delegation.js';
 import { addDays } from './attendance.js';
 import { record } from './audit.js';
 import { withTransaction } from './db.js';
+import { mustBeOn } from './features.js';
 import {
   CLOSE, ENDS, MAX_MINUTES, OPEN, SLOT, STARTS, freeSlots, gaps, nearest, overlaps, toMinutes, toTime,
 } from './room-times.js';
@@ -107,6 +108,7 @@ export async function book(pool, { userId, room, on, start, end, title, req }) {
   const text = checkInput({ on, start, end, title });
   try {
     await withTransaction(pool, async (client) => {
+      await mustBeOn(client, 'rooms');
       // 회의실 줄을 잠가 같은 회의실의 예약을 차례로 넣는다. 겹침을 막는 것은 아래의 배제 제약이고, 이 잠금은
       // 동시에 들어온 겹치는 줄끼리 서로를 기다리다 교착(40P01)으로 끊기는 일을 막는다.
       const found = toId(room) !== null

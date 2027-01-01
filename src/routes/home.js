@@ -85,12 +85,12 @@ export function homeRoutes(pool) {
          FROM org_assignments a JOIN departments d ON d.id = a.department_id
         WHERE a.user_id = $1
         ORDER BY a.starts_on DESC, a.id DESC`, [req.user.id]);
-    const { items, failed } = await loadTodos(pool, req.user);
+    const { items, failed } = await loadTodos(pool, req.user, { off: req.featuresOff });
     res.send(layout(req, {
       title: '홈', active: 'home',
       body: `<h1>홈</h1>
 <p class="lead">${esc(req.user.displayName)} ${esc(req.user.title)}님, 안녕하세요.</p>
-${todoSection(req.user, items, failed)}
+${todoSection(req.user, items, failed, req.featuresOff)}
 ${canSeeOverview(req.user) ? '<p><a class="btn" href="/overview">한눈에 보기</a></p>' : ''}
 <details class="card"><summary>내 정보</summary>
 <dl><dt>아이디</dt><dd>${esc(req.user.username)}</dd><dt>소속</dt><dd>${esc(req.user.departmentName)}</dd><dt>직급</dt><dd>${esc(req.user.title)}</dd></dl>
@@ -107,8 +107,8 @@ ${history.map((a) => `<tr><td>${esc(a.department_name)}</td><td>${esc(a.title)}<
 }
 
 // 할 일 (57편). 무엇이 할 일이고 어떤 순서인지는 todos.js 가 정한다. 여기에는 끝냄 버튼이 없다. 끝난 것은 원래 화면이 정한다.
-function todoSection(user, items, failed) {
-  const sources = sourcesFor(user);
+function todoSection(user, items, failed, off) {
+  const sources = sourcesFor(user, undefined, off);
   const counts = sources.map(sourceKey).filter((key) => !failed.includes(key)).map((key) => `${key}:${items.filter((t) => t.source === key).length}`);
   const labels = Object.fromEntries(sources.map((s) => [sourceKey(s), s.label]));
   const year = seoulDay(new Date()).slice(0, 4);

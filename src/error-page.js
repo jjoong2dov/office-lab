@@ -17,7 +17,7 @@ function send(req, res, status, title, inner) {
   let html;
   try {
     // 메뉴의 숫자를 읽기 전에 난 오류면 로그인하지 않은 틀로 그린다. layout 이 숫자를 쓰기 때문이다.
-    html = layout({ user: req.counts ? req.user : null, counts: req.counts, csrf: req.csrf, paused: req.paused }, { title, body });
+    html = layout({ user: req.counts ? req.user : null, counts: req.counts, csrf: req.csrf, paused: req.paused, featuresOff: req.featuresOff }, { title, body });
   } catch (e) {
     console.error('오류 화면의 틀을 그리지 못했습니다.', e);
     html = `<!doctype html><html lang="ko"><meta charset="utf-8"><title>${title}</title><body>${body}</body></html>`;
