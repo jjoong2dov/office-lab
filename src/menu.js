@@ -51,6 +51,7 @@ export const MENU = [
   { key: 'dues', label: '받을 돈', href: '/dues', visible: canReadDues },
   { key: 'payments', label: '입금', href: '/payments', visible: canReadDues },
   { key: 'tax-records', label: '세금계산서 기록', href: '/tax-records', visible: canManageTaxRecords, count: 'tax' },   // 숫자는 끊었는지 확인할 것과 금액이 다른 것
+  { key: 'price-checks', label: '값 비교', href: '/price-checks' },
   { key: 'purchases', label: '발주', href: '/purchases' },
   { key: 'bills', label: '줄 돈', href: '/bills', visible: canReadPayables },
   { key: 'prices', label: '가격표', href: '/prices', visible: canSeePrice },

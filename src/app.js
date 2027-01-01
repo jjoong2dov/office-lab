@@ -63,6 +63,7 @@ import { stampRoutes } from './routes/stamps.js';
 import { serviceRoutes } from './routes/services.js';
 import { taxRecordRoutes } from './routes/tax-records.js';
 import { tripRoutes } from './routes/trips.js';
+import { priceCheckRoutes } from './routes/price-checks.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -213,6 +214,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(serviceRoutes(pool));   // /my-seats 도 여기에 있다
   app.use(taxRecordRoutes(pool));
   app.use(tripRoutes(pool));
+  app.use(priceCheckRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

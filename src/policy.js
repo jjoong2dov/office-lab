@@ -892,6 +892,22 @@ export function canHandleTripMoney(user, trip) {
   return Boolean(trip) && canManageTripMoney(user) && !isTripOwner(user, trip);
 }
 
+// 값 비교(92편). check 에는 created_by 가 들어 있다.
+// 모두의 비교를 볼 수 있는가. 경영지원팀만 true. 남의 것은 보기만 한다.
+export function canSeeAllPriceChecks(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 만든 사람인가. 받은 값을 넣고, 고치고, 빼고, 고르고, 그만두는 것은 만든 사람만 한다.
+export function isPriceCheckOwner(user, check) {
+  return Boolean(user && check) && same(check.created_by, user.id);
+}
+
+// 볼 수 있는가. 만든 사람과 경영지원팀만 true. 아니면 없는 주소와 같은 404 다.
+export function canReadPriceCheck(user, check) {
+  return Boolean(check) && (isPriceCheckOwner(user, check) || canSeeAllPriceChecks(user));
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;
