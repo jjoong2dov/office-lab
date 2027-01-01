@@ -15,6 +15,7 @@ import { listMyDrinks } from './drinks.js';
 import { listMyFaqs } from './faqs.js';
 import { SYMPTOMS, listMyFaults, machineText } from './faults.js';
 import { hiddenBy } from './features.js';
+import { listToSort, screenLabel } from './feedback.js';
 import { listMyInquiries } from './inquiries.js';
 import { listMyLotChecks } from './lot-checks.js';
 import { listMyActions } from './meetings.js';
@@ -22,7 +23,7 @@ import { waitingNotices } from './notices.js';
 import { KINDS as PARCEL_KINDS, listMyParcels } from './parcels.js';
 import { listMyFollows } from './partner-logs.js';
 import { listMyCalls } from './phone-memos.js';
-import { canManageCertificates, canManageTaxRecords, canSeeAccountChanges, canSeeContracts, canSeeLotChecks, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
+import { canManageCertificates, canManageFeedback, canManageTaxRecords, canSeeAccountChanges, canSeeContracts, canSeeLotChecks, canUseInquiries, canUsePartnerLogs, canUseRepairs, displayTitle } from './policy.js';
 import { listMyRepairs } from './repairs.js';
 import { HOME_DAYS, listMyRuns, makeRuns } from './routines.js';
 import { listMySeatTodos } from './services.js';
@@ -266,6 +267,13 @@ async function loadFaqs(db, user) {
   }));
 }
 
+// 불편 모음 (99편): 시스템 관리자가 아직 안 묶은 글. 화면마다 한 줄이고 적은 글과 적은 사람은 넣지 않는다.
+async function loadFeedback(db, user) {
+  return (await listToSort(db, user)).map((f) => ({
+    id: f.id, title: `${screenLabel(f.screen)} ${f.count}건`, action: '같은 말끼리 묶기', due: null, since: f.since, waiting: null, href: `/feedback/inbox#screen-${f.screen}`,
+  }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
 // key 는 이름, 건수, 못 불러온 것을 나누는 값이고 없으면 kind 다. 회사 차와 출장비는 kind 가 둘 다 trip 이라 key 로 나눈다.
@@ -297,6 +305,7 @@ export const SOURCES = [
   { kind: 'lotcheck', label: '묶음 찾기', what: '내가 올린, 같은 묶음 받은 곳에 연락할 묶음', href: '/lot-checks', load: loadLotChecks, visible: canSeeLotChecks },
   { kind: 'account', label: '계좌 변경 확인', what: '확인 안 된 거래처의 계좌 변경', href: '/account-changes', load: loadAccounts, visible: canSeeAccountChanges },
   { kind: 'faq', label: '자주 묻는 답', what: '다시 확인하거나 맡을 사람을 정할 답', href: '/faqs', load: loadFaqs },
+  { kind: 'feedback', label: '불편 모음', what: '아직 안 묶은 불편', href: '/feedback/inbox', load: loadFeedback, visible: canManageFeedback },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
 export const sourceKey = (s) => s.key ?? s.kind;

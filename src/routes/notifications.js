@@ -3,6 +3,7 @@
 import express from 'express';
 import { requireLogin } from '../auth.js';
 import { PROMISE_ALERT_DAYS, overduePromises } from '../contacts.js';
+import { STATUSES } from '../feedback.js';
 import { canReadApproval, canDecideStep, canSeeLatePromises, displayTitle, ownsFaq } from '../policy.js';
 import { LIST_MAX, listNotifications, markReadUpTo } from '../notifications.js';
 import { layout, esc, fmtDate, csrfField } from '../views.js';
@@ -21,6 +22,7 @@ function sentence(user, n) {
     const over = n.faq_status !== 'live' || !ownsFaq(user, { owner_id: n.faq_owner_id });
     return `<a href="/faqs/${n.faq_id}">자주 묻는 답 "${esc(n.faq_question)}" — 맡은 사람이 됐습니다</a>${over ? ' <span class="tag gray">지금은 할 일이 아닙니다</span>' : ''}`;
   }
+  if (n.topic_id !== null) return `<a href="/feedback/topics/${n.topic_id}">내가 적은 불편 "${esc(n.topic_title)}" — ${STATUSES[n.topic_status]}. 답이 왔습니다</a>`;
   if (!canReadApproval(user, n.doc)) return '지금은 볼 수 없는 문서';
   const who = isTask(n) ? `${esc(n.doc.requester_name)}님의` : '내가 올린';
   const done = isTask(n) && !isMyTurn(user, n) ? ' <span class="tag gray">지금은 할 일이 아닙니다</span>' : '';

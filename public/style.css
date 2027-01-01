@@ -234,6 +234,9 @@ form.act { margin:0; } section[data-status] h1 { font-size:24px; line-height:1.4
   .cards td a:not(.btn) { display:inline-block; padding:8px 0; margin:-8px 0; min-height:44px; }
 }
 
+/* 메뉴에 있는 화면 맨 아래의 '이 화면이 불편해요' */
+.complain { margin:40px 0 0; padding-top:12px; border-top:1px solid var(--line); font-size:15px; }
+
 /* 위쪽 줄: 찾기 칸이 생겨 좁은 창에서 겹치던 것 (54편 뒤에 고침) */
 .brand { flex:none; white-space:nowrap; }
 @media (min-width: 641px) and (max-width: 1100px) { .brand small { display:none; } .find { margin:0 16px; } }

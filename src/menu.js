@@ -1,7 +1,8 @@
 // 왼쪽 메뉴. 앱을 추가하면 여기에 한 줄을 넣는다.
 // visible(user) 가 있으면 그 사용자에게 보일 때만 그린다. (메뉴를 숨기는 것은 편의일 뿐, 권한 검사는 각 경로가 따로 한다.)
-// 꺼진 업무(98편)의 줄은 layout 이 뺀다. 무엇을 끌 수 있는지는 features.js 의 목록에 있다.
+// 꺼진 업무(98편)의 줄은 아래의 menuOf 가 뺀다. 무엇을 끌 수 있는지는 features.js 의 목록에 있다.
 // count 가 있으면 req.counts 의 그 숫자를 이름 옆에 붙인다 (0 이면 붙이지 않는다. 세지 못했으면 ? 를 붙인다).
+import { hiddenBy } from './features.js';
 import { canSeeOverview } from './overview.js';
 import { canManageUsers, canManageForms, canReadAudit, canManageLeave, canReadSales, canReadDues, canReadCounts, canSeePrice, canSeeCost, canReadClosing, canReadPayables, canManagePersonnel, canReadPayroll, canSeeOps, canExport, canUsePartnerLogs, canReadQuotes, canSeeContracts, canUseInquiries, canUseRepairs, canSeeReorder, canManageServices, hasOwnSeats, canManageTaxRecords, canSeeLotChecks, canSeeAccountChanges } from './policy.js';
 
@@ -26,6 +27,7 @@ export const MENU = [
   { key: 'vehicles', label: '회사 차', href: '/vehicles' },
   { key: 'library', label: '자료실', href: '/library' },
   { key: 'faqs', label: '자주 묻는 답', href: '/faqs', count: 'faqs' },   // 숫자는 내가 다시 확인할 것
+  { key: 'feedback', label: '불편 모음', href: '/feedback', count: 'feedback' },   // 숫자는 시스템 관리자에게만, 아직 안 묶은 글
   { key: 'requests', label: '승인 요청', href: '/requests' },
   { key: 'approvals', label: '결재', href: '/approvals' },
   { key: 'attendance', label: '출퇴근', href: '/attendance' },
@@ -80,3 +82,6 @@ export const MENU = [
   { key: 'ops', label: '운영', href: '/ops/backups', visible: canSeeOps, count: 'backups' },   // 숫자는 마지막 백업 성공이 늦었으면 1, 더하기 새 오류의 수
   { key: 'exports', label: '자료 꺼내기', href: '/exports', visible: canExport },
 ];
+
+// 이 사람에게 보이는 줄. off 는 꺼진 업무다 (req.featuresOff). 왼쪽 메뉴와, 불편을 적을 때 고를 수 있는 화면(99편)이 같이 쓴다.
+export const menuOf = (user, off = null) => MENU.filter((m) => !hiddenBy(off, 'menu', m.key) && (!m.visible || m.visible(user)));

@@ -90,6 +90,8 @@ export const TABLE_NOTES = {
   faq_versions: '질문의 답을 차수마다 적은 것. from_on 은 그 답을 쓰기 시작한 날, created_on 은 적은 날, basis 는 무엇을 보고 확인했는지다. 지금 답은 거두지 않았고(withdrawn_at 이 비었고) from_on 이 오늘이거나 지난 것 가운데 가장 높은 차수다',
   faq_checks: '답은 그대로인데 아직 맞는지 맡은 사람이 다시 확인한 기록. 오래 확인하지 않았다고 틀린 답이라는 뜻은 아니다',
   faq_doubts: '답이 다른 것 같다고 직원이 남긴 말. settled_at 은 맡은 사람이 고치거나 확인한 때이고, 비었으면 아직이다 (화면에서는 남긴 사람과 맡은 사람, 경영지원팀만 본다)',
+  feedback_topics: '같은 불편끼리 사람이 묶은 것. screen 은 왼쪽 메뉴의 key 다. status 가 done 이면 고쳤음, held 면 미룸이고 result 는 적은 사람에게 한 답이다',
+  feedbacks: '직원이 화면에서 불편하다고 적은 글. topic_id 가 비었으면 아직 안 묶은 것이다. blanked_at 이 있으면 잘못 적힌 것을 시스템 관리자가 지운 것이고 까닭은 blank_reason 이다 (화면에서는 본인과 시스템 관리자만 본다)',
   vehicles: '회사 차와 처음 계기판, 사용 중지한 때',
   vehicle_trips: '회사 차 운행일지. prev_km 은 떠날 때 본 앞 기록의 끝이다 (화면에서는 탄 사람과 경영지원팀만 누가 어디에 갔는지 본다)',
   vehicle_trip_fixes: '돌아온 계기판을 고친 이력',
@@ -101,7 +103,7 @@ export const TABLE_NOTES = {
   asset_loans: '비품을 빌리고 돌려준 기록',
   contracts: '계약의 끝나는 날과 통지기한, 정한 것과 통지한 것',
   contract_events: '계약에서 바뀐 칸의 앞뒤',
-  notifications: '알림. 결재 문서(doc_id)나 자주 묻는 답(faq_id) 가운데 하나를 가리킨다',
+  notifications: '알림. 결재 문서(doc_id), 자주 묻는 답(faq_id), 불편 묶음(topic_id) 가운데 하나를 가리킨다',
   // 결재
   approval_forms: '결재 양식',
   approval_form_versions: '결재 양식의 버전마다의 칸',

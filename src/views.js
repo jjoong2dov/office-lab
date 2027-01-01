@@ -1,7 +1,6 @@
 // 화면은 서버가 문자열로 만든다. 사용자 입력은 반드시 esc() 를 거친다.
-import { hiddenBy } from './features.js';
 import { UNKNOWN } from './menu-counts.js';
-import { MENU } from './menu.js';
+import { menuOf } from './menu.js';
 import { QUERY_MAX } from './search.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
@@ -29,8 +28,10 @@ export function layout(req, { title, active = '', find = '', body }) {
   const u = req.user;
   const shown = (n) => n > 0 || n === UNKNOWN;
   const badge = (m) => (m.count && shown(req.counts?.[m.count]) ? ` <span class="count" data-count="${m.count}">${req.counts[m.count]}</span>` : '');
-  const menu = MENU.filter((m) => !hiddenBy(req.featuresOff, 'menu', m.key) && (!m.visible || m.visible(u)))
-    .map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}${badge(m)}</a>`).join('');
+  const lines = u ? menuOf(u, req.featuresOff) : [];
+  const menu = lines.map((m) => `<a class="${m.key === active ? 'on' : ''}" href="${m.href}">${esc(m.label)}${badge(m)}</a>`).join('');
+  // 메뉴에 있는 화면의 맨 아래에 (99편). 어느 화면인지만 넘긴다. 보던 주소의 번호나 찾던 말은 넣지 않는다.
+  const complain = lines.some((m) => m.key === active) ? `\n<p class="complain no-print"><a href="/feedback/new?screen=${active}">이 화면이 불편해요</a></p>` : '';
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · 예제상사</title><link rel="stylesheet" href="/style.css"></head>
@@ -46,7 +47,7 @@ ${pausedNotice(req.paused)}<header class="top">
   <form method="post" action="/logout"><input type="hidden" name="_csrf" value="${esc(req.csrf)}"><button class="link">로그아웃</button></form></div>` : '</header>'}
 <div class="shell">
   ${u ? `<nav class="side">${menu}</nav>` : ''}
-  <main>${body}</main>
+  <main>${body}${complain}</main>
 </div>
 </body></html>`;
 }

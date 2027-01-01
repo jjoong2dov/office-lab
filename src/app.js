@@ -29,6 +29,7 @@ import { withServices } from './services.js';
 import { withTaxRecords } from './tax-records.js';
 import { withAccountChanges } from './account-changes.js';
 import { withFaqs } from './faqs.js';
+import { withFeedback } from './feedback.js';
 import { withTrips } from './trips.js';
 import { withArrivals } from './arrivals.js';
 import { tryDropOldTries } from './certificates.js';
@@ -73,6 +74,7 @@ import { lotCheckRoutes } from './routes/lot-checks.js';
 import { accountChangeRoutes } from './routes/account-changes.js';
 import { passRoutes } from './routes/passes.js';
 import { faqRoutes } from './routes/faqs.js';
+import { feedbackRoutes } from './routes/feedback.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -195,6 +197,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withTaxRecords(pool));   // 메뉴의 세금계산서 기록 옆 숫자
   app.use(withAccountChanges(pool));   // 메뉴의 계좌 변경 확인 옆 숫자
   app.use(withFaqs(pool));   // 메뉴의 자주 묻는 답 옆 숫자
+  app.use(withFeedback(pool));   // 메뉴의 불편 모음 옆 숫자
   app.use(withTrips(pool));   // 메뉴의 출장비 옆 숫자
   app.use(withArrivals(pool));   // 메뉴의 들어올 물건 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
@@ -235,6 +238,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(accountChangeRoutes(pool));
   app.use(passRoutes(pool));
   app.use(faqRoutes(pool));
+  app.use(feedbackRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

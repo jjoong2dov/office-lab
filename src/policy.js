@@ -977,6 +977,16 @@ export function canSeeFaqDoubt(user, faq, doubt) {
   return Boolean(user && doubt) && (same(doubt.actor_id, user.id) || ownsFaq(user, faq) || canAssignFaqs(user));
 }
 
+// 불편 모음(99편)의 글을 묶고, 빼고, 묶음을 끝내고, 잘못 적힌 글을 지울 수 있는가. 시스템 관리자만 true. 아니면 없는 주소와 같은 404 다.
+export function canManageFeedback(user) {
+  return canManageUsers(user);
+}
+
+// 적은 글과 적은 사람을 볼 수 있는가. 본인과 시스템 관리자. 묶음의 제목, 글 수, 사람 수, 답은 재직자 모두가 본다.
+export function canReadFeedback(user, feedback) {
+  return Boolean(user && feedback) && (same(feedback.actor_id, user.id) || canManageFeedback(user));
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;
