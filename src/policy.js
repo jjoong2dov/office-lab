@@ -941,6 +941,17 @@ export function canSeeAccountChanges(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
 }
 
+// 횟수권(96편)을 부서와 상관없이 모두 볼 수 있는가. 경영지원팀만 true.
+export function canSeeAllPasses(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 횟수권 하나를 보고 줄을 적을 수 있는가. 지금 부서가 만든 때 넣어 둔 부서와 같은 사람과 경영지원팀. 만든 사람도 부서를 옮기면 못 본다.
+// 아니면 없는 주소와 같은 404 다.
+export function canSeePass(user, pass) {
+  return Boolean(user && pass) && (same(pass.department_id, user.departmentId) || canSeeAllPasses(user));
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

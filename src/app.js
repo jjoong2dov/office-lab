@@ -69,6 +69,7 @@ import { priceCheckRoutes } from './routes/price-checks.js';
 import { arrivalRoutes } from './routes/arrivals.js';
 import { lotCheckRoutes } from './routes/lot-checks.js';
 import { accountChangeRoutes } from './routes/account-changes.js';
+import { passRoutes } from './routes/passes.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -225,6 +226,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(arrivalRoutes(pool));
   app.use(lotCheckRoutes(pool));
   app.use(accountChangeRoutes(pool));
+  app.use(passRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

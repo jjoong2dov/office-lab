@@ -70,6 +70,7 @@ export const MENU = [
   { key: 'follow-ups', label: '연락할 곳', href: '/follow-ups', visible: canUsePartnerLogs },
   { key: 'inquiries', label: '고객 문의', href: '/inquiries', visible: canUseInquiries, count: 'inquiries' },   // 숫자는 영업팀 전체의 넘긴 것
   { key: 'repairs', label: '수리 접수', href: '/repairs', visible: canUseRepairs, count: 'repairs' },   // 숫자는 영업팀 전체의 고객에게 물어볼 것과 돌아온 것
+  { key: 'passes', label: '횟수권', href: '/passes' },
   { key: 'leave-admin', label: '연차 관리', href: '/leave/users', visible: canManageLeave },
   { key: 'forms', label: '양식 관리', href: '/forms', visible: canManageForms },
   { key: 'admin', label: '관리', href: '/admin/users', visible: canManageUsers, count: 'roles' },   // 숫자는 살펴볼 역할
