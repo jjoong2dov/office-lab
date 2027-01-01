@@ -27,6 +27,7 @@ import { withPolls } from './date-polls.js';
 import { withStamps } from './stamps.js';
 import { withServices } from './services.js';
 import { withTaxRecords } from './tax-records.js';
+import { withTrips } from './trips.js';
 import { tryDropOldTries } from './certificates.js';
 import { tryForgetMemos, withMemos } from './phone-memos.js';
 import { tryForget, withRepairs } from './repairs.js';
@@ -61,6 +62,7 @@ import { datePollRoutes } from './routes/date-polls.js';
 import { stampRoutes } from './routes/stamps.js';
 import { serviceRoutes } from './routes/services.js';
 import { taxRecordRoutes } from './routes/tax-records.js';
+import { tripRoutes } from './routes/trips.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { handoverRoutes } from './routes/handover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -180,6 +182,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(withStamps(pool));   // 메뉴의 도장 옆 숫자
   app.use(withServices(pool));   // 메뉴의 유료 프로그램 옆 숫자와, 내 자리를 보일지
   app.use(withTaxRecords(pool));   // 메뉴의 세금계산서 기록 옆 숫자
+  app.use(withTrips(pool));   // 메뉴의 출장비 옆 숫자
   app.use(withRepairs(pool));   // 메뉴의 수리 접수 옆 숫자
   app.use(withReorder(pool));   // 메뉴의 다시 주문할 것 옆 숫자
   app.use(withExpiry(pool));   // 메뉴의 곧 만료 옆 숫자
@@ -209,6 +212,7 @@ export function createApp(pool, { filesDir, backupDir, exportDir, extraRoutes } 
   app.use(stampRoutes(pool));
   app.use(serviceRoutes(pool));   // /my-seats 도 여기에 있다
   app.use(taxRecordRoutes(pool));
+  app.use(tripRoutes(pool));
   app.use(vehicleRoutes(pool));
   app.use(handoverRoutes(pool));
   app.use(libraryRoutes(pool, dir));

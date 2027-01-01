@@ -33,6 +33,7 @@ export const MENU = [
   { key: 'payslips', label: '내 명세서', href: '/payslips', count: 'payslips' },   // 숫자는 제공됐는데 아직 안 연 것
   { key: 'leave', label: '연차', href: '/leave' },
   { key: 'expenses', label: '경비', href: '/expenses' },
+  { key: 'trips', label: '출장비', href: '/trips', count: 'trips' },   // 숫자는 경영지원팀에게만, 정산할 것 (자기 것은 빼고)
   { key: 'budgets', label: '부서 경비', href: '/budgets' },
   { key: 'cards', label: '카드 내역', href: '/cards' },
   { key: 'rooms', label: '회의실', href: '/rooms' },

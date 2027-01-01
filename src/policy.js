@@ -871,6 +871,27 @@ export function canManageTaxRecords(user) {
   return Boolean(user) && user.departmentName === SUPPORT;
 }
 
+// 출장비(91편). 회사 차의 운행(canReadTrip)과는 다른 것이다. trip 에는 user_id 가 들어 있다.
+// 모두의 출장비를 보고 정산하는 사람인가. 경영지원팀만 true.
+export function canManageTripMoney(user) {
+  return Boolean(user) && user.departmentName === SUPPORT;
+}
+
+// 간 사람 본인인가. 쓴 돈을 적고, 빼고, 내는 것은 본인만 한다.
+export function isTripOwner(user, trip) {
+  return Boolean(user && trip) && same(trip.user_id, user.id);
+}
+
+// 볼 수 있는가. 본인과 경영지원팀만 true. 부서장도 아니다. 아니면 없는 주소와 같은 404 다.
+export function canReadTripMoney(user, trip) {
+  return Boolean(trip) && (isTripOwner(user, trip) || canManageTripMoney(user));
+}
+
+// 미리 준 돈을 적고, 줄을 정하고, 되돌리고, 확정할 수 있는가. 경영지원팀만 true 이고 자기 출장은 false.
+export function canHandleTripMoney(user, trip) {
+  return Boolean(trip) && canManageTripMoney(user) && !isTripOwner(user, trip);
+}
+
 // 수리 접수(76편)를 보고, 받고, 바꿀 수 있는가. 영업팀이면 맡은 사람이 아니어도 모두 된다. 아니면 없는 주소와 같은 404 다.
 export function canUseRepairs(user) {
   return Boolean(user) && user.departmentName === SALES;

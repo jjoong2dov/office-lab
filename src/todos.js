@@ -3,6 +3,7 @@
 import { listBox } from './approval-boxes.js';
 import { seoulToday } from './approval-delegation.js';
 import { listToReturn } from './assets.js';
+import { addDays } from './attendance.js';
 import { listToIssue } from './certificates.js';
 import { STATES, listContracts } from './contracts.js';
 import { listMyNews } from './courses.js';
@@ -23,6 +24,7 @@ import { listMySeatTodos } from './services.js';
 import { listMyStamps } from './stamps.js';
 import { BOXES, listTasks } from './tasks.js';
 import { listTaxTodos } from './tax-records.js';
+import { SEND_DAYS, listMyTripTodos } from './trips.js';
 import { listMyLateTrips } from './vehicles.js';
 import { listMyVisits } from './visits.js';
 
@@ -219,8 +221,18 @@ async function loadTax(db, user) {
   }));
 }
 
+// 출장비 (91편): 경영지원팀이 정산할 것과, 오는 날이 지났는데 아직 안 낸 내 것. 금액은 넣지 않는다.
+const TRIP_TURNS = {
+  settle: (t) => ({ action: '출장비 정산하기', due: null, since: t.sent_at, waiting: t.owner_name }),
+  send: (t) => ({ action: '출장비 적고 내기', due: addDays(t.to_on, SEND_DAYS), since: t.to_on, waiting: null }),
+};
+async function loadTripCosts(db, user) {
+  return (await listMyTripTodos(db, user)).map((t) => ({ id: t.id, title: `${t.trip_no} ${t.place}`, href: `/trips/${t.id}`, ...TRIP_TURNS[t.turn](t) }));
+}
+
 // 종류를 더하려면 여기에 한 줄을 넣는다. label 은 화면에 적는 이름, what 은 무엇을 모으는지, href 는 그 종류의 원래 화면이다.
 // visible(user) 가 있으면 그 사람에게만 읽고 보여 준다.
+// key 는 이름, 건수, 못 불러온 것을 나누는 값이고 없으면 kind 다. 회사 차와 출장비는 kind 가 둘 다 trip 이라 key 로 나눈다.
 // prepare(pool, timeoutMs) 가 있으면 load 앞에서 부른다. load 는 읽기 전용이라, 써야 하는 것은 여기서 한다. 실패하면 그 종류를 못 불러온 것이다.
 export const SOURCES = [
   { kind: 'approval', label: '결재', what: '결재할 문서', href: '/approvals?box=todo', load: loadApprovals },
@@ -244,8 +256,10 @@ export const SOURCES = [
   { kind: 'seat', label: '유료 프로그램', what: '마지막으로 쓴 날을 답하거나 살펴볼 유료 프로그램의 자리', href: '/my-seats', load: loadSeats },
   { kind: 'tax', label: '세금계산서 기록', what: '끊었는지 확인하거나 금액이 다른 세금계산서 기록', href: '/tax-records', load: loadTax, visible: canManageTaxRecords },
   { kind: 'trip', label: '회사 차', what: '돌아온 것을 안 적은 회사 차', href: '/vehicles', load: loadTrips },
+  { kind: 'trip', key: 'trip-cost', label: '출장비', what: '적고 내거나 정산할 출장비', href: '/trips', load: loadTripCosts },
   { kind: 'repair', label: '수리 접수', what: '고객에게 금액을 묻거나 연락할 수리 접수', href: '/repairs', load: loadRepairs, visible: canUseRepairs },
 ];
+export const sourceKey = (s) => s.key ?? s.kind;
 export const sourcesFor = (user, sources = SOURCES) => sources.filter((s) => !s.visible || s.visible(user));
 
 // 기한이 지난 것 → 오늘까지 → 그 뒤 기한이 이른 것 → 기한 없는 것. 기한이 같거나 없으면 오래 기다린 것부터.
@@ -274,25 +288,27 @@ async function mapAtMost(list, max, fn) {
 
 // 종류마다 다른 연결로 AT_ONCE 개씩 함께 읽는다. 하나가 실패하거나 늦어도 나머지는 그대로다.
 // timeoutMs 는 그 종류를 읽기 시작한 때부터 센다. 차례를 기다린 시간은 들어가지 않고, prepare 는 따로 센다.
-// items 에는 kind 와 late(기한이 지났나)를 붙인다. failed 는 못 불러온 종류. 까닭은 서버 로그에만 남긴다.
+// items 에는 kind, source(sourceKey), late(기한이 지났나)를 붙인다. failed 는 못 불러온 종류의 sourceKey. 까닭은 서버 로그에만 남긴다.
 export async function loadTodos(pool, user, { sources: given = SOURCES, timeoutMs = 2000 } = {}) {
   const sources = sourcesFor(user, given);
   const failed = [];
   let today = '';
-  const lists = await mapAtMost(sources, AT_ONCE, async ({ kind, load, prepare }) => {
+  const lists = await mapAtMost(sources, AT_ONCE, async (s) => {
+    const { kind, load, prepare } = s;
+    const source = sourceKey(s);
     try {
       if (prepare) await prepare(pool, timeoutMs);
       return await readWithin(pool, timeoutMs, async (db) => {
         const now = await seoulToday(db);   // 오늘은 DB 시계다. 어느 종류가 실패해도 알 수 있게 종류마다 읽는다
         const list = await load(db, user);
         today = now;
-        return list.map((t) => ({ ...t, kind, late: t.due !== null && t.due < now }));
+        return list.map((t) => ({ ...t, kind, source, late: t.due !== null && t.due < now }));
       });
     } catch (e) {
-      console.error(`홈의 할 일(${kind})을 불러오지 못했습니다.`, e);
-      failed.push(kind);
+      console.error(`홈의 할 일(${source})을 불러오지 못했습니다.`, e);
+      failed.push(source);
       return [];
     }
   });
-  return { items: sortTodos(lists.flat(), today), failed: sources.map((s) => s.kind).filter((kind) => failed.includes(kind)) };
+  return { items: sortTodos(lists.flat(), today), failed: sources.map(sourceKey).filter((key) => failed.includes(key)) };
 }
